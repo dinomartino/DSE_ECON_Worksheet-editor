@@ -4,7 +4,7 @@ import { startMockServer } from './ai-mock-server.mjs';
 import { check, configure, expect, newPage, results, startBankServer } from './studio-verify-kit.mjs';
 
 /**
- * The Question studio's DRQ from news 時事 tab in a browser (k-1028, k-1038): a link read and one refused,
+ * The Question studio's DRQ tab in a browser (k-1028, k-1038): a link read and one refused,
  * pasted text, a screenshot through a stand-in text reader, "What happened" and the teacher's
  * corrections, then the plan card, the DRQ card, Accept, and the same chat after a restart; at the desktop sizes in both languages. Every article is made up; the AI is
  * `ai-mock-server.mjs`; links and pictures are answered by the dev build's own stand-ins, so the
@@ -172,7 +172,7 @@ async function run([width, height, ui, paper], index) {
     await step('after a restart the chat works, says what it could not check, and checks it once the article is back', async () => {
       await page.waitForTimeout(1500);
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.getByRole('button', { name: /DRQ from news|時事資料回應題/ }).first().click({ timeout: 60_000 });
+      await page.getByRole('button', { name: /DRQ|資料回應題/ }).first().click({ timeout: 60_000 });
       await page.waitForSelector('#print-root .paper', { timeout: 60_000 });
       const write = page.locator('[data-sidebar-tab="write"]');
       if (!(await write.isVisible())) await page.getByRole('button', { name: en ? /Show sidebar/ : /顯示側欄/ }).first().click();

@@ -47,7 +47,7 @@ export function pastItemOf(state: Pick<PastPaperState, 'topics'>, tag: string): 
 type Bank = Pick<StoreApi<PastPaperState>, 'getState' | 'subscribe'>;
 
 /** The bank's list, read (or being read by someone else: waited for, at most `ms`). */
-async function openedBank(bank: Bank, ms = 30_000): Promise<PastPaperState> {
+export async function openedBank(bank: Bank, ms = 30_000): Promise<PastPaperState> {
   await bank.getState().open().catch(() => undefined);
   if (bank.getState().status !== 'loading') return bank.getState();
   await new Promise<void>((done) => {

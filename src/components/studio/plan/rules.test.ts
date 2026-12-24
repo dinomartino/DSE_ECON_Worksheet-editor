@@ -454,3 +454,40 @@ describe('a data-response question is a plan of its own kind (k-1029)', () => {
     }
   });
 });
+
+describe('a question picked as the reference is what "this" means (u-e05m)', () => {
+  /** With `refs` picked in the box; the chat's last draft (Q8) in focus unless told otherwise. */
+  const read = (text: string, row: Parameters<typeof contextOf>[2] = { focus: [8] }, refs = 1) => reader.rules({ ...contextOf(text, WITH_DRAFTS, row), refs });
+
+  it('"one more like this", "another one", 「仿照呢題」: a new question like the reference, not like the last draft', () => {
+    for (const text of ['New long question like this', 'one more like this', 'give me another one', '仿照呢題再出一題', 'New long question. Yeah, but change the number.', '出一條新長題目，不過改數字']) {
+      const got = read(text);
+      expect(got, text).toMatchObject({ plan: { kind: 'new' }, sure: true });
+      expect(got.plan, text).not.toHaveProperty('like');
+      // The draft stays one tap away.
+      expect(got.others.map(key), text).toContain('new:8');
+    }
+  });
+
+  it('the same question with other numbers and no word for "new": never a change to the draft unasked', () => {
+    for (const text of ['I just want to recreate this exact same question with the number changes', 'change the numbers', '同一題，換過啲數字']) {
+      expect(read(text, {}, 1), text).toMatchObject({ plan: { kind: 'new' } });
+      const got = read(text);
+      expect(got, text).toMatchObject({ plan: { kind: 'new' }, sure: false, confirm: true });
+      expect(got.others.map(key), text).toContain('change:8');
+    }
+  });
+
+  it('a question or draft named or attached still wins, and so does a change with nothing about the reference', () => {
+    expect(read('one more like Q3').plan).toMatchObject({ kind: 'new', like: { number: '3' } });
+    expect(read('change the numbers in Q3').plan).toMatchObject({ kind: 'change', target: { number: '3' } });
+    expect(read('change the numbers in this draft').plan).toMatchObject({ kind: 'change' });
+    expect(read('change the numbers', { attached: [2] }).plan).toMatchObject({ kind: 'change', target: { number: '2' } });
+    expect(read('make it harder').plan).toMatchObject({ kind: 'change' });
+  });
+
+  it('with no reference picked, "this" is the draft in view, as before', () => {
+    expect(read('one more like this', { focus: [8] }, 0).plan).toMatchObject({ kind: 'new', like: { number: '8' } });
+    expect(read('change the numbers', { focus: [8] }, 0).plan).toMatchObject({ kind: 'change' });
+  });
+});

@@ -21,6 +21,14 @@ export const REFERENCE_PICKER_MESSAGES = defineMessages({
   noWords: { en: 'No words yet', zh: '仍未有內容' },
   emptyLong: { en: 'No LQ matches. Clear the search or the filter.', zh: '沒有相符的 LQ。請清除搜尋或篩選。' },
   lqNotListed: { en: 'This Past paper bank has no LQ. Pick one from My questions or This paper.', zh: '這個歷屆試題庫沒有 LQ。請在「我的題目」或「這份試卷」中選取。' },
+  // ---- a whole DRQ, By year (k-1083) ----
+  wholeDrq: {
+    en: 'The whole DRQ guides a new DRQ. For any other long question, pick one of its parts.',
+    zh: '整條資料回應題（DRQ）可用作新 DRQ 的參考。如要寫其他長題目，請選其中的分題。',
+  },
+  drqAndParts: { en: 'DRQ: the whole question, then its parts.', zh: 'DRQ：先列全題，再列分題。' },
+  drqPartsOnly: { en: 'A whole DRQ can’t be a reference here, so pick one of its parts.', zh: '這裏不能以整條資料回應題（DRQ）作參考，請選其中的分題。' },
+  drqNoParts: { en: 'A whole DRQ can’t be a reference here, and this bank has no separate parts of this one.', zh: '這裏不能以整條資料回應題（DRQ）作參考，而題庫沒有這題的分題。' },
   mineShownLong: {
     en: (shown: number, total: number) => (shown === total ? `${total} LQ` : `${shown} of ${total} LQ`),
     zh: (shown: number, total: number) => (shown === total ? `${total} 條 LQ` : `${total} 條 LQ 中的 ${shown} 條`),

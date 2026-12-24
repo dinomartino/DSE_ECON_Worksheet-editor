@@ -1,5 +1,6 @@
 import type { Level } from '@/questionStudio/types';
 import type { TurnPart } from '@/questionStudio/understand';
+import { asksNewFigures } from '@/questionStudio/sameQuestion';
 import { toTraditional } from '@/translate/simplified';
 import { ALL, BARE_PLACE, EASIER, EDIT, EN_ORD, HARDER, LAST, LIKE, NEW, num, PARTS, QUESTION, WITH_DIAGRAM, WITH_TABLE } from '../chat/intent';
 
@@ -85,6 +86,8 @@ export interface NumContext {
   paper1?: boolean;
   /** DRQs can be planned (k-1029, develop builds): the words for one are read. */
   drq?: boolean;
+  /** How many references are picked for this message (they leave the box at Go): what its "this" means (u-e05m). */
+  refs?: number;
 }
 
 export type ReadBy = 'rules' | 'jev' | 'main';
@@ -281,6 +284,8 @@ const SAY = /\b(say|says|state|mention|put|show|let it say|have it say)\b[^.?!]{
 const REWORD = /\b(reword|rephrase|paraphrase|plainer words|simpler words|other words)\b|改寫字眼|換個講法|換種講法|重新表述|用第二啲字/i;
 /** A new focus (the question chat's Change the focus). */
 const FOCUS = /\b(change|different|another|new|shift) (the )?(focus|key point|angle|concept)\b|\bfocus on (another|a different)\b|換.{0,3}(重點|焦點|考點|角度)/i;
+/** The draft itself named ("change the numbers in the draft"), never the verb ("draft one like this"). */
+const THE_DRAFT = /\b(?:the|this|that|these|those|your|my|both)\s+(?:(?:last|first|second|new|lq|mc)\s+)?drafts?\b|草稿|擬稿/i;
 const ANOTHER = /\b(another|one more)\b|再出|再擬|再寫|多一題/i;
 /** "出一條長題目", "擬兩條 MC": a count of new questions in Chinese (`NEW` holds "出兩題" only). */
 const NEW_ZH = /(出|擬|寫)\s*[0-9一二兩三四五六七八九十]+\s*(條|題|道)/;
@@ -530,6 +535,19 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const readingsOf = (n: number): NumPlan[] => [plan('change', [n]), plan('answer', [n]), ...(isMc(n) ? [plan('explanation', [n])] : []), plan('new', [], { like: n })];
 
   // ── what it asks for ──
+  // A question picked as the reference for this message (u-e05m) is what "one more like this",
+  // "another one" and "the same question, change the numbers" are about, not the draft the chat
+  // wrote last or the question selected on the page. Those stay one tap away; and with one in view
+  // and no word for a new question ("change the numbers"), the plan card asks before anything runs.
+  if (ctx.refs && !attached.length && !nosEarly && !layout && !wording && !explainNew && !asks && !anotherPart && !THE_DRAFT.test(text)) {
+    const another = wantsNew && (LIKE_THIS.test(text) || LIKE_MORE.test(text) || ((LIKE.test(text) || (ANOTHER.test(text) && !edits)) && !TOPIC.test(text)));
+    if (another || asksNewFigures(textIn)) {
+      const sure = wantsNew || !inView.length;
+      // What "this" would have meant without it: one more like the question in view, or a change to it.
+      const model = focus.length === 1 ? focus : inView.length === 1 ? inView : [];
+      return reading(plan('new', []), [...model.map((n) => plan('new', [], { like: n })), ...inView.map((n) => plan('change', [n]))].slice(0, MAX_CHOICES), sure, !sure);
+    }
+  }
   if (wording && !wantsNew) {
     if (sureTargets) return reading(plan('wording', targets), [plan(one ? 'change' : 'rewrite', targets)], true);
     return reading(undefined, candidates.map((n) => plan('wording', [n])), false);

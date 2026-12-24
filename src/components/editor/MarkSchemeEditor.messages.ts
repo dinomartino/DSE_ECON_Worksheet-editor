@@ -221,6 +221,11 @@ export const MARK_SCHEME_MESSAGES = defineMessages({
     en: (scheme: number, printed: number) => `The scheme awards ${scheme}, the paper prints ${printed}`,
     zh: (scheme: number, printed: number) => `方案合共給 ${scheme} 分，試卷印出 ${printed} 分`,
   },
+  /** One mark printed for all of a part's sub-parts, checked against their schemes together. */
+  sharedMismatch: {
+    en: (scheme: number, printed: number) => `The part’s schemes together award ${scheme}, the paper prints ${printed} for the whole part`,
+    zh: (scheme: number, printed: number) => `整個分題的方案合共給 ${scheme} 分，試卷印出整個分題 ${printed} 分`,
+  },
   awardsTotal: { en: 'What the scheme awards in total', zh: '方案合共給予的分數' },
   schemeActions: { en: 'Marking scheme actions', zh: '評分方案操作' },
   routesDisagree: { en: 'The OR routes award different totals.', zh: '各 OR 解法的總分不同。' },

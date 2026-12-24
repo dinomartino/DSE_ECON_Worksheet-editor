@@ -3,7 +3,7 @@ import { questionClipboardHtml, worksheetClipboardHtml } from '@/export/clipboar
 import { cssFontFamilies } from '@/model/fonts';
 import { contentWidth, pageSetupOf } from '@/model/page';
 import { answerBlocksOf } from '@/model/answerBlocks';
-import { anchorSchemeMismatch, isSchemeEmpty } from '@/model/markScheme';
+import { anchorSchemeMismatch, isSchemeEmpty, type SchemeMismatch } from '@/model/markScheme';
 import { plain } from '@/model/text';
 import type { BiText, LanguageMode, OutputMode, QuestionPart, StructuredQuestion, Worksheet } from '@/model/types';
 import type { PastPaperItem } from '@/pastpapers/pack';
@@ -95,8 +95,11 @@ export function answerLetter(item: PastPaperItem): string | undefined {
 export interface SchemeFacts {
   /** Anything the Teacher version adds: an answer or a marking scheme on some leaf. */
   teacher: boolean;
-  /** Leaves whose scheme totals other than the marks printed for them ("(b)": 7 against 6). */
-  mismatches: { label: string; scheme: number; printed: number }[];
+  /**
+   * Leaves whose scheme totals other than the marks printed for them ("(b)": 7 against 6); a part
+   * for a mark its sub-parts share. Labels are the card's: an excerpt of Q13(b) prints as (a).
+   */
+  mismatches: (SchemeMismatch & { label: string })[];
 }
 
 const hasWords = (text: BiText | undefined) => !!text && (plain(text.en).trim() !== '' || plain(text.zh).trim() !== '');

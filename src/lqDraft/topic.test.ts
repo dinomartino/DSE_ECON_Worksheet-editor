@@ -13,6 +13,7 @@ import {
   topicOfBankId,
   topicOfCode,
   topicOfTags,
+  sureTopicOfTags,
   topicsOfKeyPoints,
   topicTags,
 } from './topic';
@@ -47,6 +48,25 @@ describe('LQ topic pick (k-0840)', () => {
     const req = buildTopicPickRequest({ text: 'x', hints: ['@lq:tax', '@lq:made-up', 'C.ped', '@lq:money', '@lq:equity', '@lq:efficiency'] }, presetFor('openai'), signal);
     expect(JSON.parse(req.turns[0].content).likelyTopics).toEqual(['tax', 'money', 'equity']);
     expect(req.system).toContain('"likelyTopics", when given');
+  });
+
+  it('the teacher\'s references go with their words, their topic when it is certain, and the rule that their topic stands (u-e05m)', async () => {
+    const references = [{ topic: '@lq:law-of-diminishing-marginal-returns', text: { en: 'A table of the average output of labour. State the law.' } }, { text: { zh: '沒有課題的題目' } }, { text: {} }];
+    const req = buildTopicPickRequest({ text: 'New long question. Yeah, but change the number.', references }, presetFor('gemini'), signal);
+    const payload = JSON.parse(req.turns[0].content);
+    expect(payload.request).toBe('New long question. Yeah, but change the number.');
+    expect(payload.references).toEqual([{ topic: 'law-of-diminishing-marginal-returns', en: 'A table of the average output of labour. State the law.' }, { zh: '沒有課題的題目' }]);
+    expect(req.system).toContain('unless "request" clearly names another economic idea');
+    expect((req.schema as { required: string[] }).required).toEqual(['picks', 'sameQuestion']);
+    // None: the request is what it always was.
+    const plain = buildTopicPickRequest({ text: 'x', references: [] }, presetFor('gemini'), signal);
+    expect(JSON.parse(plain.turns[0].content)).not.toHaveProperty('references');
+    expect(plain.system).not.toContain('sameQuestion');
+    expect((plain.schema as { required: string[] }).required).toEqual(['picks']);
+    // The reply's answer comes through only when it was asked for.
+    const said = JSON.stringify({ picks: [{ topic: 'tax', reason: '', reasonZh: '' }], sameQuestion: true });
+    expect(await pickLqTopic({ text: 'x', references }, { client: scriptedClient([said]), preset: presetFor('gemini') }, signal)).toMatchObject({ ok: true, sameQuestion: true });
+    expect(await pickLqTopic({ text: 'x' }, { client: scriptedClient([said]), preset: presetFor('gemini') }, signal)).not.toHaveProperty('sameQuestion');
   });
 
   it('a reply keeps only topics of our list (a key or its tag), first-come, no repeats, at most two', () => {
@@ -104,6 +124,15 @@ describe('what a draft keeps of its LQ topic (k-0840)', () => {
     expect(topicOfTags([])).toBeUndefined();
     expect(topicOfTags(undefined)).toBeUndefined();
     expect(topicOfTags(['not-a-code'])).toBeUndefined();
+  });
+
+  it('certain only when the tags leave one topic: a key point several topics share says none (u-e05m)', () => {
+    expect(sureTopicOfTags(['C.ped'])).toBe('@lq:elasticity');
+    expect(sureTopicOfTags(['B.costs'])).toBeUndefined();
+    expect(sureTopicOfTags(['B.costs', '@lq:law-of-diminishing-marginal-returns'])).toBe('@lq:law-of-diminishing-marginal-returns');
+    expect(sureTopicOfTags(['J.trade'])).toBeUndefined();
+    expect(sureTopicOfTags(['not-a-code'])).toBeUndefined();
+    expect(sureTopicOfTags(undefined)).toBeUndefined();
   });
 
   it('a bank topic file id is our topic, in memory (`lq:`) or as the list writes it', () => {

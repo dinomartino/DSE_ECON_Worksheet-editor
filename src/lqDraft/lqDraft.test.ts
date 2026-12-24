@@ -9,6 +9,7 @@ import { bi, plain } from '@/model/text';
 import type { StructuredQuestion, Worksheet } from '@/model/types';
 import { parseManifest, parseTopic, type Manifest, type TopicEntry } from '@/pastpapers/pack';
 import { buildCorpusIndex } from '@/questionStudio/nearCopy';
+import { AVERAGE_OUTPUT, DIMINISHING_RETURNS, diminishingReply } from '@/test/diminishingReturnsLq';
 import { buildLqPack } from '@/test/pastpaperLqFixture';
 import { fakeGlossary } from '@/translate/fakeGlossary';
 import { scriptedClient } from '@/translate/testKit';
@@ -18,6 +19,7 @@ import { bankExamples, chooseBankRows, chooseOwnRows, findExamples, ownExamples,
 import { questionText, schemeText } from './exampleText';
 import { LQ_CHANGE_RULES, changeSize } from './change';
 import { LQ_DRAFT_SCHEMA, LQ_DRAFT_TASK_MARKER, buildDraftRequest } from './prompt';
+import { LQ_SAME_QUESTION_RULES, repeatedQuestion } from './sameQuestion';
 import { draftLongQuestion } from './run';
 import type { LqDraft, LqDraftRequest, LqExample } from './types';
 import { checkDraft, draftTotal, parseDraftReply } from './validate';
@@ -544,6 +546,69 @@ describe('LQ size (u-28of)', () => {
     expect(parts[0].marks).toBe(4);
     expect(parts[0].scheme).toBeDefined();
     expect(parts[0].answerSpace).toBeGreaterThan(0);
+  });
+});
+
+describe('the same question with new figures (u-e05m)', () => {
+  const NEW = [30, 33, 35, 35, 28];
+  const example: LqExample = { ...DIMINISHING_RETURNS, topic: '@lq:law-of-diminishing-marginal-returns' };
+  const request = (over: Partial<LqDraftRequest> = {}): LqDraftRequest => ({
+    text: 'New long question. Yeah, but change the number.',
+    topic: '@lq:law-of-diminishing-marginal-returns',
+    keyPoints: ['B.costs'],
+    sides: ['en'],
+    examples: [example],
+    picked: 1,
+    size: { marks: { min: 5, max: 5 }, parts: { min: 1, max: 1 } },
+    repeats: [repeatedQuestion(example)],
+    ...over,
+  });
+  const signal = new AbortController().signal;
+  /** The bank's own row of it, and another question. */
+  const corpus = buildCorpusIndex([
+    { id: 'DSE2025/P2/Q1', kind: 'bank', en: repeatedQuestion(example).en, zh: '' },
+    { id: 'DSE2013/P2/Q9', kind: 'bank', en: 'A railway company raised its fares and gave passengers a free trip after ten rides.', zh: '' },
+  ]);
+  const run = (reply: LqDraft, over: Partial<LqDraftRequest> = {}) =>
+    draftLongQuestion(request(over), { client: scriptedClient([JSON.stringify(reply)]), preset: presetFor('gemini'), glossary: null }, { corpus }, signal);
+
+  it('the writer is told to keep the question and change its figures; nothing left tells it never to copy', () => {
+    const req = buildDraftRequest(request(), null, presetFor('gemini'), signal);
+    expect(req.system.startsWith(LQ_DRAFT_TASK_MARKER)).toBe(true);
+    expect(req.system).toContain(LQ_SAME_QUESTION_RULES);
+    expect(req.system).not.toContain('Never copy their scenario');
+    expect(req.system).not.toContain('write a clearly different question');
+    const payload = JSON.parse(req.turns[0].content);
+    expect(payload).toMatchObject({ sameQuestion: true, topic: { en: 'Law of Diminishing Marginal Returns' }, totalMarks: 5, numberOfParts: 1 });
+    expect(payload.examples).toHaveLength(1);
+    expect(payload.examples[0]).toMatchObject({ source: 'DSE2025/P2/Q1', picked: true, marks: 5, parts: 1 });
+    // What the check compares with stays on the computer.
+    expect(payload).not.toHaveProperty('repeats');
+  });
+
+  it('a plain request like the reference keeps the rule against copying', () => {
+    const req = buildDraftRequest(request({ text: 'New question like this', repeats: undefined }), null, presetFor('gemini'), signal);
+    expect(req.system).toContain('Never copy their scenario, names, numbers or sentences.');
+    expect(req.system).not.toContain(LQ_SAME_QUESTION_RULES);
+    expect(JSON.parse(req.turns[0].content)).not.toHaveProperty('sameQuestion');
+  });
+
+  it('a draft that repeats the question with new figures is no near copy; the same draft unasked is', async () => {
+    expect(await run(diminishingReply(NEW))).toMatchObject({ ok: true, notes: [] });
+    const plain = await run(diminishingReply(NEW), { repeats: undefined });
+    expect(plain.ok && plain.notes.map((n) => n.code)).toEqual(['nearCopy']);
+  });
+
+  it('a near copy of some other question is still said', async () => {
+    const draft = diminishingReply(NEW);
+    draft.stem.en = 'A railway company raised its fares and gave passengers a free trip after ten rides.';
+    const out = await run(draft);
+    expect(out.ok && out.notes.map((n) => n.code)).toEqual(['nearCopy']);
+  });
+
+  it('figures left as they were are said', async () => {
+    const out = await run(diminishingReply(AVERAGE_OUTPUT));
+    expect(out.ok && out.notes.map((n) => n.code)).toEqual(['figures']);
   });
 });
 

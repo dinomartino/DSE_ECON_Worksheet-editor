@@ -23,12 +23,14 @@ import { PastPaperIndexCard } from './PastPaperIndexCard';
 import { SourceFormatSelect } from './SourceFormatSelect';
 import { megabytes, NEARLY_FULL, webStorageUse } from '@/storage/webQuota';
 import { packName, paperKey, shortSourceLabel, sittingLabel, sourceKey, sourceLabel } from '@/pastpapers/pack';
+import { PastPaperQuestionGroup } from './PastPaperQuestionGroup';
 import { PastPaperSheet } from './PastPaperSheet';
 import { PastPaperTopicPicker } from './PastPaperTopicPicker';
 import { PastPaperYearPicker, ViewSwitch } from './PastPaperYearPicker';
 import { answerLetter, schemeFacts } from './pastPaperPreview';
 import { DrqTag, LqCardNotes, PartChips, SchemeButton } from './PastPaperLqCard';
 import { takeParts, togglePart, wholeParts } from '@/pastpapers/whole';
+import { isWholeQuestion, questionRuns } from '@/pastpapers/years';
 import { NO_FILTERS, pickKey, usePastPaperBrowse, type BrowseEntry, type Pick } from './usePastPaperBrowse';
 
 /**
@@ -291,6 +293,83 @@ export function PastPaperScreen({
     </>
   );
 
+  /** One card: a question, or (long questions) the parts of one that its topic holds. */
+  const cardOf = (entry: BrowseEntry) => {
+    const item = entry.item;
+    const wholeOne = isWholeQuestion(entry);
+    if (!item) return <PastPaperIndexCard key={entry.key} entry={entry} topicName={wholeOne ? undefined : topicName(entry.topicId)} language={language} />;
+    const doc = browse.docOf.get(item.topicId);
+    if (!doc) return null;
+    const key = pickKey({ topicId: item.topicId, questionId: item.question.id });
+    const picked = pickedKeys.has(key);
+    // A whole question (By year → LQ) is taken whole, or by the parts ticked under its bar.
+    const parts = wholeOne ? wholeParts(item) : [];
+    const source = packName(item.provenance, language);
+    const letter = answerLetter(item);
+    const mcq = item.question.type === 'mcq' ? item.question : undefined;
+    // A long question: its Marking scheme on demand, and what the excerpt is of (design § 3.2 item 2).
+    const facts = schemeFacts(item);
+    const schemeOpen = facts !== undefined && schemesOpen.has(key);
+    const partOf = facts ? wholeQuestionParts(item.source, partLetters) : undefined;
+    return (
+      <article
+        key={key}
+        data-pastpaper-card={sourceKey(item.source)}
+        className={`rounded-xl border bg-surface p-2 transition-colors duration-150 sm:p-3 ${picked ? 'border-accent ring-2 ring-accent/25' : 'border-line'}`}
+      >
+        {/* A long question's bar stays in view while its card scrolls by (design § 3.2 item 9). */}
+        <div
+          className={
+            facts
+              ? 'sticky top-[-0.75rem] z-[1] -mx-2 -mt-2 mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-t-xl bg-surface px-3 pb-2 pt-2 sm:top-[-1.25rem] sm:-mx-3 sm:-mt-3 sm:px-4 sm:pt-3'
+              : 'mb-2 flex items-center gap-2.5 px-1'
+          }
+          data-pastpaper-card-bar
+        >
+          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+            <input type="checkbox" checked={picked} onChange={() => toggle(item)} aria-label={m.pickTitle(source)} className="h-4 w-4 accent-[var(--color-accent)]" />
+            {/* A long question's bar on a phone names it short (DSE2014/P2/Q3), as the design's iPhone card. */}
+            <span className={`truncate text-[12.5px] font-medium text-ink ${facts ? 'max-sm:hidden' : ''}`}>{source}</span>
+            {facts && <span className="truncate text-[12.5px] font-medium tabular-nums text-ink sm:hidden">{shortSourceLabel(item.source)}</span>}
+            {wholeOne ? <DrqTag item={item} /> : acrossTopics && <span className="truncate text-[11.5px] text-ink-subtle">{m.inTopic(topicName(item.topicId))}</span>}
+          </label>
+          {item.stimulus && <span className="shrink-0 text-[11.5px] text-ink-subtle">{m.shared}</span>}
+          {onWriteLike && mcq && (
+            <WriteLikeButton
+              onClick={() =>
+                onWriteLike(
+                  sourceFromQuestion(mcq, { id: item.source.tag || mcq.id, label: source, passage: item.stimulus?.blocks }),
+                  keyPointOfTags(mcq.tags),
+                  item,
+                )
+              }
+            />
+          )}
+          {answers && letter && (
+            <span className="shrink-0 rounded-md bg-surface-sunken px-2 py-0.5 text-[11.5px] font-medium text-ink">{m.answer(letter)}</span>
+          )}
+          {item.marks !== undefined && (
+            <span className="shrink-0 text-[11.5px] tabular-nums text-ink-subtle" data-pastpaper-marks-chip>{m.marks(item.marks)}</span>
+          )}
+          {facts && <SchemeButton open={schemeOpen} facts={facts} onToggle={() => toggleScheme(key)} />}
+          {parts.length > 1 && (
+            <PartChips
+              parts={parts}
+              taken={picks.find((p) => pickKey(p) === key)?.parts}
+              none={!picked}
+              onToggle={(letter) => toggleItemPart(item, letter)}
+              className="w-full pl-[26px]"
+            />
+          )}
+          {facts && <LqCardNotes partOf={partOf} facts={facts} open={schemeOpen} className="w-full pl-[26px]" />}
+        </div>
+        <div className="cursor-pointer" onClick={() => toggle(item)}>
+          <PastPaperSheet item={item} doc={doc} language={language} scheme={schemeOpen} />
+        </div>
+      </article>
+    );
+  };
+
   return (
     <div className="zone-light flex h-full min-h-0 flex-col bg-surface text-ink" data-pastpaper-screen>
       <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3.5 gap-y-2 whitespace-nowrap border-b border-line bg-surface px-4 py-2 md:h-12 md:flex-nowrap md:py-0">
@@ -305,7 +384,7 @@ export function PastPaperScreen({
         <span title={m.readOnlyTitle} className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-muted">
           {m.readOnly}
         </span>
-        {bank.manifest && <span className="shrink-0 text-[12px] tabular-nums text-ink-subtle">{m.count(browse.wholeOnly ? (bank.manifest.lq?.whole?.entries.length ?? 0) : lq && bank.manifest.lq ? bank.manifest.lq.questions : bank.manifest.questions)}</span>}
+        {bank.manifest && <span className="shrink-0 text-[12px] tabular-nums text-ink-subtle">{m.count(browse.longYearsTotal ?? (lq && bank.manifest.lq ? bank.manifest.lq.questions : bank.manifest.questions))}</span>}
         <span className="flex-1" />
         {bank.status === 'ready' && (
           <label className="relative w-[min(340px,32vw)] min-w-[200px]">
@@ -426,7 +505,7 @@ export function PastPaperScreen({
                 {heading}
               </h2>
               <span className="shrink-0 whitespace-nowrap text-[12px] tabular-nums text-ink-subtle" role="status">
-                {m.shown(entries.length, browse.poolSize)}
+                {m.shown(browse.shownCount, browse.poolSize)}
               </span>
               {/* In front in a narrow window, so the sideways scroll never hides it (u-jwar); last from 1280 px. */}
               {/* MC answer letters; a long question's marking scheme comes with its card (design § 3.2 item 2). */}
@@ -457,14 +536,14 @@ export function PastPaperScreen({
               )}
               <ExamChips filters={filters} onChange={setFilters} wrap={false} />
               <YearSelects filters={filters} years={browse.years} onChange={setFilters} />
-              {lq && !byYear && <MarksSelect filters={filters} marks={browse.marksOnOffer} onChange={setFilters} />}
+              {lq && <MarksSelect filters={filters} marks={browse.marksOnOffer} onChange={setFilters} />}
               {!byYear && <PaperSelect filters={filters} papers={browse.papers} language={language} onChange={setFilters} />}
               <LanguageToggle value={language} onChange={setLanguage} />
             </div>
 
             <div className="scroll-slim min-h-0 flex-1 overflow-y-auto bg-desk px-3 py-3 sm:px-6 sm:py-5">
               <div className="mx-auto flex max-w-[860px] flex-col gap-4">
-                {browse.wholeOnly && <p className="text-[12px] text-ink-subtle" data-pastpaper-whole-note>{m.wholeNote}</p>}
+                {browse.longYears && <p className="text-[12px] text-ink-subtle" data-pastpaper-whole-note>{m.wholeNote}</p>}
                 {searchingAll && browse.indexed && <p className="text-[12px] text-ink-subtle">{m.indexNote}</p>}
                 {searchingAll && !byYear && !browse.indexed && !allLoaded && (
                   <div className="rounded-lg border border-line bg-surface px-4 py-3 text-[12.5px] text-ink-muted">
@@ -501,84 +580,18 @@ export function PastPaperScreen({
                     </button>
                   </div>
                 )}
-                {entries.map((entry, at) => {
-                  const item = entry.item;
-                  const thisPaper = paperOfTag(entry.tag);
-                  const before = paperHeadings && thisPaper !== paperOfTag(entries[at - 1]?.tag ?? '');
-                  const headingRow = before ? <PaperHeading key={`h:${thisPaper}`} entry={entry} language={language} /> : null;
-                  if (!item) {
-                    return [headingRow, <PastPaperIndexCard key={entry.key} entry={entry} topicName={browse.wholeOnly ? undefined : topicName(entry.topicId)} language={language} />];
-                  }
-                  const doc = browse.docOf.get(item.topicId);
-                  if (!doc) return headingRow;
-                  const key = pickKey({ topicId: item.topicId, questionId: item.question.id });
-                  const picked = pickedKeys.has(key);
-                  // A whole question (By year → LQ) is taken whole, or by the parts ticked under its bar.
-                  const parts = browse.wholeOnly ? wholeParts(item) : [];
-                  const source = packName(item.provenance, language);
-                  const letter = answerLetter(item);
-                  const mcq = item.question.type === 'mcq' ? item.question : undefined;
-                  // A long question: its Marking scheme on demand, and what the excerpt is of (design § 3.2 item 2).
-                  const facts = schemeFacts(item);
-                  const schemeOpen = facts !== undefined && schemesOpen.has(key);
-                  const partOf = facts ? wholeQuestionParts(item.source, partLetters) : undefined;
+                {(browse.longYears ? questionRuns(entries) : entries.map((entry) => [entry])).map((run, at, runs) => {
+                  const thisPaper = paperOfTag(run[0].tag);
+                  const before = paperHeadings && thisPaper !== paperOfTag(runs[at - 1]?.[0].tag ?? '');
                   return [
-                    headingRow,
-                    <article
-                      key={key}
-                      data-pastpaper-card={sourceKey(item.source)}
-                      className={`rounded-xl border bg-surface p-2 transition-colors duration-150 sm:p-3 ${picked ? 'border-accent ring-2 ring-accent/25' : 'border-line'}`}
-                    >
-                      {/* A long question's bar stays in view while its card scrolls by (design § 3.2 item 9). */}
-                      <div
-                        className={
-                          facts
-                            ? 'sticky top-[-0.75rem] z-[1] -mx-2 -mt-2 mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-t-xl bg-surface px-3 pb-2 pt-2 sm:top-[-1.25rem] sm:-mx-3 sm:-mt-3 sm:px-4 sm:pt-3'
-                            : 'mb-2 flex items-center gap-2.5 px-1'
-                        }
-                        data-pastpaper-card-bar
-                      >
-                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
-                          <input type="checkbox" checked={picked} onChange={() => toggle(item)} aria-label={m.pickTitle(source)} className="h-4 w-4 accent-[var(--color-accent)]" />
-                          {/* A long question's bar on a phone names it short (DSE2014/P2/Q3), as the design's iPhone card. */}
-                          <span className={`truncate text-[12.5px] font-medium text-ink ${facts ? 'max-sm:hidden' : ''}`}>{source}</span>
-                          {facts && <span className="truncate text-[12.5px] font-medium tabular-nums text-ink sm:hidden">{shortSourceLabel(item.source)}</span>}
-                          {browse.wholeOnly ? <DrqTag item={item} /> : acrossTopics && <span className="truncate text-[11.5px] text-ink-subtle">{m.inTopic(topicName(item.topicId))}</span>}
-                        </label>
-                        {item.stimulus && <span className="shrink-0 text-[11.5px] text-ink-subtle">{m.shared}</span>}
-                        {onWriteLike && mcq && (
-                          <WriteLikeButton
-                            onClick={() =>
-                              onWriteLike(
-                                sourceFromQuestion(mcq, { id: item.source.tag || mcq.id, label: source, passage: item.stimulus?.blocks }),
-                                keyPointOfTags(mcq.tags),
-                                item,
-                              )
-                            }
-                          />
-                        )}
-                        {answers && letter && (
-                          <span className="shrink-0 rounded-md bg-surface-sunken px-2 py-0.5 text-[11.5px] font-medium text-ink">{m.answer(letter)}</span>
-                        )}
-                        {item.marks !== undefined && (
-                          <span className="shrink-0 text-[11.5px] tabular-nums text-ink-subtle" data-pastpaper-marks-chip>{m.marks(item.marks)}</span>
-                        )}
-                        {facts && <SchemeButton open={schemeOpen} facts={facts} onToggle={() => toggleScheme(key)} />}
-                        {parts.length > 1 && (
-                          <PartChips
-                            parts={parts}
-                            taken={picks.find((p) => pickKey(p) === key)?.parts}
-                            none={!picked}
-                            onToggle={(letter) => toggleItemPart(item, letter)}
-                            className="w-full pl-[26px]"
-                          />
-                        )}
-                        {facts && <LqCardNotes partOf={partOf} facts={facts} open={schemeOpen} className="w-full pl-[26px]" />}
-                      </div>
-                      <div className="cursor-pointer" onClick={() => toggle(item)}>
-                        <PastPaperSheet item={item} doc={doc} language={language} scheme={schemeOpen} />
-                      </div>
-                    </article>,
+                    before ? <PaperHeading key={`h:${thisPaper}`} entry={run[0]} language={language} /> : null,
+                    run.length > 1 ? (
+                      <PastPaperQuestionGroup key={`q:${run[0].tag}`} run={run} language={language}>
+                        {run.map(cardOf)}
+                      </PastPaperQuestionGroup>
+                    ) : (
+                      cardOf(run[0])
+                    ),
                   ];
                 })}
               </div>

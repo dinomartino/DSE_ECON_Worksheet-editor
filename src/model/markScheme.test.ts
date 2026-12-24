@@ -13,9 +13,11 @@ import {
   routesDisagree,
   schemeMax,
   schemeMismatch,
+  sharedMarkCheck,
 } from './markScheme';
 import type { MarkGroup, MarkPoint, MarkScheme } from './markSchemeTypes';
 import { bi } from './text';
+import type { QuestionPart } from './types';
 
 let ids = 0;
 const point = (text: string, marks?: number): MarkPoint => ({
@@ -117,6 +119,62 @@ describe('checking a scheme against the printed marks', () => {
 
   it('never flags an empty scheme', () => {
     expect(schemeMismatch(createMarkScheme(), 4)).toBeUndefined();
+  });
+});
+
+describe('one mark printed for all the sub-parts of a part', () => {
+  const worth = (n: number, ...notes: MarkPoint[]) => scheme([group([point('credit', n)]), ...(notes.length ? [group(notes)] : [])]);
+  const note = (en: string, zh = ''): MarkPoint => ({ id: `n${ids++}`, text: bi(en, zh) });
+  /** Part (b) of a made-up question: `marks` on the part, one sub-part per scheme. */
+  const part = (marks: number | undefined, schemes: Array<MarkScheme | undefined>, own: Array<number | undefined> = []): QuestionPart => ({
+    id: 'b',
+    blocks: [],
+    ...(marks !== undefined ? { marks } : {}),
+    subParts: schemes.map((s, i) => ({ id: `s${i}`, blocks: [], ...(s ? { scheme: s } : {}), ...(own[i] !== undefined ? { marks: own[i] } : {}) })),
+  });
+  const SAYS_10 = note('Note: The maximum marks for part (b) is 10.', '註：(b) 部最高可得 10 分。');
+
+  it('is checked against the whole part, wherever the mark is stored', () => {
+    expect(sharedMarkCheck(part(5, [worth(2), worth(3)]), 1)).toEqual({});
+    expect(sharedMarkCheck(part(undefined, [worth(2), worth(3)], [undefined, 5]), 1)).toEqual({});
+    expect(sharedMarkCheck(part(9, [worth(2), worth(3)]), 1)).toEqual({ mismatch: { scheme: 5, printed: 9 } });
+  });
+
+  it('a stated maximum equal to the mark lets the schemes add up to more, never to less', () => {
+    expect(sharedMarkCheck(part(10, [worth(6), worth(5), worth(4, SAYS_10)]), 1)).toEqual({});
+    expect(sharedMarkCheck(part(10, [worth(6), worth(5), worth(4, note('Remarks: Maximum for (b) is 10 marks'))]), 1)).toEqual({});
+    expect(sharedMarkCheck(part(10, [worth(6), worth(5), worth(4, note('', '註：(b) 部最高可得 10 分'))]), 1)).toEqual({});
+    expect(sharedMarkCheck({ ...part(10, [worth(6), worth(5), worth(4)]), scheme: { ...createMarkScheme(), contentMax: 10 } }, 1)).toEqual({});
+    expect(sharedMarkCheck(part(10, [worth(6), worth(5), { ...worth(4), contentMax: 10 }]), 1)).toEqual({});
+    expect(sharedMarkCheck(part(10, [worth(2), worth(2), worth(4, SAYS_10)]), 1)).toEqual({ mismatch: { scheme: 8, printed: 10 } });
+  });
+
+  it('warns when the mark is not the stated maximum, or more is offered with no maximum stated', () => {
+    expect(sharedMarkCheck(part(12, [worth(6), worth(5), worth(4, SAYS_10)]), 1)).toEqual({ mismatch: { scheme: 10, printed: 12, stated: true } });
+    // The schemes add up to the printed mark, and still the paper contradicts its own note.
+    expect(sharedMarkCheck(part(15, [worth(6), worth(5), worth(4, SAYS_10)]), 1)).toEqual({ mismatch: { scheme: 10, printed: 15, stated: true } });
+    // (i)'s "(6 marks)" was lost, so (ii)'s own 4 reads as the mark of both.
+    expect(sharedMarkCheck(part(undefined, [worth(6), worth(4)], [undefined, 4]), 1)).toEqual({ mismatch: { scheme: 10, printed: 4 } });
+  });
+
+  it('reads the note by the letter printed here or the paper’s own, not another part’s or a sub-part’s', () => {
+    const excerpt = part(10, [worth(6), worth(5), worth(4, SAYS_10)]);
+    // An excerpt of (b) prints as (a); its rootId keeps the paper's letter.
+    expect(sharedMarkCheck({ ...excerpt, rootId: 'pp:DSE2090/P2/Q9/b' }, 0)).toEqual({});
+    expect(sharedMarkCheck(excerpt, 0)).toEqual({ mismatch: { scheme: 15, printed: 10 } });
+    for (const other of [note('Maximum for (c) is 10 marks', '(c) 部最高可得 10 分'), note('Maximum for (b)(i) is 10 marks', '(a)(b) 部最高可得 10 分')]) {
+      expect(sharedMarkCheck(part(10, [worth(6), worth(5), worth(4, other)]), 1)).toEqual({ mismatch: { scheme: 15, printed: 10 } });
+    }
+  });
+
+  it('counts a group scheme on the part once, and claims nothing where no mark is shared', () => {
+    expect(sharedMarkCheck({ ...part(5, [worth(2), worth(2)]), scheme: worth(1) }, 1)).toEqual({});
+    expect(sharedMarkCheck({ ...part(5, [worth(2), worth(3)]), scheme: worth(5) }, 1)).toEqual({});
+    expect(sharedMarkCheck(part(undefined, [worth(2), worth(3)], [2, 3]), 1)).toBeUndefined();
+    expect(sharedMarkCheck(part(undefined, [worth(3)], [4]), 1)).toBeUndefined();
+    expect(sharedMarkCheck(part(undefined, [worth(2), worth(3)]), 1)).toBeUndefined();
+    expect(sharedMarkCheck(part(5, [worth(2), undefined]), 1)).toBeUndefined();
+    expect(sharedMarkCheck({ id: 'x', blocks: [], marks: 4, scheme: worth(3) }, 1)).toBeUndefined();
   });
 });
 

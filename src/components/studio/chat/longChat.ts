@@ -1,19 +1,22 @@
 import { aiErrorInfo } from '@/ai/errors';
 import type { AiClient, AiErrorInfo } from '@/ai/types';
-import { checkDraft, changeSize, draftQuestion, exampleParts, layoutLocally, outline, sameOutline, draftSize, MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, requestSize, topicKeyPoints, topicOfCode, topicOfTags, type DraftNote, type DraftSize, type LqDraft, type LqChangeHow, type LqDraftDeps, type LqExample } from '@/lqDraft';
+import { checkDraft, changeSize, draftQuestion, exampleParts, layoutLocally, outline, sameOutline, draftSize, MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, requestSize, topicKeyPoints, repeatedMc, repeatedQuestion, sureTopicOfTags, topicOfCode, topicOfTags, type DraftNote, type DraftSize, type LqDraft, type LqChangeHow, type LqDraftDeps, type LqExample, type TopicReference } from '@/lqDraft';
 import { sidesOf } from '@/questionStudio/session';
 import type { TurnPart } from '@/questionStudio/understand';
 import { MAX_EXAMPLES } from '@/questionStudio/types';
 import { drqsOf, type AiTurn, type Chat, type ChatRef, type LongChatDraft, type LongRef, type Note, type Step, type Turn } from './chatTypes';
-import { referenceOfSource } from '@/questionChat/references';
+import { referenceOfExample, referenceOfSource } from '@/questionChat/references';
+import type { CorpusDoc } from '@/questionStudio/nearCopy';
+import { asksNewFigures, onlyHowToWrite } from '@/questionStudio/sameQuestion';
 import { questionMarks } from '@/model/marks';
 import type { KeyPick } from './engine';
 import type { LongEngine } from './longEngine';
 
 /**
  * Long questions in the ✦ Write chat (k-0827: k-0797's Draft an LQ moved out of its dialog).
- * With ⚙ set to LQ a message writes one whole long question: the AI picks the key point (or it
- * comes from the teacher's LQ reference, when they typed nothing), real long questions on it
+ * With ⚙ set to LQ a message writes one whole long question: the AI picks the topic, reading the
+ * teacher's references with their words (or it is the references' own, when the words say nothing
+ * but how to write it, u-e05m), real long questions on it
  * are found (the teacher's picks first), and one request writes it with its scheme. It shows as
  * a card in the reply and as a dashed draft on the page; Accept puts it in, one ⌘Z. Try again
  * keeps the card and makes a new version (the last one sent, so it differs); a changed key point
@@ -56,6 +59,8 @@ export interface SentRefs {
   refs: ChatRef[];
   longRefs: LongRef[];
   topic?: string;
+  /** Which of the LQs one Go writes this is, from 0: "two like these, change the numbers" repeats each reference in turn (u-e05m). */
+  at?: number;
 }
 
 /**
@@ -107,6 +112,38 @@ const mcWords = (refs: readonly ChatRef[], sides: readonly ('en' | 'zh')[]) => r
  */
 const tagsOf = (ref: LongRef): string[] => [...(ref.example.question.tags ?? []), ...ref.example.question.parts.flatMap((p) => p.tags ?? [])];
 
+/** A picked question as the topic decision knows it: its topic, whether that is certain, and what the AI reads. */
+interface PickedQuestion {
+  topic?: string;
+  sure: boolean;
+  read(sides: readonly ('en' | 'zh')[]): TopicReference;
+}
+
+/**
+ * A question's topic from the key point it was picked with, else its tags. Several topics may
+ * share a key point (B.costs: three), so it is `sure` only when one of the two names that topic alone.
+ */
+function topicOfPick(point: readonly string[], tags: readonly string[]): Pick<PickedQuestion, 'topic' | 'sure'> {
+  const topic = topicOfTags(point) ?? topicOfTags(tags);
+  return topic ? { topic, sure: [sureTopicOfTags(point), sureTopicOfTags(tags)].includes(topic) } : { sure: false };
+}
+
+const pickedLong = (r: LongRef): PickedQuestion => {
+  const at = r.example.topic ? { topic: r.example.topic, sure: true } : topicOfPick(r.keyPoint ? [r.keyPoint] : [], tagsOf(r));
+  return { ...at, read: (sides) => ({ ...(at.sure ? { topic: at.topic } : {}), text: referenceOfExample(r.example, sides.slice(0, 1)).text }) };
+};
+
+const pickedMc = (r: ChatRef): PickedQuestion => {
+  const at = topicOfPick(r.keyPoint ? [r.keyPoint] : [], []);
+  return { ...at, read: (sides) => ({ ...(at.sure ? { topic: at.topic } : {}), text: referenceOfSource(r.source, sides.slice(0, 1)).text }) };
+};
+
+/** The topic the picked questions agree on; undefined when one has none or they differ (then the AI reads them). `certain`: guesses don't count. */
+function agreedTopic(picked: readonly PickedQuestion[], certain: boolean): string | undefined {
+  const topics = new Set(picked.map((p) => (certain && !p.sure ? undefined : p.topic)));
+  return topics.size === 1 ? [...topics][0] : undefined;
+}
+
 /** The teacher's MC references (u-hojd: mixed references): they go with an LQ request too. */
 const mcRefsOf = (chat: Chat): ChatRef[] => chat.refs.filter((r) => r.who === 'you');
 const labelsFrom = (examples: readonly LqExample[], from: LqExample['from']): string[] => examples.filter((e) => e.from === from).map((e) => e.label);
@@ -116,8 +153,8 @@ export function longActions(ctx: LongContext): LongActions {
   const examplesOf = new Map<string, LqExample[]>();
   /** The MC references each draft was written with (this session only: Try again sends them again). */
   const mcOf = new Map<string, ChatRef[]>();
-  /** The size each draft was written to and how many of its examples the teacher picked (Try again keeps both). */
-  const sizeOf = new Map<string, { size: DraftSize; picked: number }>();
+  /** The size each draft was written to, how many of its examples the teacher picked, and the question it repeats with new figures (Try again keeps them). */
+  const sizeOf = new Map<string, { size: DraftSize; picked: number; repeats?: readonly CorpusDoc[] }>();
 
   async function resolve(chatId: string, turnId: string, signal: AbortSignal): Promise<LqDraftDeps | undefined> {
     const resolved = await ctx.engine.resolve();
@@ -142,13 +179,21 @@ export function longActions(ctx: LongContext): LongActions {
   async function write(chatId: string, turnId: string, text: string, signal: AbortSignal, target?: LongChatDraft, sent?: SentRefs) {
     const chat = ctx.chat(chatId);
     if (!chat) return;
-    const refs = target ? [] : (sent?.longRefs ?? chat.longRefs ?? []);
-    const mcRefs = target ? (mcOf.get(target.id) ?? []) : (sent?.refs ?? mcRefsOf(chat));
+    let refs = target ? [] : (sent?.longRefs ?? chat.longRefs ?? []);
+    let mcRefs = target ? (mcOf.get(target.id) ?? []) : (sent?.refs ?? mcRefsOf(chat));
     const marks = target ? target.marks : chat.settings.marks;
     const parts = target ? target.parts : chat.settings.parts;
     // u-28of: the size is the teacher's typed words, else ⚙, else their picked LQs' shape; Any alone is no size.
-    const kept = target ? sizeOf.get(target.id) : undefined;
-    const size = kept?.size ?? (target ? requestSize({ marks, parts }) : draftSize(text, { marks, parts }, refs.map((r) => r.example)));
+    let kept = target ? sizeOf.get(target.id) : undefined;
+    let fromItself = false;
+    // u-e05m: a version of a question with new figures, tried again after the app was closed: its
+    // reference is gone, so the draft itself (the same question) is the one to repeat.
+    if (target?.text && !target.pickChanged && !kept && asksNewFigures(target.text) && onlyHowToWrite(target.text)) {
+      const self = longRefOfDraft(target, '').example;
+      examplesOf.set(target.id, [self]);
+      fromItself = true;
+      kept = { size: draftSize('', {}, [self]), picked: 1, repeats: [repeatedQuestion(self)] };
+    }
     const sides = target ? target.sides : sidesOf(chat.settings.language);
     // What the AI reads: the teacher's words, else (one like my reference) the references themselves.
     const asked = target ? (target.text ?? text) : text.trim() || refWords(refs, sides) || mcWords(mcRefs, sides);
@@ -162,25 +207,53 @@ export function longActions(ctx: LongContext): LongActions {
     let picks: KeyPick[] = target ? [{ code: topic ?? keyPoints[0] ?? '', reason: '', reasonZh: '' }] : [];
     // ⚙'s topic, else (one more like an LQ draft, k-0901) that draft's.
     const setTopic = !target ? (chat.settings.topic ?? sent?.topic) : undefined;
-    const refTopic = refs.map((r) => r.example.topic ?? topicOfTags(r.keyPoint ? [r.keyPoint] : []) ?? topicOfTags(tagsOf(r))).find(Boolean) ?? mcRefs.map((r) => topicOfTags(r.keyPoint ? [r.keyPoint] : [])).find(Boolean);
+    // u-e05m: the topic is the references' unless the words name another. `follow` is the one a
+    // "change the number" is about: the LQ picked first (each in turn when several are written), else the MC.
+    const words = target ? '' : text.trim();
+    const at = sent?.at ?? 0;
+    const followLong = refs.length ? refs[at % refs.length] : undefined;
+    const followMc = !followLong && mcRefs.length ? mcRefs[at % mcRefs.length] : undefined;
+    const follow = target ? undefined : followLong ? pickedLong(followLong) : followMc ? pickedMc(followMc) : undefined;
+    const howOnly = onlyHowToWrite(words);
+    const newFigures = Boolean(follow && words && asksNewFigures(words));
+    /** Whether this is the followed question again with new figures. */
+    let again = newFigures && (howOnly || (setTopic !== undefined && setTopic === follow?.topic));
+    const about = !follow ? [] : again ? [follow] : [...refs.map(pickedLong), ...mcRefs.map(pickedMc)];
+    // Words that only say how to write it leave the topic to the references, when they say it for certain (an empty box: as they say it).
+    const refTopic = howOnly ? agreedTopic(about, words !== '') : undefined;
     if (target) {
       ctx.setStep(chatId, turnId, { kind: 'pick', state: 'done', picks, by: target.pickChanged ? 'you' : 'draft' });
-    } else if (setTopic && topicOfCode(setTopic)) {
+    } else if (setTopic && topicOfCode(setTopic) && !(again && refTopic)) {
       // The teacher set the topic in ⚙: no request for it.
       picks = [{ code: setTopic, reason: '', reasonZh: '' }];
       ctx.setStep(chatId, turnId, { kind: 'pick', state: 'done', picks, by: chat.settings.topic ? 'you' : 'draft' });
-    } else if (!text.trim() && refTopic) {
-      // "One like my reference": its own topic, no request for it.
+    } else if (refTopic) {
+      // "One like my reference", "change the number": its own topic, no request for it.
       picks = [{ code: refTopic, reason: '', reasonZh: '' }];
       ctx.setStep(chatId, turnId, { kind: 'pick', state: 'done', picks, by: 'computer' });
     } else {
       ctx.setStep(chatId, turnId, { kind: 'pick', state: 'run', picks: [], by: 'ai' });
-      const picked = await ctx.engine.pick(asked, deps, signal);
+      const picked = await ctx.engine.pick(words, deps, signal, about.map((p) => p.read(sides)));
       if (signal.aborted) return stopped(chatId, turnId);
       if (!picked.ok) return ctx.failTurn(chatId, turnId, picked.error);
       picks = picked.picks;
+      // Loose words ("recreate this for my class, other numbers"): the AI says whether they want the
+      // same question; never on another topic than that question's.
+      if (!again && follow && words) again = (picked.sameQuestion ?? newFigures) && (!follow.sure || picks.some((p) => p.code === follow.topic));
+      if (again && follow?.sure) picks = picks.filter((p) => p.code === follow.topic).concat(picks.filter((p) => p.code !== follow.topic));
       ctx.setStep(chatId, turnId, { kind: 'pick', state: 'done', picks, by: 'ai' });
     }
+    // The same question again (u-e05m): only the followed one goes to the writer, in its own size
+    // (the words' own size still wins), so nothing pulls the draft to another case.
+    const repeats: readonly CorpusDoc[] = target
+      ? target.pickChanged ? [] : (kept?.repeats ?? [])
+      : !again ? [] : followLong ? [repeatedQuestion(followLong.example)] : followMc ? [repeatedMc(followMc.source)] : [];
+    if (!target && repeats.length) {
+      refs = followLong ? [followLong] : [];
+      mcRefs = followMc ? [followMc] : [];
+    }
+    const set = !target && followLong && repeats.length ? {} : { marks, parts };
+    const size = kept?.size ?? (target ? requestSize({ marks, parts }) : draftSize(text, set, refs.map((r) => r.example)));
     if (!target) {
       topic = picks.map((p) => p.code).find((code) => topicOfCode(code));
       keyPoints = topic ? topicKeyPoints(topic) : [];
@@ -191,7 +264,9 @@ export function longActions(ctx: LongContext): LongActions {
       return;
     }
 
-    let examples = target && !target.pickChanged ? examplesOf.get(target.id) : undefined;
+    let examples = target && !target.pickChanged ? examplesOf.get(target.id) : !target && followLong && repeats.length ? [followLong.example] : undefined;
+    // Examples found again for a changed topic are the finder's, none of them the teacher's pick.
+    const picked = target ? (examples ? (kept?.picked ?? 0) : 0) : refs.length;
     if (!examples) {
       ctx.setStep(chatId, turnId, { kind: 'refs', state: 'run', labels: [], long: true });
       const mine = refs.map((r) => r.example);
@@ -204,11 +279,12 @@ export function longActions(ctx: LongContext): LongActions {
     }
 
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'run', count: 1, long: true });
-    const previous: LqDraft | undefined = target?.draft;
+    // The same question asked for again: the last version of it, so the figures differ from that too.
+    const earlier = repeats.length ? [...(ctx.chat(chatId)?.longDrafts ?? [])].reverse().find((d) => sizeOf.get(d.id)?.repeats?.[0]?.id === repeats[0].id) : undefined;
+    const previous: LqDraft | undefined = target?.draft ?? earlier?.draft;
     const mcReferences = mcRefs.map((r) => ({ text: referenceOfSource(r.source, sides).text }));
-    const picked = kept?.picked ?? (target ? 0 : refs.length);
     const { out, grounded } = await ctx.engine.write(
-      { text: asked, marks, ...(parts ? { parts } : {}), size, ...(picked ? { picked } : {}), ...(topic ? { topic } : {}), keyPoints, sides, examples, ...(mcReferences.length ? { mcReferences } : {}), ...(previous ? { previous } : {}) },
+      { text: asked, marks, ...(parts ? { parts } : {}), size, ...(picked ? { picked } : {}), ...(topic ? { topic } : {}), keyPoints, sides, examples, ...(mcReferences.length ? { mcReferences } : {}), ...(repeats.length ? { repeats } : {}), ...(previous ? { previous } : {}) },
       deps,
       signal,
     );
@@ -224,13 +300,13 @@ export function longActions(ctx: LongContext): LongActions {
     ctx.noteGrounded(chatId, turnId, grounded);
     ctx.settle(chatId, turnId);
     // Real = the Past paper bank's; the teacher's own LQ and MC references are named apart (k-0827 live run).
-    const labels = labelsFrom(examples, 'bank');
-    const ownLabels = [...labelsFrom(examples, 'mine'), ...mcRefs.map((r) => r.source.label)];
+    const labels = target && fromItself ? target.examples : labelsFrom(examples, 'bank');
+    const ownLabels = target && fromItself ? (target.own ?? []) : [...labelsFrom(examples, 'mine'), ...mcRefs.map((r) => r.source.label)];
     const own = ownLabels.length ? { own: ownLabels } : {};
     if (target) {
       examplesOf.set(target.id, examples);
       mcOf.set(target.id, mcRefs);
-      sizeOf.set(target.id, { size, picked });
+      sizeOf.set(target.id, { size, picked, ...(repeats.length ? { repeats } : {}) });
       let version = 1;
       ctx.edit(chatId, (c) => ({
         ...c,
@@ -251,7 +327,7 @@ export function longActions(ctx: LongContext): LongActions {
     const id = ctx.newId();
     examplesOf.set(id, examples);
     mcOf.set(id, mcRefs);
-    sizeOf.set(id, { size, picked });
+    sizeOf.set(id, { size, picked, ...(repeats.length ? { repeats } : {}) });
     let no = 0;
     ctx.edit(chatId, (c) => {
       no = nextDraftNo(c);

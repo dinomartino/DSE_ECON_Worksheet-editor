@@ -5,7 +5,7 @@ import { useSettings } from '@/settings/store';
 import { PAST_PAPER_SETTINGS, sourceUrl, type PastPaperView } from '@/pastpapers/config';
 import { listedTopics, usePastPaperBank, type TopicState } from '@/pastpapers/bank';
 import { matchItem, packTopicId, papersOf, paperKey, sourceKey, yearSpan, type PastPaperItem, type SearchRow, type SourceInfo } from '@/pastpapers/pack';
-import { compareByYear, sittingOfPaper, yearSelection } from '@/pastpapers/years';
+import { compareByYear, isWholeQuestion, longByYear, onePerQuestion, sittingOfPaper, yearSelection } from '@/pastpapers/years';
 
 /**
  * What both views of the Past paper bank share (the screen and the editor's 題庫 tab): the
@@ -66,7 +66,11 @@ function keepSession(key: string, value: string) {
   }
 }
 
-export function usePastPaperBrowse() {
+/**
+ * `reference`: the studio's reference picker. It has no Arrange (a bank last seen in Arrange
+ * opens By topic there), and lists a whole DRQ's parts after it, as By topic files them.
+ */
+export function usePastPaperBrowse({ reference = false }: { reference?: boolean } = {}) {
   const [settings, setSettings] = useSettings(PAST_PAPER_SETTINGS);
   const base = sourceUrl(settings);
   const bank = usePastPaperBank();
@@ -75,7 +79,7 @@ export function usePastPaperBrowse() {
   const [filters, setFilters] = useState<BrowseFilters>(NO_FILTERS);
   const [chosenKind, setChosenKind] = useState<BankKind>(() => (readSession(KIND_KEY) === 'lq' ? 'lq' : 'mc'));
   /** By topic or by year (k-0497): the last one chosen, remembered on this computer. */
-  const view: PastPaperView = settings.view;
+  const view: PastPaperView = reference && settings.view === 'arrange' ? 'topic' : settings.view;
   const byYear = view === 'year';
 
   // Opened (again) whenever the source changes; once per source otherwise.
@@ -85,14 +89,15 @@ export function usePastPaperBrowse() {
 
   /**
    * MC or long questions: LQ only when the list has an `lq` block. By topic shows its excerpts;
-   * By year the questions it also holds whole (`lq.whole`, k-0830), so only when it holds any.
-   * Arrange reads MC.
+   * By year every question (k-1083, u-lqct): a DRQ the bank also holds whole (`lq.whole`,
+   * k-0830) whole, the others as their excerpts, a question's together. Arrange reads MC.
    */
   const lqBlock = bank.manifest?.lq;
-  const lqListed = lqBlock !== undefined && (view === 'topic' || (byYear && lqBlock.whole !== undefined));
+  const lqListed = lqBlock !== undefined && view !== 'arrange';
   const kind: BankKind = lqListed && chosenKind === 'lq' ? 'lq' : 'mc';
-  /** By year's long questions: each whole, in a file of its own. */
-  const whole = kind === 'lq' && byYear ? lqBlock?.whole : undefined;
+  const longYears = kind === 'lq' && byYear;
+  /** The questions By year shows whole, each in a file of its own. */
+  const whole = longYears ? lqBlock?.whole : undefined;
   const manifestTopics = kind === 'lq' ? bank.manifest?.lq?.topics : bank.manifest?.topics;
   const topics = useMemo(() => manifestTopics ?? [], [manifestTopics]);
   const topic = topics.find((t) => t.id === topicId) ?? topics[0];
@@ -107,17 +112,30 @@ export function usePastPaperBrowse() {
 
   const topicState: TopicState | undefined = topic ? bank.topics[topic.id] : undefined;
   const loadedTopics = useMemo(
-    () => (whole?.entries ?? topics).flatMap((t) => {
+    () => [...topics, ...(whole?.entries ?? [])].flatMap((t) => {
       const state = bank.topics[t.id];
       return state?.state === 'ready' ? [state.data] : [];
     }),
     [topics, whole, bank.topics],
   );
 
-  const index = whole?.search ?? (kind === 'lq' ? lqBlock?.search : bank.manifest?.search);
+  const index = useMemo(() => {
+    if (kind !== 'lq') return bank.manifest?.search;
+    return longYears && lqBlock?.search ? longByYear(lqBlock.search, whole?.search ?? [], reference) : lqBlock?.search;
+  }, [kind, bank.manifest, longYears, lqBlock, whole, reference]);
   const words = filters.words.trim();
 
-  const everything = useMemo(() => (index && index.length > 0 ? index : loadedTopics.flatMap((t) => t.items)), [index, loadedTopics]);
+  // A list with whole questions but no index of the others: the whole ones (a file each) are read to list them.
+  const unlisted = index === undefined ? whole : undefined;
+  useEffect(() => {
+    for (const entry of unlisted?.entries ?? []) void usePastPaperBank.getState().topic(entry.id);
+  }, [unlisted]);
+
+  const loadedItems = useMemo(() => {
+    const all = loadedTopics.flatMap((t) => t.items);
+    return longYears ? longByYear(all.filter((item) => !isWholeQuestion(item)), all.filter(isWholeQuestion), reference) : all;
+  }, [loadedTopics, longYears, reference]);
+  const everything: readonly (SearchRow | PastPaperItem)[] = useMemo(() => (index && index.length > 0 ? index : loadedItems), [index, loadedItems]);
   const years = useMemo(() => yearSpan(everything), [everything]);
   const papers = useMemo(() => papersOf(everything), [everything]);
   /** The long questions' distinct totals, for the ≤ marks filter (none for MC). */
@@ -129,7 +147,9 @@ export function usePastPaperBrowse() {
   /** A search of the whole bank, not the open topic or year. */
   const searchingAll = filters.everywhere && words !== '';
   // By year (k-0497): every paper under its exam and year, the open year, its questions' filter.
-  const year = useMemo(() => yearSelection(everything, filters, sittingId, searchingAll), [everything, filters, sittingId, searchingAll]);
+  // A year counts questions: a long question's excerpts are one.
+  const counted = useMemo(() => (longYears ? onePerQuestion(everything) : everything), [everything, longYears]);
+  const year = useMemo(() => yearSelection(counted, filters, sittingId, searchingAll), [counted, filters, sittingId, searchingAll]);
   const yearGroups = year.groups;
   const sitting = year.sitting;
   const yearPaper = byYear ? year.paper : undefined;
@@ -140,9 +160,10 @@ export function usePastPaperBrowse() {
 
   /** The bank as a whole, not the open topic: a search of every topic, one paper, or (by year) a year. */
   const acrossBank = byYear || filters.paper !== undefined || searchingAll;
-  const query = byYear
-    ? year.query
-    : { words: filters.words, exams: filters.exams, from: filters.from, to: filters.to, paper: filters.paper, ...(kind === 'lq' && filters.maxMarks !== undefined ? { maxMarks: filters.maxMarks } : {}) };
+  const query = {
+    ...(byYear ? year.query : { words: filters.words, exams: filters.exams, from: filters.from, to: filters.to, paper: filters.paper }),
+    ...(kind === 'lq' && filters.maxMarks !== undefined ? { maxMarks: filters.maxMarks } : {}),
+  };
   /** In question order: one paper, or (by year) exam, newest year, paper, number. */
   const ordered = byYear || filters.paper !== undefined;
 
@@ -153,9 +174,9 @@ export function usePastPaperBrowse() {
   }, [loadedTopics]);
 
   const pool: PastPaperItem[] = useMemo(() => {
-    if (acrossBank) return loadedTopics.flatMap((t) => t.items);
+    if (acrossBank) return loadedItems;
     return topicState?.state === 'ready' ? topicState.data.items : [];
-  }, [acrossBank, loadedTopics, topicState]);
+  }, [acrossBank, loadedItems, topicState]);
 
   // Two excerpts of one long question keep the paper's part order.
   const byNumber = (a: { source: SourceInfo }, b: { source: SourceInfo }) =>
@@ -184,9 +205,13 @@ export function usePastPaperBrowse() {
   const poolSize =
     byYear && !searchingAll
       ? (yearPaper ? sitting?.papers.find((p) => p.key === yearPaper)?.questions : sitting?.questions) ?? 0
-      : acrossBank && index
-        ? index.length
-        : pool.length;
+      : longYears
+        ? counted.length
+        : acrossBank && index
+          ? index.length
+          : pool.length;
+  /** How many questions the entries are: by year, a long question's excerpts count as one. */
+  const shownCount = useMemo(() => (longYears ? new Set(entries.map((entry) => entry.tag)).size : entries.length), [entries, longYears]);
 
   // Every downloaded topic of both kinds: a pick stays a pick across the MC / LQ switch.
   const manifest = bank.manifest;
@@ -206,7 +231,7 @@ export function usePastPaperBrowse() {
     filters.from !== undefined ||
     filters.to !== undefined ||
     filters.paper !== undefined ||
-    (kind === 'lq' && !byYear && filters.maxMarks !== undefined);
+    (kind === 'lq' && filters.maxMarks !== undefined);
 
   return {
     bank,
@@ -218,8 +243,10 @@ export function usePastPaperBrowse() {
     /** MC or long questions, and whether this view of the list offers long questions at all (the switch is drawn only then). */
     kind,
     lqListed,
-    /** By year's long questions: whole questions, not excerpts of a topic. */
-    wholeOnly: whole !== undefined,
+    /** By year's long questions: a question's excerpts together, a DRQ whole. */
+    longYears,
+    /** Every question of that list, whatever the filters. */
+    longYearsTotal: longYears ? counted.length : undefined,
     /** To MC or LQ: the same topic when the other kind has it (`opportunity-cost` ↔ `lq:opportunity-cost`), else its first. */
     setKind: (next: BankKind) => {
       if (next === kind) return;
@@ -256,6 +283,7 @@ export function usePastPaperBrowse() {
     filtered,
     pool,
     poolSize,
+    shownCount,
     entries,
     items,
     years,
@@ -265,7 +293,7 @@ export function usePastPaperBrowse() {
     /** The list has a search index: a search of every topic downloads only what it shows. */
     indexed: index !== undefined,
     acrossBank,
-    loadedCount: loadedTopics.length,
+    loadedCount: loadedTopics.filter((t) => !isWholeQuestion({ topicId: t.entry.id })).length,
     /** Every item of every topic of this kind downloaded so far (Arrange reads it). */
     allLoaded,
     /** Every item downloaded so far, MC and LQ, for picks that span topics and the switch. */

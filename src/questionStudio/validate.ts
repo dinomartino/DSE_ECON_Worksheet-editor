@@ -319,14 +319,16 @@ export function localChecks(draft: McqDraft, ctx: CheckContext): CheckRow[] {
   // those are the papers' own formula ("Which of the following diagrams …", "(1) and (2) only"):
   // shared words alone say little, so they are a note to compare the diagrams, not a red warning
   // (which also sent every such draft back for a rewrite). A long passage word for word still fails.
+  // k-1088: which question, so the card can open it beside the draft. Another draft is on the screen already.
+  const named: Record<string, string> = copy.closest && copy.closest.kind !== 'draft' ? { closest: copy.closest.id } : {};
   const toldInFigures = set.length >= 2 && copy.tooClose && !copy.verbatim;
   const copyRow: CheckRow = {
     id: 'copy',
     state: toldInFigures ? 'look' : copy.tooClose ? 'fail' : 'pass',
     findings: toldInFigures
-      ? [{ id: 'copy.wordsOnly', params: { percent: copy.percent, with: copy.closest?.kind ?? 'bank' } }]
+      ? [{ id: 'copy.wordsOnly', params: { percent: copy.percent, with: copy.closest?.kind ?? 'bank', ...named } }]
       : copy.tooClose
-      ? [{ id: 'copy.close', params: { percent: copy.percent, with: copy.closest?.kind ?? 'bank', verbatim: copy.verbatim ? 1 : 0 } }]
+      ? [{ id: 'copy.close', params: { percent: copy.percent, with: copy.closest?.kind ?? 'bank', verbatim: copy.verbatim ? 1 : 0, ...named } }]
       : reference && reference.percent >= REFERENCE_NOTE
         ? [{ id: 'copy.reference', params: { percent: reference.percent } }]
         : [],

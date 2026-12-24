@@ -12,6 +12,7 @@ import { CHECK_IDS, type Finding } from '@/questionStudio/types';
 import { ChangeReview } from './ChangeReview';
 import { BasedOn } from '../BasedOn';
 import { CheckLine } from '../CheckLine';
+import { SimilarFinding } from '../SimilarQuestion';
 import { findingText } from '../findings';
 import { STUDIO_FINDING_MESSAGES } from '../findings.messages';
 import { QUESTION_STUDIO_MESSAGES } from '../messages';
@@ -99,6 +100,7 @@ export function ChatDraftCard({
   // Undo edit: back to the version this edit came from, while it is still there.
   const undoFrom = studio.made?.by === 'you' && draft.older.some((v) => v.version === studio.made?.from) ? studio.made.from : undefined;
   const words = (finding: Finding) => findingText(finding, f);
+  const similar = (finding: Finding) => <SimilarFinding finding={finding} entry={entry} language={language} name={q.draftN(draft.no)} />;
 
   return (
     <article
@@ -186,7 +188,10 @@ export function ChatDraftCard({
               </p>
               <ul className="mt-1 list-disc space-y-0.5 pl-5">
                 {warnings.map((finding, i) => (
-                  <li key={i}>{words(finding)}</li>
+                  <li key={i}>
+                    {words(finding)}
+                    {similar(finding)}
+                  </li>
                 ))}
               </ul>
             </div>
@@ -225,7 +230,7 @@ export function ChatDraftCard({
             <ul className="mx-3 mb-2 flex flex-col divide-y divide-line rounded-lg border border-line bg-surface-sunken px-3 text-[12.5px]" aria-label={m.checkDetails}>
               {CHECK_IDS.map((id) => {
                 const row = studio.checks.find((c) => c.id === id);
-                return row ? <CheckLine key={id} row={row} solve={id === 'key' ? studio.solve : undefined} words={words} /> : null;
+                return row ? <CheckLine key={id} row={row} solve={id === 'key' ? studio.solve : undefined} words={words} after={similar} /> : null;
               })}
             </ul>
           )}

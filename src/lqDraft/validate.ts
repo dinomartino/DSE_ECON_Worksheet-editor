@@ -2,8 +2,10 @@ import { clean, emptySides, glossaryPass, STEM_NUMBER, type GlossaryContext } fr
 import type { Glossary } from '@/glossary/types';
 import { schemeMax } from '@/model/markScheme';
 import type { Side } from '@/model/textSlots';
-import { checkNearCopy, type CorpusIndex } from '@/questionStudio/nearCopy';
+import { checkNearCopy, withItsCopies, type CorpusDoc, type CorpusIndex } from '@/questionStudio/nearCopy';
+import { sameFiguresAs } from '@/questionStudio/sameQuestion';
 import { schemeOf } from './build';
+import { nearCopyDetail } from './nearNote';
 import type { BiDraft, CheckedDraft, DraftNote, GroupDraft, LqDraft, PartDraft, PointDraft, SchemeDraft, SubPartDraft } from './types';
 import { distance, rangeText, requestSize, type DraftSize } from './size';
 
@@ -143,6 +145,8 @@ export interface DraftCheckContext {
   glossary: Glossary | null;
   /** The bank's and the teacher's questions (`questionStudio/corpus.ts`); null skips the check. */
   corpus: CorpusIndex | null;
+  /** The question(s) the teacher asked for again with new figures (u-e05m): not a near copy, but the figures must have changed. */
+  repeats?: readonly CorpusDoc[];
 }
 
 const SIDE_LABEL: Record<Side, string> = { en: 'English', zh: '中文' };
@@ -186,8 +190,14 @@ export function checkDraft(raw: LqDraft, ctx: DraftCheckContext): CheckedDraft {
   }
 
   if (ctx.corpus) {
-    const near = checkNearCopy(printedWords(draft), ctx.corpus);
-    if (near.tooClose) notes.push({ code: 'nearCopy', detail: `${near.percent}% the same words as ${near.closest?.id ?? 'a real question'}` });
+    const near = checkNearCopy(printedWords(draft), ctx.corpus, [], ctx.repeats?.length ? withItsCopies(ctx.repeats, ctx.corpus) : []);
+    if (near.tooClose) notes.push({ code: 'nearCopy', detail: nearCopyDetail(near.percent, near.closest?.id) });
+  }
+
+  if (!fails.length && ctx.repeats?.length) {
+    const now = printedWords(draft);
+    const kept = ctx.repeats.some((original) => sides.some((side) => sameFiguresAs(original[side], now[side])));
+    if (kept) notes.push({ code: 'figures', detail: 'Its figures are the same as the original question\'s' });
   }
 
   const glossaryCtx: GlossaryContext = { sides, source: '', sourceSide: 'en', glossary: ctx.glossary };

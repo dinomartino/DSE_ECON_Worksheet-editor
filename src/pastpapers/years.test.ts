@@ -6,8 +6,9 @@ import type { LanguageMode } from '@/model/types';
 import type { UiLanguage } from '@/settings/language';
 import { PastPaperYearPicker, ViewSwitch } from '@/components/pastpapers/PastPaperYearPicker';
 import { PAST_PAPER_SETTINGS } from './config';
-import { matchItem, paperLabel, papersOf, sittingKey, sittingLabel, sourceLabel, sourceOf, whenLabel, type SourceInfo } from './pack';
-import { compareByYear, groupByYear, sittingOfPaper, stepYearRow, yearRows, yearSelection } from './years';
+import { buildLqPack } from '@/test/pastpaperLqFixture';
+import { matchItem, paperLabel, papersOf, parseManifest, sittingKey, sittingLabel, sourceKey, sourceLabel, sourceOf, whenLabel, type Manifest, type SourceInfo } from './pack';
+import { compareByYear, groupByYear, isWholeQuestion, longByYear, onePerQuestion, questionRuns, sittingOfPaper, stepYearRow, yearRows, yearSelection } from './years';
 
 /**
  * The Past paper bank by year (k-0497, user u-nlb5): every paper under its exam and year, read
@@ -137,6 +138,39 @@ describe('what the by-year view shows', () => {
     const empty = yearSelection([], NONE, undefined, false);
     expect(empty.sitting).toBeUndefined();
     expect(ROWS.filter((r) => matchItem(r, empty.query))).toHaveLength(0);
+  });
+});
+
+// The made-up pack: Q4 of 2090 is split over two topics, Q12 of 2091 is a DRQ held whole.
+describe('long questions by year (k-1083, u-lqct)', () => {
+  const lq = (parseManifest(JSON.parse(buildLqPack()['manifest.json'])) as Manifest).lq!;
+  const excerpts = lq.search!;
+  const wholes = lq.whole!.search;
+  const inOrder = <T extends { source: SourceInfo }>(rows: T[]) => [...rows].sort((a, b) => compareByYear(a.source, b.source) || sourceKey(a.source).localeCompare(sourceKey(b.source)));
+
+  it('lists every long question of the list, the parts of one together, in question-number order', () => {
+    const rows = inOrder(longByYear(excerpts, wholes)).map((r) => ({ tag: r.source.tag, topicId: r.topicId, parts: r.source.parts }));
+    const runs = questionRuns(rows);
+    expect(runs.map((run) => run[0].tag)).toEqual(['DSE2091/P2/Q3', 'DSE2091/P2/Q5', 'DSE2091/P2/Q7', 'DSE2091/P2/Q12', 'DSE2090/P2/Q1', 'DSE2090/P2/Q4', 'DSE2090/P2/Q12', 'CE2090/P1/Q9']);
+    const split = runs.find((run) => run[0].tag === 'DSE2090/P2/Q4')!;
+    expect(split.map((r) => r.parts)).toEqual([['a'], ['b', 'c']]);
+    expect(new Set(split.map((r) => r.topicId)).size).toBe(2);
+    expect(new Set(runs.flat().map((r) => r.tag))).toEqual(new Set([...excerpts, ...wholes].map((r) => r.source.tag)));
+  });
+
+  it('a question held whole is shown whole, its excerpts only when asked for, after it', () => {
+    const part = { ...excerpts[0], source: { ...sourceOf({ tags: ['DSE2091/P2/Q12'] }), parts: ['a'] } };
+    const only = longByYear([...excerpts, part], wholes).filter((r) => r.source.tag === 'DSE2091/P2/Q12');
+    expect(only.map(isWholeQuestion)).toEqual([true]);
+    const both = inOrder(longByYear([...excerpts, part], wholes, true)).filter((r) => r.source.tag === 'DSE2091/P2/Q12');
+    expect(both.map(isWholeQuestion)).toEqual([true, false]);
+    expect(longByYear(excerpts, [])).toEqual(excerpts);
+  });
+
+  it('a year counts questions, not the topics their parts are filed under', () => {
+    const { groups } = yearSelection(onePerQuestion(longByYear(excerpts, wholes, true)), NONE, undefined, false);
+    expect(groups.map((g) => [g.exam, g.questions])).toEqual([['HKDSE', 7], ['HKCEE', 1]]);
+    expect(groups[0].sittings.map((s) => [s.key, s.questions])).toEqual([['DSE2091', 4], ['DSE2090', 3]]);
   });
 });
 
