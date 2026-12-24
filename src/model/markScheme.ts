@@ -1,7 +1,8 @@
 import { newId } from './factories';
 import { joinApart } from './paragraphs';
-import { bi, emptyBiText, isBiTextEmpty, normalizeRuns, richTextLength, sliceRichText } from './text';
-import type { BiText, ContentBlock } from './types';
+import { toLowerLetter } from './numbering';
+import { bi, emptyBiText, isBiTextEmpty, normalizeRuns, plain, richTextLength, sliceRichText } from './text';
+import type { BiText, ContentBlock, QuestionPart } from './types';
 import type {
   MarkEc,
   MarkGroup,
@@ -339,19 +340,93 @@ export function isSchemeEmpty(scheme: MarkScheme | undefined): boolean {
 export function schemeMismatch(
   scheme: MarkScheme | undefined,
   printedMarks: number | undefined,
-): { scheme: number; printed: number } | undefined {
+): SchemeMismatch | undefined {
   if (!scheme || isSchemeEmpty(scheme) || printedMarks === undefined) return undefined;
   const total = schemeMax(scheme);
   return total === printedMarks ? undefined : { scheme: total, printed: printedMarks };
 }
 
-/** As `schemeMismatch`, for a leaf read structurally (`QualityAnchor`): a shared label's marks win. */
+/** A scheme's total that is not the printed mark; `stated` = the scheme says that total in words or as its maximum. */
+export interface SchemeMismatch {
+  scheme: number;
+  printed: number;
+  stated?: true;
+}
+
+/** Every authored text of a scheme: headings, points and their `/` wordings, level descriptors. */
+function schemeTexts(scheme: MarkScheme | undefined): Array<BiText | undefined> {
+  return [
+    ...schemeRoutes(scheme).flatMap(routeGroups).flatMap((group) => [
+      group.heading,
+      ...groupPoints(group).flatMap((point) => [point.text, ...(point.alternatives ?? [])]),
+    ]),
+    ...schemeLevels(scheme).map((level) => level.descriptor),
+  ];
+}
+
+/** "Maximum for (b) is 10 marks", "The maximum marks for part (b) is 10". "(b)(i) is 6" is a sub-part's, not read. */
+const STATED_MAX_EN = /\bmax(?:imum)?\.?(?:\s+marks?)?\s+(?:for|of)\s+(?:part\s+)?\(\s*([a-z])\s*\)\s*(?:is|:)\s*(\d+)/gi;
+/** "(b) 部最高可得 10 分"; group 1 = a label just before, so "(b)(i) 部" is a sub-part's, not read. */
+const STATED_MAX_ZH = /([)）]\s*)?[（(]\s*([a-z])\s*[)）]\s*部[分份]?最高可得\s*(\d+)\s*分/gi;
+
+/**
+ * The maxima the marking schemes of a part state for the whole of it, in words. The part is named
+ * by the letter it prints here, or by the paper's own (`rootId` "…/b"): an excerpt of Q13(b)
+ * prints as (a), while its official note still says (b).
+ */
+function statedPartMaxima(part: QuestionPart, index: number): number[] {
+  const letters = new Set([toLowerLetter(index), /\/([a-z])$/.exec(part.rootId ?? '')?.[1]]);
+  const owners = [part, ...(part.subParts ?? [])];
+  const out = new Set<number>();
+  for (const text of owners.flatMap((owner) => [...schemeTexts(owner.scheme), owner.answer])) {
+    for (const [, letter, max] of plain(text?.en).matchAll(STATED_MAX_EN)) if (letters.has(letter.toLowerCase())) out.add(Number(max));
+    for (const [, before, letter, max] of plain(text?.zh).matchAll(STATED_MAX_ZH)) if (!before && letters.has(letter.toLowerCase())) out.add(Number(max));
+  }
+  return [...out];
+}
+
+/**
+ * One mark printed after a part's last sub-part, the earlier ones printing none: it is the whole
+ * part's, stored on the part (`QuestionSubPart.marks`) or, as some papers have it, on the last
+ * sub-part. So it is checked against the schemes of the part together, never the last one's alone.
+ * HKEAA may let them add up to more and state the part's maximum ("Maximum for (b) is 10 marks");
+ * then the printed mark must equal that maximum. With none stated, more is a slip (a lost mark).
+ *
+ * Undefined when the part shares no mark, or its last sub-part has no scheme yet.
+ */
+export function sharedMarkCheck(part: QuestionPart, index: number): { mismatch?: SchemeMismatch } | undefined {
+  const subParts = part.subParts ?? [];
+  const last = subParts[subParts.length - 1];
+  if (!last || isSchemeEmpty(last.scheme) || subParts.slice(0, -1).some((sub) => sub.marks !== undefined)) return undefined;
+  // A lone sub-part with a mark of its own shares nothing.
+  if (last.marks !== undefined && subParts.length === 1) return undefined;
+  const printed = last.marks ?? part.marks;
+  if (printed === undefined) return undefined;
+
+  const awarded = (scheme: MarkScheme | undefined) => (isSchemeEmpty(scheme) ? 0 : schemeMax(scheme!));
+  const partStates = statedContentMax(part.scheme) !== undefined;
+  const subTotal = subParts.reduce((total, sub) => total + awarded(sub.scheme), 0);
+  const total = subTotal + (partStates ? 0 : awarded(part.scheme));
+
+  const stated = statedPartMaxima(part, index);
+  if (partStates) stated.push(schemeMax(part.scheme!));
+  // "Maximum" pressed on the last sub-part states the mark printed there: the shared one.
+  if (statedContentMax(last.scheme) !== undefined && schemeMax(last.scheme!) === printed) stated.push(printed);
+  const other = stated.find((max) => max !== printed);
+  if (other !== undefined) return { mismatch: { scheme: other, printed, stated: true } };
+  // A scheme for the group on the part, beside the sub-parts' own, may repeat what they award.
+  const fits = total === printed || subTotal === printed || (stated.length > 0 && total > printed);
+  return fits ? {} : { mismatch: { scheme: total, printed } };
+}
+
+/** As `schemeMismatch`, for a leaf read structurally (`QualityAnchor`): a shared mark is checked once, on its part. */
 export function anchorSchemeMismatch(anchor: {
   scheme?: MarkScheme;
   marks?: number;
-  schemeMarks?: number;
-}): { scheme: number; printed: number } | undefined {
-  return schemeMismatch(anchor.scheme, anchor.schemeMarks ?? anchor.marks);
+  sharedMark?: { mismatch?: SchemeMismatch } | 'onPart';
+}): SchemeMismatch | undefined {
+  if (anchor.sharedMark === 'onPart') return undefined;
+  return anchor.sharedMark ? anchor.sharedMark.mismatch : schemeMismatch(anchor.scheme, anchor.marks);
 }
 
 /**

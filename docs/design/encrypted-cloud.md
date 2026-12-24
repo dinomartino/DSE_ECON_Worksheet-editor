@@ -803,6 +803,13 @@ write(key, text, expectRevision):
   which is the right outcome for a deleted paper.
 - A crash between steps 5 and 6 is safe: the next read shows the commit, and § 8.5 rule 7 accepts a
   `devices[me]` higher than the computer remembers **only** if it matches the saved pending commit.
+- **Several commits can be waiting for an answer** (note 2026-12-24, k-1089; the rules are unchanged). A commit
+  whose answer was lost may have landed, or may still land, when the next one for the same revision is
+  sealed. So saving a pending commit never replaces an earlier unanswered one: the app keeps them all, in the
+  state file beside the state (`unanswered`, which 1.0.1 passes over), and gives rule 7 the one whose SHA-256
+  is the object in hand. At most one can land. A `conflict` answer doesn't clear them by itself (it can be the
+  second answer to a commit that landed): the index is re-read, and accepting it settles every commit at or
+  below its revision. Up to 1.0.1 only the newest was kept, and a computer could refuse its own commit for good.
 
 ### 8.4 Checks on one index (after § 6.5 has opened it), in order
 
@@ -901,6 +908,14 @@ under its brand-new id. It can't tell an old or forked index from the current on
   to a secret kept in a this-computer-only keychain item (phase 4); when that item is missing, the computer
   makes a new device id and starts with no state (and so, by the first rule, no base). Rule 7 of § 8.5
   catches a clone that slips through.
+- **A commit the app forgot (k-1089, 2026-12-24).** Up to 1.0.1 the record of a landed commit could be lost
+  (§ 8.3), so rule 7 refuses every index after it. The app gives that commit back to rule 7 as pending only
+  when what it holds proves it this computer's own: revision `last accepted + 1` with `prev` = the remembered
+  hash; written under this device id at the held generation; computers, records and minimum generation
+  unchanged; and at most one entry changed, which is a paper this computer holds with the same content, or a
+  tombstone for one it doesn't hold. So nothing this computer doesn't already have comes in, and all of § 8.5
+  still runs on it and on the head, with the kept state and base. Anything else stays `index_foreign_writer`:
+  the way out is to turn the cloud off on this computer and on again (a new device id, no state, no base).
 - **Getting out of a refusal.** An honest Mentor can roll back too (a database restore), and then every
   set-up computer refuses its index (`index_rollback`) forever. Settings → Storage offers **Re-publish
   from this computer** (needs the proof key and a fresh website sign-in): the computer reads Mentor's current

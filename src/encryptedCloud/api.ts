@@ -34,7 +34,7 @@ export class VaultApiError extends Error {
   }
 }
 
-/** The network itself failed (offline, DNS, CORS refused): nothing was decided by Mentor. */
+/** The network itself failed (offline, DNS, CORS refused, a cut-off answer): what Mentor did, if anything, is unknown. */
 export class VaultNetworkError extends Error {
   constructor(readonly detail: string) {
     super(`vault network: ${detail}`);
@@ -219,13 +219,24 @@ export function createVaultApi(options: VaultApiOptions): VaultApi {
   const apiPath = new URL(options.api).pathname.replace(/\/+$/, '');
   let nonce: string | null = null;
 
-  const send = async (url: string, init: Parameters<NetFetch>[1]): Promise<NetResponse> => {
+  const online = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
-      return await options.send(url, init);
+      return await work();
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') throw error;
       throw new VaultNetworkError(error instanceof Error ? error.message : String(error));
     }
+  };
+
+  /** The line can go while the body arrives too, after a good status: the same failure (k-1089). */
+  const send = async (url: string, init: Parameters<NetFetch>[1]): Promise<NetResponse> => {
+    const res = await online(() => options.send(url, init));
+    return {
+      status: res.status,
+      header: (name) => res.header(name),
+      text: () => online(() => res.text()),
+      bytes: () => online(() => res.bytes()),
+    };
   };
 
   const readJson = async (res: NetResponse): Promise<Record<string, unknown>> => {

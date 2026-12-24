@@ -5,10 +5,12 @@ import { deleteSecret, readSecret, writeSecret } from '@/platform/secrets';
 import { desktopVaultCore } from '@/platform/vaultCore';
 import { cloudTarget, librarySync, setCloudTarget, type CloudTarget } from '@/sync/librarySync';
 import { createBaseStore } from '@/sync/persistentBase';
+import { readHeldAt } from '@/sync/snapshot';
 import { SYNC_MESSAGES } from '@/sync/messages';
 import { subscribeSyncView } from '@/sync/syncView';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
+import { worksheetStore } from '@/storage';
 import { useAppDialogs } from '@/store/appDialogs';
 import { dismiss, notify } from '@/store/notices';
 import pkg from '../../package.json';
@@ -84,7 +86,14 @@ export function targetFor(deps: CloudDeps, vaultId: string, deviceId: string): C
   return {
     sourceId,
     source(base) {
-      const source = encryptedCloudSource({ api: deps.api, core: deps.core, state, base, deviceName: deps.deviceName });
+      const source = encryptedCloudSource({
+        api: deps.api,
+        core: deps.core,
+        state,
+        base,
+        deviceName: deps.deviceName,
+        heldHere: (key) => readHeldAt(worksheetStore, key),
+      });
       watch(source);
       return source;
     },

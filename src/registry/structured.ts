@@ -5,7 +5,7 @@ import { answeredDiagrams } from '@/model/diagramAnswers';
 import { createStructuredQuestion } from '@/model/factories';
 import { partRootOf } from '@/model/lineage';
 import { partMarks, questionMarks } from '@/model/marks';
-import { isSchemeEmpty, schemePointBlockLists } from '@/model/markScheme';
+import { isSchemeEmpty, schemePointBlockLists, sharedMarkCheck } from '@/model/markScheme';
 import type { MarkScheme } from '@/model/markSchemeTypes';
 import {
   partLabel,
@@ -651,8 +651,8 @@ function answerKey(question: StructuredQuestion): AnswerKeyEntry {
 
 /**
  * The stem, then each part, its lead-in and its sub-parts. A part with sub-parts carries
- * their total; a shared label (no sub-part marked) is the part's, and its last sub-part's
- * scheme is checked against it, as the editor does.
+ * their total; a shared label (printed after the last sub-part, none before it) is the
+ * part's, and the part's schemes together are checked against it, as the editor does.
  */
 function qualityView(question: StructuredQuestion): QualityView {
   const leaf = question.parts.length === 0;
@@ -669,20 +669,21 @@ function qualityView(question: StructuredQuestion): QualityView {
       anchors.push({ ref: `${ref} lead-in`, role: 'leadIn', label: `Before ${ref}`, blocks: part.blocksBefore });
     }
     const marks = subParts.length > 0 && !shared ? partMarks(part) : part.marks;
+    const sharedMark = sharedMarkCheck(part, index);
     anchors.push({
       ref, role: 'part', label: ref, blocks: part.blocks,
       ...(marks !== undefined ? { marks } : {}),
       ...(subParts.length > 0 ? { marksTotal: true as const } : {}),
       ...(part.scheme ? { scheme: part.scheme } : {}),
+      ...(sharedMark ? { sharedMark } : {}),
     });
     subParts.forEach((sub, subIndex) => {
       const subRef = `${ref}${subPartLabel(subIndex)}`;
-      const sharedLabel = shared && subIndex === subParts.length - 1 && part.marks !== undefined;
       anchors.push({
         ref: subRef, role: 'part', label: subRef, blocks: sub.blocks,
         ...(sub.marks !== undefined ? { marks: sub.marks } : {}),
         ...(sub.scheme ? { scheme: sub.scheme } : {}),
-        ...(sub.scheme && sharedLabel ? { schemeMarks: part.marks } : {}),
+        ...(sharedMark && subIndex === subParts.length - 1 ? { sharedMark: 'onPart' as const } : {}),
       });
     });
   });
