@@ -178,6 +178,10 @@ export const PAPER_CHECK_MESSAGES = defineMessages({
     en: (n: number) => `${n} ${n === 1 ? 'string is' : 'strings are'} written in one language only.`,
     zh: (n: number) => `${n} 段文字只有一種語言。`,
   },
+  fSwapped: {
+    en: (n: number) => `${n} ${n === 1 ? 'text has' : 'texts have'} Chinese in the English box and English in the 中文 box.`,
+    zh: (n: number) => `${n} 段文字的英文欄內是中文，中文欄內是英文。`,
+  },
   fTerminology: {
     en: (n: number) => `${n} ${n === 1 ? 'term differs' : 'terms differ'} from the EDB glossary.`,
     zh: (n: number) => `${n} 個詞語與教育局詞彙表不同。`,

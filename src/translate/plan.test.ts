@@ -75,6 +75,19 @@ describe('planFromSlots', () => {
     expect(plan.chunks[0].groups[0].context).toEqual([{ en: 'Households', zh: '住戶' }]);
   });
 
+  it('never writes over swapped boxes, reads them as a source for English, or uses them as context (k-1095)', () => {
+    const swapped = slot('廠商', 'Firms');
+    const stem = slot('Explain.', '');
+    const scope = { kind: 'paths' as const, paths: [swapped.path] };
+    const fill = planFromSlots('ws', [swapped, stem], paper, options());
+    expect([...fill.jobs.values()].flatMap((j) => j.slots.map((s) => s.path))).toEqual([stem.path]);
+    expect(fill.copies).toEqual([]);
+    expect(fill.chunks[0].groups[0].context).toEqual([]);
+    // Re-translate English would send 'Firms' as Chinese and write over the English box.
+    const english = planFromSlots('ws', [swapped], scope, options({ retranslate: 'en' }));
+    expect(english.jobs.size).toBe(0);
+  });
+
   it('filters by scope, role, unprinted and diagram labels', () => {
     const other = slot('Other.', '', { group: Q('q2', 2) });
     const teacher = slot('Model answer.', '', { role: 'teacher' });

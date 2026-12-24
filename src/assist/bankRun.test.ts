@@ -113,6 +113,24 @@ describe('runBankFill', () => {
     expect(outcome.items[0].marks.map((m) => m.text)).toContain('譯：Which is a free good?');
   });
 
+  it('leaves a stem with swapped boxes as typed, in either direction (k-1095)', async () => {
+    const swapped = choiceQuestion('以下哪項是免費物品？', 'Which is a free good?');
+    const doc = docWith([swapped], { id: 's' } as Partial<Worksheet>);
+    const store = memoryStore([doc]);
+    for (const side of ['zh', 'en'] as const) {
+      const client = echoClient();
+      await runBankFill(
+        { units: rowsOf(doc).map(unitOf), side, includeTeacher: false, copiesOf: (unit) => [unit] },
+        depsFor(store, client),
+        new AbortController().signal,
+        () => {},
+      );
+      expect(JSON.stringify(client.requests)).not.toContain('free good');
+    }
+    const block = store.saved.get('s')!.questions[0].blocks[0];
+    expect(block.kind === 'paragraph' && [plain(block.text.en), plain(block.text.zh)]).toEqual(['以下哪項是免費物品？', 'Which is a free good?']);
+  });
+
   it('skips a question missing nothing without a word, and says when nothing was filled', async () => {
     const both = choiceQuestion('Which is a free good?', '以下哪項是免費物品？');
     const doc = docWith([both], { id: 'd' } as Partial<Worksheet>);

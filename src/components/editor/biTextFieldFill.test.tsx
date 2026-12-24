@@ -45,6 +45,17 @@ describe('BiTextField fill', () => {
     expect(markup).not.toContain('needs translation');
   });
 
+  it('says to check swapped boxes, in any edition, and offers no fill over them (k-1095)', () => {
+    for (const language of ['bilingual', 'zh', 'en']) {
+      store.mode.language = language;
+      const markup = render(t('廠商', 'Firms'), { kind: 'answer' });
+      expect(markup).toContain('check languages');
+      expect(markup).not.toContain('needs translation');
+      expect(markup).not.toContain('<button');
+    }
+    expect(render(t('Firms', '廠商'), { kind: 'answer' })).not.toContain('check languages');
+  });
+
   it('is absent in a one-language edition and in a read-only document', () => {
     store.mode.language = 'zh';
     expect(render(t('Supply falls', ''), { kind: 'answer' })).not.toContain('Fill');

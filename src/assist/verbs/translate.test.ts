@@ -498,3 +498,73 @@ describe('English words on a diagram\'s 中文 side are translated, real Chinese
     });
   }
 });
+
+describe('Fill never writes over swapped boxes: Chinese under English, English under 中文 (k-1095)', () => {
+  const both = (en: string, zh: string) => ({ en: en ? [{ text: en }] : [], zh: zh ? [{ text: zh }] : [] });
+
+  /** A swapped paragraph and flow box beside ordinary half-filled ones, each direction. */
+  function swappedPaper(): Worksheet {
+    const paper = paperOf([['廠商', 'Firms'], ['Households', ''], ['', '政府']]);
+    const diagram = {
+      x: {}, y: {}, curves: [], points: [], labels: [], arrows: [],
+      flow: {
+        nodes: [
+          { id: 'f', label: both('廠商', 'Firms'), col: 0, row: 0 },
+          { id: 'h', label: both('Households', ''), col: 1, row: 0 },
+        ],
+        arrows: [],
+      },
+    } as unknown as DiagramBlock['diagram'];
+    const block: DiagramBlock = { kind: 'diagram', id: 'fig', diagram, widthPx: 400, heightPx: 300, altText: { en: [], zh: [] } };
+    const q = paper.questions[0];
+    return { ...paper, questions: [{ ...q, blocks: [...q.blocks, block] } as typeof q] };
+  }
+  const swapped = () =>
+    collectTexts(store().worksheet)
+      .filter((slot) => plain(slot.text.en) === '廠商' || plain(slot.text.zh) === 'Firms')
+      .map((slot) => [plain(slot.text.en), plain(slot.text.zh)]);
+  /** Answers in the other language: '政府' must come back as English to be written. */
+  const translator = () => scriptedClient([(req) => reply(payloadOf(req).groups.flatMap((g) => g.items).map((i) => [i.key, i.text === '政府' ? 'Government' : `譯：${i.text}`]))]);
+  const sent = (client: ReturnType<typeof scriptedClient>) => client.requests.flatMap((req) => payloadOf(req).groups.flatMap((g) => g.items.map((i) => i.text)));
+  const KEPT = [['廠商', 'Firms'], ['廠商', 'Firms']];
+
+  const scopes: Array<[string, () => VerbContext['scope']]> = [
+    ['whole paper', () => ({ kind: 'paper' })],
+    ['question', () => ({ kind: 'questions', ids: [store().worksheet.questions[0].id] })],
+    ['figure labels', () => ({ kind: 'block', blockId: 'fig', questionId: store().worksheet.questions[0].id })],
+  ];
+  for (const [name, scope] of scopes) {
+    for (const language of ['zh', 'en', 'bilingual'] as const) {
+      it(`${name}, ${language}: both Fills leave them, and one undo each restores the paper`, async () => {
+        for (const side of ['zh', 'en'] as const) {
+          load(swappedPaper());
+          const before = store().worksheet;
+          const mode: OutputMode = { language, version: 'student' };
+          const client = translator();
+          const verb = translateVerb(side, false, depsWith(client));
+          const outcome = await verb.run(ctx(mode, scope()), io());
+          expect(swapped()).toEqual(KEPT);
+          expect(sent(client)).not.toContain('廠商');
+          expect(sent(client)).not.toContain('Firms');
+          // Each Fill had one half-filled text or two to write, in one commit.
+          expect(outcome.kind).toBe(side === 'en' && name === 'figure labels' ? 'nothing' : 'inserted');
+          if (outcome.kind === 'inserted') {
+            expect(store().past).toHaveLength(1);
+            store().undo();
+          }
+          expect(store().worksheet).toEqual(before);
+        }
+      });
+    }
+  }
+
+  it('the badge counts only what Fill can write, and one swapped text alone offers no Fill', () => {
+    load(swappedPaper());
+    expect(countUntranslated(store().worksheet, { language: 'zh', version: 'student' })).toBe(2);
+    const path = collectTexts(store().worksheet).find((slot) => plain(slot.text.zh) === 'Firms')!.path;
+    for (const side of ['zh', 'en'] as const) {
+      expect(translateVerb(side, false, depsWith(translator())).available(ctx(BILINGUAL, { kind: 'paths', paths: [path] }))).toBeNull();
+    }
+    expect(translateVerb('en', true, depsWith(translator())).available(ctx(BILINGUAL, { kind: 'paths', paths: [path] }))).toBeNull();
+  });
+});

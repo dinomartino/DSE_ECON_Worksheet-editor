@@ -1,6 +1,6 @@
 import { isSymbolOnly } from '@/model/symbols';
 import { isRichTextEmpty, normalizeRuns, plain } from '@/model/text';
-import { englishOnZh, missingSide, type Side, type SlotKind, type TextPath, type TextSlot, type TranslationWrite } from '@/model/textSlots';
+import { englishOnZh, missingSide, swappedSides, type Side, type SlotKind, type TextPath, type TextSlot, type TranslationWrite } from '@/model/textSlots';
 import { collectTexts, wordedLabel } from '@/model/textWalk';
 import type { OutputMode, Worksheet } from '@/model/types';
 import type {
@@ -75,8 +75,9 @@ const noteOf = (slot: TextSlot) =>
 const roleAllowed = (slot: TextSlot, options: TranslateOptions) =>
   slot.role === 'print' || (slot.role === 'teacher' && options.includeTeacher);
 const both = (slot: TextSlot) => !isRichTextEmpty(slot.text.en) && !isRichTextEmpty(slot.text.zh);
-/** Both sides hold their own language: a 中文 side of English words (k-0941) is no example. */
-const translated = (slot: TextSlot) => both(slot) && !englishOnZh(slot.text);
+/** Both sides hold their own language: a 中文 side of English words (k-0941) and swapped
+ *  boxes (k-1095) are no example. */
+const translated = (slot: TextSlot) => both(slot) && !englishOnZh(slot.text) && !swappedSides(slot.text);
 
 function emptyCounts(): PlanCounts {
   return {
@@ -108,7 +109,9 @@ export function planFromSlots(
     let target = missingSide(slot.text);
     // English words on the 中文 side (k-0941) are replaced, like a Re-translate.
     let replacing = target !== null && !isRichTextEmpty(slot.text[target]);
-    if (!target && options.retranslate && scope.kind !== 'paper' && both(slot)) {
+    // Swapped boxes have no 中文 to translate into English (k-1095).
+    const noSource = options.retranslate === 'en' && swappedSides(slot.text);
+    if (!target && options.retranslate && !noSource && scope.kind !== 'paper' && both(slot)) {
       target = options.retranslate;
       replacing = true;
     }
