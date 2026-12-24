@@ -182,6 +182,8 @@ describe('the plan card', () => {
     expect(renderToStaticMarkup(<PlanCard {...props({ ...base, plan: { kind: 'new', qtype: 'lq', count: 5 } })} />)).toContain(EN.lqAtMost(3));
     expect(detailsOf(NEW, 'after Q1', true, EN)).toEqual(['after Q1', EN.withNotes]);
     expect(detailsOf({ kind: 'explanation', targets: [q('2')] }, '', true, EN)).toEqual([EN.withNotes]);
+    // A DRQ's plan is written with them too (k-1077).
+    expect(detailsOf({ kind: 'new', qtype: 'lq', count: 1, drq: true }, '', true, EN)).toEqual([EN.drqSteps, EN.withNotes]);
     // Improve wording and an answer are not written with notes.
     expect(detailsOf({ kind: 'wording', targets: [q('2')] }, '', true, EN)).toEqual([]);
     expect(detailsOf({ kind: 'answer', targets: [q('2')] }, '', true, EN)).toEqual([]);

@@ -14,14 +14,15 @@ import { liveLongEnv, writeGrounding } from './longEngine';
  * The DRQ writer in the ✦ Write chat (k-1029, plan k-0830 § 2 Phase 2c): `src/drqDraft`'s calls
  * with what the app gives them. The chat store runs them as two replies with the
  * teacher's edits between (`drqChat.ts`). Up to two whole DRQs of the Past paper bank go as
- * models of shape, read at run time, never copied. Only the write is grounded in the teacher's
- * notes, as an LQ's. Swapped in tests (`setDrqEnv`).
+ * models of shape, read at run time, never copied. Each call, the plan, the write and a
+ * change, takes the teacher's notes while "Use my notes" is on (k-1077). Swapped in tests (`setDrqEnv`).
  */
 export interface DrqEngine {
   resolve(): Promise<{ ok: true; deps: DrqDeps } | { ok: false; error: AiErrorInfo }>;
   /** Whole DRQs to show the writer, the best fit for `keyPoints` first (none known yet: the newest); never fails. */
   examples(keyPoints: readonly string[], opts: { signal: AbortSignal; limit: number; exclude: ReadonlySet<string> }): Promise<DrqExample[]>;
-  plan(request: DrqRequest, deps: DrqDeps, signal: AbortSignal): Promise<DrqPlanOutcome>;
+  /** `about`: what to look the teacher's notes up by, their own words and any key points known. */
+  plan(request: DrqRequest, deps: DrqDeps, signal: AbortSignal, about: { text: string; keyPoints: readonly string[] }): Promise<{ out: DrqPlanOutcome; grounded: number }>;
   /**
    * `check`: what the draft is checked against where that isn't what was sent (the total the
    * teacher asked for, not the plan's; their own words, not what stands in for none).
@@ -46,7 +47,7 @@ export const liveDrqEnv: DrqEnv = {
 /** The most whole DRQs read to choose from: one file each. */
 const READ_AT_MOST = 6;
 
-const tagsOf = (q: Question): string[] => [...(q.tags ?? []), ...(q.type === 'structured' ? q.parts.flatMap((p) => p.tags ?? []) : [])];
+export const tagsOf = (q: Question): string[] => [...(q.tags ?? []), ...(q.type === 'structured' ? q.parts.flatMap((p) => p.tags ?? []) : [])];
 
 async function bankDrqs(bank: DrqEnv['bank'], keyPoints: readonly string[], opts: Parameters<DrqEngine['examples']>[1]): Promise<DrqExample[]> {
   if (opts.limit <= 0) return [];
@@ -67,27 +68,40 @@ async function bankDrqs(bank: DrqEnv['bank'], keyPoints: readonly string[], opts
   }
 }
 
+/**
+ * One call's client with the teacher's notes, looked up by `lines` and the key points; as it is
+ * with "Use my notes" off, or an account Mentor offers none (its client has no `ground`, and drops
+ * what it is given). The switch is read once, here, so the prompt's rule and the notes go together.
+ */
+function noted(deps: DrqDeps, lines: ReadonlyArray<string | undefined>, keyPoints: readonly string[]): { deps: DrqDeps; notes: { notes?: true }; passages: () => number } {
+  const tally = groundingTally();
+  const client = notesClient(deps.client, writeGrounding(lines.filter(Boolean).join('\n'), keyPoints), tally.seen);
+  return { deps: { ...deps, client }, notes: client !== deps.client && client.ground ? { notes: true } : {}, passages: tally.passages };
+}
+
 export function drqEngineOf(env: DrqEnv): DrqEngine {
   return {
     resolve: () => env.resolve(),
     examples: (keyPoints, opts) => bankDrqs(env.bank, keyPoints, opts),
-    plan: (request, deps, signal) => planDrq(request, deps, signal),
+    async plan(request, deps, signal, { text, keyPoints }) {
+      // The confirmed facts say what a news DRQ is about; its message names only the outlets.
+      const own = noted(deps, [text, ...(request.brief ?? []), ...(request.articles ?? []).map((a) => a.text)], keyPoints);
+      return { out: await planDrq({ ...request, ...own.notes }, own.deps, signal), grounded: own.passages() };
+    },
     async write(request, deps, signal, { keyPoints, check }) {
       const corpus = await env.corpus();
-      const tally = groundingTally();
       const theme = request.plan.theme.en || request.plan.theme.zh;
-      const writer = { ...deps, client: notesClient(deps.client, writeGrounding([check?.text ?? request.text, theme].filter(Boolean).join('\n'), keyPoints), tally.seen) };
-      const out = await writeDrq(request, writer, { corpus }, signal);
-      if (!out.ok || !check) return { out, grounded: tally.passages() };
+      const own = noted(deps, [check?.text ?? request.text, theme], keyPoints);
+      const out = await writeDrq({ ...request, ...own.notes }, own.deps, { corpus }, signal);
+      if (!out.ok || !check) return { out, grounded: own.passages() };
       const news = (request.articles ?? []).some((a) => a.text.trim() !== '');
       const again = checkDrq(out.draft, { sides: request.sides, glossary: deps.glossary, corpus, brief: request.brief, articles: request.articles, neverCopy: request.neverCopy, news, ...check });
-      return { out: { ...out, draft: again.draft, notes: again.notes }, grounded: tally.passages() };
+      return { out: { ...out, draft: again.draft, notes: again.notes }, grounded: own.passages() };
     },
     async edit(request, deps, signal, { keyPoints }) {
       const corpus = await env.corpus();
-      const tally = groundingTally();
-      const writer = { ...deps, client: notesClient(deps.client, writeGrounding([request.words, request.text].filter(Boolean).join('\n'), keyPoints), tally.seen) };
-      return { out: await editDrq(request, writer, { corpus }, signal), grounded: tally.passages() };
+      const own = noted(deps, [request.words, request.text], keyPoints);
+      return { out: await editDrq({ ...request, ...own.notes }, own.deps, { corpus }, signal), grounded: own.passages() };
     },
   };
 }
@@ -102,7 +116,7 @@ const now = () => drqEngineOf(envNow);
 export const liveDrqEngine: DrqEngine = {
   resolve: () => now().resolve(),
   examples: (keyPoints, opts) => now().examples(keyPoints, opts),
-  plan: (request, deps, signal) => now().plan(request, deps, signal),
+  plan: (request, deps, signal, about) => now().plan(request, deps, signal, about),
   write: (request, deps, signal, opts) => now().write(request, deps, signal, opts),
   edit: (request, deps, signal, opts) => now().edit(request, deps, signal, opts),
 };

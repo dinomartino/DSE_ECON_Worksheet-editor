@@ -19,10 +19,10 @@ import { copiedRuns, copyIndex } from './copy';
 import { tidyCredit, VIEWS_CREDIT } from './credit';
 import { sourceProblems, wordProblems } from './data';
 import { applyDrqEdit, parseDrqEdit } from './edit';
-import { drqDraftJob, drqEditJob, drqPlanJob, drqWriteJob } from './estimate';
+import { DRQ_NOTES_TOKENS, drqDraftJob, drqEditJob, drqPlanJob, drqWriteJob } from './estimate';
 import { drqText } from './exampleText';
 import { figureMismatch, figuresIn } from './numbers';
-import { buildEditRequest, buildPlanRequest, buildWriteRequest, DRQ_EDIT_SCHEMA, DRQ_EDIT_TASK_MARKER, DRQ_PLAN_SCHEMA, DRQ_PLAN_TASK_MARKER, DRQ_WRITE_SCHEMA, DRQ_WRITE_TASK_MARKER, planOutputTokens, writeOutputTokens } from './prompt';
+import { buildEditRequest, buildPlanRequest, buildWriteRequest, DRQ_NOTES_RULE, DRQ_EDIT_SCHEMA, DRQ_EDIT_TASK_MARKER, DRQ_PLAN_SCHEMA, DRQ_PLAN_TASK_MARKER, DRQ_WRITE_SCHEMA, DRQ_WRITE_TASK_MARKER, planOutputTokens, writeOutputTokens } from './prompt';
 import { editDrq, planDrq, writeDrq } from './run';
 import type { BiDraft, DrqDraft, DrqExample, DrqPlan, DrqRequest, SourceDraft } from './types';
 import { checkDrq, checkPlan, comparedNotes, drqTotal, parseDrqReply, parsePlanReply, type DrqCheckContext } from './validate';
@@ -657,6 +657,21 @@ describe('the data holds together and is credited', () => {
     expect(credit((d) => { d.sources[1] = { ...d.sources[1], facts: [], illustrative: true, credit: B('Source: Maple Bay Statistics Office', '資料來源：楓灣統計處') }; })).toEqual(["Source B's figures are made up, but its credit names someone"]);
   });
 
+  it('a Source is never credited to the teacher’s notes, news or not (k-1077)', () => {
+    const named = (over: (d: DrqDraft) => void, more: Partial<Parameters<typeof checkDrq>[1]> = {}) => {
+      const d = goodDraft();
+      over(d);
+      return checkDrq(d, { ...ctx(), ...more }).notes.filter((n) => n.code === 'credit' && n.detail.includes('teaching notes'));
+    };
+    const credit = (en: string, zh = '') => (d: DrqDraft) => void (d.sources[0] = { ...d.sources[0], credit: B(en, zh) });
+    expect(named(() => {})).toEqual([]);
+    expect(named(credit('Adapted from DSEcon Mentor teaching notes'))).toMatchObject([{ where: 'Source A', severity: 'warn' }]);
+    expect(named(credit('', '改編自教學筆記'), { news: true })).toHaveLength(1);
+    expect(named((d) => void (d.facts[0] = { ...d.facts[0], origin: 'official', from: 'Reference notes' }))).not.toEqual([]);
+    // A teacher's own article of that name is theirs to credit.
+    expect(named(credit('Adapted from Teaching Notes Weekly'), { news: true, articles: [{ label: 'Teaching Notes Weekly', text: 'Rents rose.' }] })).toEqual([]);
+  });
+
   it('a draft carries these findings beside it', () => {
     const draft = goodDraft();
     draft.parts[0].scheme = scheme(point('(368 − 320) ÷ 320 × 100% = 13%', '(368 − 320) ÷ 320 × 100% = 13%', 2));
@@ -846,6 +861,20 @@ describe('the two requests', () => {
     expect(payload.previous.parts).toHaveLength(4);
   });
 
+  it('the teacher’s notes: their rule comes last in each prompt, and only when they may come (k-1077)', () => {
+    const ways = [
+      (notes: { notes?: true }) => buildPlanRequest(request(notes), null, preset, signal()),
+      (notes: { notes?: true }) => buildWriteRequest({ ...request(notes), plan: goodPlan() }, null, preset, signal()),
+      (notes: { notes?: true }) => buildEditRequest({ text: '', words: 'Make (a) harder', draft: goodDraft(), sides: ['en', 'zh'], examples: [], ...notes }, null, preset, signal()),
+    ];
+    for (const build of ways) {
+      const [off, on] = [build({}), build({ notes: true })];
+      expect(off.system).not.toMatch(/notes are never evidence/i);
+      expect(on.system).toBe(`${off.system}\n${DRQ_NOTES_RULE}`);
+      expect(on.turns).toEqual(off.turns);
+    }
+  });
+
   it('every call leaves room to think where the model thinks (k-0992)', () => {
     const [claude, still] = [presetFor('anthropic'), { ...presetFor('anthropic'), thinkingOff: true as const }];
     for (const size of [planOutputTokens, (p: typeof claude) => writeOutputTokens(2, p)]) {
@@ -872,6 +901,13 @@ describe('the two requests', () => {
     expect(drqDraftJob(2).inputTokens).toBeGreaterThan(drqDraftJob(1).inputTokens);
     expect(drqDraftJob(1, 0).inputTokens).toBeLessThan(drqDraftJob(1).inputTokens);
     expect(drqDraftJob(1).feature).toBe('studio.write');
+  });
+
+  it('notes add the same to every call, once each (k-1077)', () => {
+    for (const [off, on] of [[drqPlanJob(2, 2, 90), drqPlanJob(2, 2, 90, true)], [drqWriteJob(2, 2, 90), drqWriteJob(2, 2, 90, true)], [drqEditJob(2, 90), drqEditJob(2, 90, true)]]) {
+      expect(on).toEqual({ ...off, inputTokens: off.inputTokens + DRQ_NOTES_TOKENS });
+    }
+    expect(drqDraftJob(1, 2, 0, true).inputTokens - drqDraftJob(1).inputTokens).toBe(2 * DRQ_NOTES_TOKENS);
   });
 
   it('both calls count the example DRQs they are sent (k-1037)', () => {

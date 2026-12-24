@@ -8,8 +8,7 @@ import { chatQuestionNow } from '@/components/questionChat/chatStore';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { LanguageMode } from '@/model/types';
 import { spentWords } from '@/components/ai/SpentLine';
-import { NOTES_SETTINGS, useNotesOffered } from '@/settings/grounding';
-import { useSettings } from '@/settings/store';
+import { useNotesOn } from '@/settings/grounding';
 import { STUDIO_CHAT_MESSAGES } from '../chat/chat.messages';
 import { MAX_PLANNED_LQS } from '../chat/chatStore';
 import { LONG_CHAT_MESSAGES } from '../chat/long.messages';
@@ -81,9 +80,7 @@ export function PlanCard({ turn, language, where, reading, busy, onGo, onChoose,
   const l = useMessages(LONG_CHAT_MESSAGES);
   const lang = useUiLanguage();
   const [open, setOpen] = useState(false);
-  const notesOffered = useNotesOffered();
-  const [{ useMyNotes }] = useSettings(NOTES_SETTINGS);
-  const notes = notesOffered && useMyNotes;
+  const notes = useNotesOn();
   const p = turn.plan;
   const plan = p?.plan;
   const goCost = useCost(plan ? planJob(plan, { language, text: p?.text, ...(chat ? { chat } : {}) }) : null);
@@ -267,7 +264,6 @@ export function detailsOf(plan: Plan, where: string, notes: boolean, m: ReturnTy
   if (plan.kind === 'new' && plan.drq) out.push(m.drqSteps, ...(plan.count > 1 ? [m.drqOne] : []));
   else if (plan.kind === 'new' && plan.qtype === 'lq' && plan.count > 1) out.push(plan.count > MAX_PLANNED_LQS ? m.lqAtMost(MAX_PLANNED_LQS) : m.lqOneByOne);
   const writes = plan.kind === 'new' || plan.kind === 'change' || plan.kind === 'rewrite' || plan.kind === 'explanation';
-  // A DRQ's plan is made without them; its writing uses them (k-1029).
-  if (notes && writes && !(plan.kind === 'new' && plan.drq)) out.push(m.withNotes);
+  if (notes && writes) out.push(m.withNotes);
   return out;
 }

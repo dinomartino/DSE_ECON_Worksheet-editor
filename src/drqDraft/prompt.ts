@@ -44,6 +44,18 @@ const LETTERS: JsonSchema = { type: 'array', items: { type: 'string' } };
 const KIND: JsonSchema = { type: 'string', enum: KIND_LIST };
 const ORIGIN: JsonSchema = { type: 'string', enum: [...FACT_ORIGINS] };
 
+/**
+ * Said only when the teacher's notes may come with the request (k-1077). Mentor puts them in front
+ * of the user's message as REFERENCE NOTES and the editor never sees them, so where they may be
+ * used is said here: the economics, never a Source. Last in the prompt, so all before it is the same with and without.
+ */
+export const DRQ_NOTES_RULE = [
+  'The message may open with REFERENCE NOTES: the teacher\'s own teaching notes. They are for the economics only: what each part tests, how the questions are put, and the depth, terms and reasoning of the answers and the marking scheme. Write it in your own words.',
+  'The notes are never evidence. No source, caption, fact, figure, example case, view or credit comes from them or names them, and no part, answer or point refers to them. Facts and figures come only from where the rules above allow, as if there were no notes; with `articles`, a figure found only in the notes is left out.',
+].join('\n');
+
+const withNotes = (system: string, request: { notes?: true }): string => (request.notes ? `${system}\n${DRQ_NOTES_RULE}` : system);
+
 // ---- plan ----
 
 const PLAN_PART_FIELDS = { keyPoint: { type: 'string' }, sources: LETTERS, marks: { type: 'integer' }, asks: { type: 'string' }, needs: { type: 'string' } };
@@ -455,7 +467,7 @@ export function planOutputTokens(preset: ProviderPreset): number {
 /** A change may touch every piece, so it has a whole DRQ's room; most replies use a little of it. */
 export function buildEditRequest(request: DrqEditRequest, glossary: Glossary | null, preset: ProviderPreset, signal: AbortSignal): CompletionRequest {
   return {
-    system: DRQ_EDIT_SYSTEM_PROMPT,
+    system: withNotes(DRQ_EDIT_SYSTEM_PROMPT, request),
     turns: [{ role: 'user', content: JSON.stringify(buildEditPayload(request, glossary, preset.denyHintsInPrompt)) }],
     schema: DRQ_EDIT_SCHEMA,
     shapeHint: DRQ_EDIT_SHAPE_HINT,
@@ -467,7 +479,7 @@ export function buildEditRequest(request: DrqEditRequest, glossary: Glossary | n
 
 export function buildPlanRequest(request: DrqRequest, glossary: Glossary | null, preset: ProviderPreset, signal: AbortSignal): CompletionRequest {
   return {
-    system: DRQ_PLAN_SYSTEM_PROMPT,
+    system: withNotes(DRQ_PLAN_SYSTEM_PROMPT, request),
     turns: [{ role: 'user', content: JSON.stringify(buildPlanPayload(request, glossary, preset.denyHintsInPrompt)) }],
     schema: DRQ_PLAN_SCHEMA,
     shapeHint: DRQ_PLAN_SHAPE_HINT,
@@ -479,7 +491,7 @@ export function buildPlanRequest(request: DrqRequest, glossary: Glossary | null,
 
 export function buildWriteRequest(request: DrqWriteRequest, glossary: Glossary | null, preset: ProviderPreset, signal: AbortSignal): CompletionRequest {
   return {
-    system: DRQ_WRITE_SYSTEM_PROMPT,
+    system: withNotes(DRQ_WRITE_SYSTEM_PROMPT, request),
     turns: [{ role: 'user', content: JSON.stringify(buildWritePayload(request, glossary, preset.denyHintsInPrompt)) }],
     schema: DRQ_WRITE_SCHEMA,
     shapeHint: DRQ_WRITE_SHAPE_HINT,
