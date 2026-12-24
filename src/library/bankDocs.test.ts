@@ -15,6 +15,7 @@ import {
   copyToBank,
   copyToOneBank,
   createBank,
+  keepDraftInBank,
   keepInBank,
   nextBankName,
   oneBank,
@@ -388,6 +389,20 @@ describe('Copy to bank: no picker, the root follows its bank', () => {
     const hidden = bank('hidden', '2026-09-01T00:00:00.000Z', [copyQuestion(q, 'paper')], { bankHidden: true });
     expect(copyBankOf(rootIdOf(q), [hidden, recent])?.id).toBe('recent');
     expect(copyBankOf(rootIdOf(q), [])).toBeUndefined();
+  });
+
+  it('keepDraftInBank: a draft kept again goes to the bank that holds it, not a more recent one', async () => {
+    installLocalStorage();
+    const store = new LocalStorageWorksheetStore();
+    const io = { store, openDocId: '' };
+    await store.save({ ...docWith([], { id: 'a', kind: 'bank', updatedAt: '2026-09-01T00:00:00.000Z' }) } as Worksheet);
+    const first = choiceQuestion('Draft');
+    expect((await keepDraftInBank(first, { root: 'r', ours: new Set() }, io)).bank.id).toBe('a');
+    await store.save({ ...docWith([], { id: 'b', kind: 'bank', updatedAt: '2099-01-01T00:00:00.000Z' }) } as Worksheet);
+    const again = await keepDraftInBank(edit(first, 'Changed'), { root: 'r', ours: new Set([contentKeyOf(first)]) }, io);
+    expect(again).toMatchObject({ kind: 'replaced', bank: { id: 'a' } });
+    expect((await store.load('a'))?.questions).toHaveLength(1);
+    expect((await store.load('b'))?.questions).toEqual([]);
   });
 
   describe('copyToOneBank', () => {

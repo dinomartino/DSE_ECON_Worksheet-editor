@@ -14,12 +14,18 @@ a version heading is edited afterwards.
 
 ### Added
 
+- **Keep an AI-written DRQ in your 題庫, in preview.** A finished DRQ's card now has "Keep in my 題庫": the whole
+  question, its Sources, answers and marking scheme are saved in your question bank without going into a paper. Undo is
+  on the notice. If you change the DRQ and keep it again, the saved copy is updated, unless you edited that copy
+  yourself: then the new version goes in beside it. In preview builds only for now.
+  <!-- zh: **把 AI 擬寫的資料回應題存入題庫（預覽）。** 完成的資料回應題卡現有「存入我的題庫」：整條題目連同資料、答案及評卷參考會直接存入題庫，毋須放入試卷，並可在通知中復原。修改後再次存入會更新題庫內的副本；如你曾自行修改該副本，新版本會另存一份。暫時只在預覽版提供。 -->
+
 - **Several DRQs from news in progress, in preview.** What happened is now saved by itself as a topic. "Topics" in the
   tab's header opens, renames or deletes one, with Undo, and "New topic" starts another. Up to 30 are kept on this
   computer; at 30 the app asks which to delete and never drops one by itself. An article's text, headline and link are
   never saved, so reading a topic again, or using a new figure, asks for the article's text once more. In preview
   builds only for now.
-  <!-- zh: **可同時處理多個時事資料回應題（預覽）。** 「事件經過」現會自動儲存為主題。在分頁頂部的「主題」可開啟、重新命名或刪除主題（可復原），按「新主題」則可另開一個。這部電腦最多保留 30 個；滿 30 個時，程式會請你選擇刪除哪一個，不會自行刪除。報道的文字、標題及連結不會儲存，因此重新整理主題或加入新數字時，需要再次加入報道文字。暫時只在預覽版提供。 -->
+  <!-- zh: **可同時處理多個時事資料回應題（預覽）。** 「事件經過」現會自動儲存為題材。在分頁頂部的「題材」可開啟、重新命名或刪除題材（可復原），按「新題材」則可另開一個。這部電腦最多保留 30 個；滿 30 個時，程式會請你選擇刪除哪一個，不會自行刪除。報道的文字、標題及連結不會儲存，因此重新整理題材或加入新數字時，需要再次加入報道文字。暫時只在預覽版提供。 -->
 
 - **Use my notes for a DRQ, in preview.** If your DSEcon Mentor account offers "Use my notes", the switch now covers a
   whole DRQ: its plan, its writing and every change you ask for, and it also stands beside "Plan the DRQ" on the DRQ
