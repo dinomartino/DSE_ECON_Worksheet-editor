@@ -163,6 +163,8 @@ function PickerDialog({ onClose, onPick, onPickLong, takesDrq = false, language,
     if (setBankKind && (lqListed || !long) && bankKind !== kind) setBankKind(kind);
   }, [side, long, kind, lqListed, bankKind, setBankKind]);
   const lqMissing = side === 'past' && long && !lqListed;
+  // The rail has the sunken ground a chosen option gets elsewhere, so here the chosen one is raised, as MC | LQ is.
+  const viewSwitch = <ViewSwitch value={browse.view} onChange={browse.setView} className="shrink-0 px-4 pt-3 [&_[aria-checked=true]]:bg-surface [&_[aria-checked=true]]:shadow-sm" />;
 
   // Focus moves in on open and returns to what had it on close; Tab stays inside; Esc closes.
   useEffect(() => {
@@ -456,7 +458,7 @@ function PickerDialog({ onClose, onPick, onPickLong, takesDrq = false, language,
                     paper={browse.yearPaper}
                     active={!searchingAll}
                     language={language}
-                    top={<ViewSwitch value={browse.view} onChange={browse.setView} />}
+                    top={viewSwitch}
                     onPick={(key) => {
                       browse.setSitting(key);
                       if (filters.everywhere || filters.paper !== undefined) setFilters({ ...filters, everywhere: false, paper: undefined });
@@ -473,7 +475,7 @@ function PickerDialog({ onClose, onPick, onPickLong, takesDrq = false, language,
                     active={!searchingAll}
                     language={language}
                     scoped={scoped}
-                    top={<ViewSwitch value={browse.view} onChange={browse.setView} />}
+                    top={viewSwitch}
                     onPick={(id) => {
                       browse.setTopic(id);
                       if (filters.everywhere || filters.paper !== undefined) setFilters({ ...filters, everywhere: false, paper: undefined });
