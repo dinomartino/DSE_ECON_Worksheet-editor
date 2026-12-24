@@ -110,6 +110,21 @@ describe('the editor placeholder (k-0894)', () => {
     expect(missingWords(englishOnlyFlow(), 'en')).toBe(1);
   });
 
+  it('counts a 中文 label that only copies the English, as Fill does; other English there is left (k-1096)', () => {
+    const d = englishOnlyFlow();
+    const label = (id: string, text: BiText) => ({ ...d, flow: { ...d.flow!, nodes: d.flow!.nodes.map((n) => (n.id === id ? { ...n, label: text } : n)) } });
+    const all = mapDiagramTexts(d, () => bi('Firms', '廠商'));
+    expect(missingWords(all, 'zh')).toBe(0);
+    const copied = mapDiagramTexts(label('f', bi('Firms', 'Firms')), (segment, t) => (segment === 'flow/node:f' ? t : bi('Flow', '流量')));
+    expect(missingWords(copied, 'zh')).toBe(1);
+    // On an English paper nothing is missing, and the page still draws the copy: no placeholder over it.
+    expect(missingWords(copied, 'en')).toBe(0);
+    expect(withPlaceholders(copied, 'zh', '加入中文')).toBe(copied);
+    // Different English may be the teacher's own (u-wzlo): Fill leaves it, so the button does not offer it.
+    const other = mapDiagramTexts(copied, (segment, t) => (segment === 'flow/node:f' ? bi('Households', 'Consumers') : t));
+    expect(missingWords(other, 'zh')).toBe(0);
+  });
+
   it('is drawn faint and marked, never the other language', () => {
     const svg = svgOf(withPlaceholders(englishOnlyFlow(), 'zh', '加入中文'), 'zh');
     expect(svg).toMatch(/<tspan[^>]*data-placeholder[^>]*>加入中文<\/tspan>/);

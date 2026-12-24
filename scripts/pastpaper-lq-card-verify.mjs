@@ -56,7 +56,7 @@ const browser = await chromium.launch({ channel: 'chrome' });
 /** In every drawn sheet: marks labels whose box meets their paragraph's words, and sheets wider than their frame. */
 const sheetProblems = (page) =>
   page.evaluate(() => {
-    const out = { overlaps: [], wide: [] };
+    const out = { overlaps: [], wide: [], hangs: [] };
     for (const host of document.querySelectorAll('[data-pastpaper-sheet] div')) {
       const root = host.shadowRoot;
       if (!root) continue;
@@ -68,6 +68,8 @@ const sheetProblems = (page) =>
       for (const label of root.querySelectorAll('span[style^="float:right"]')) {
         const r = label.getBoundingClientRect();
         if (r.width === 0) continue;
+        // A last line that is only "max: 2" still counts to the card's height (k-1093).
+        if (r.bottom > frame.bottom + 1.5) out.hangs.push(`${label.textContent} hangs ${Math.round(r.bottom - frame.bottom)}px`);
         const p = label.parentElement;
         const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -149,7 +151,7 @@ async function walk({ width, height, zh }) {
   await card.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/${name}-02-scheme.png` });
   problems = await sheetProblems(page);
-  check(problems.overlaps.length === 0 && problems.wide.length === 0, `[${name}] the open scheme fits too`, [...problems.overlaps, ...problems.wide].slice(0, 3).join(' | '));
+  check(problems.overlaps.length === 0 && problems.wide.length === 0 && problems.hangs.length === 0, `[${name}] the open scheme fits too`, [...problems.overlaps, ...problems.wide, ...problems.hangs].slice(0, 3).join(' | '));
 
   // A long card's bar stays at the top of the list while the card scrolls by.
   const scroller = card.locator('xpath=ancestor::div[contains(@class,"overflow-y-auto")][1]');
@@ -228,7 +230,7 @@ async function insertFlow(page, screen, name) {
   await page.waitForTimeout(900);
   check((await tabCard.locator('[data-pastpaper-sheet]').getAttribute('data-pastpaper-sheet')) === 'teacher', '[editor tab] a card opens its marking scheme');
   const problems = await sheetProblems(page);
-  check(problems.overlaps.length === 0 && problems.wide.length === 0, '[editor tab] the 400 px cards fit, marks clear of words', [...problems.overlaps, ...problems.wide].slice(0, 3).join(' | '));
+  check(problems.overlaps.length === 0 && problems.wide.length === 0 && problems.hangs.length === 0, '[editor tab] the 400 px cards fit, marks clear of words', [...problems.overlaps, ...problems.wide, ...problems.hangs].slice(0, 3).join(' | '));
   await tabCard.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/${name}-07-editor-tab.png` });
 }
@@ -265,7 +267,7 @@ async function notationCheck({ width, height }) {
   const raw = read.lines.filter((line) => /(?:^|\s)(?:\d+\s*@|@\s*\d+)(?:\s*[;,]\s*max\.?\s*:?\s*\d+)?\s*\*?\s*$/i.test(line));
   check(raw.length === 0, `[${name}] no answer line still ends in the raw notation`, raw.slice(0, 3).join(' | '));
   const problems = await sheetProblems(page);
-  check(problems.overlaps.length === 0 && problems.wide.length === 0, `[${name}] the labels are clear of the words`, [...problems.overlaps, ...problems.wide].slice(0, 3).join(' | '));
+  check(problems.overlaps.length === 0 && problems.wide.length === 0 && problems.hangs.length === 0, `[${name}] the labels are clear of the words`, [...problems.overlaps, ...problems.wide, ...problems.hangs].slice(0, 3).join(' | '));
   await card.scrollIntoViewIfNeeded();
   const label = card.locator('[data-pastpaper-sheet]');
   await label.evaluate((sheet) => {

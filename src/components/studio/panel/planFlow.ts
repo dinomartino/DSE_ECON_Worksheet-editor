@@ -8,6 +8,7 @@ import { aiLongAnswerSpace, recipeFor } from '@/generate/recipe';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import type { Side } from '@/i18n/catalogue';
+import { drqPartsOf } from '@/model/drqParts';
 import { contentWidth, pageSetupOf } from '@/model/page';
 import type { Worksheet } from '@/model/types';
 import { readAiStatus } from '@/settings/aiSettings';
@@ -132,6 +133,7 @@ export function readContext(text: string, attached: Attached, chat: Chat = activ
     ...(selected && !chips.some((c) => sameTarget(c, selected)) ? { selected } : {}),
     focus: focusOf(chat, items),
     refs: chat.refs.filter((r) => r.who === 'you').length + (chat.longRefs ?? []).length,
+    ...(onlyDrqRefs(chat) ? { refsDrq: true } : {}),
     ...(kindOf(chat) ? { kind: kindOf(chat) } : {}),
     paper: recipe.paper === 'paper1' ? 'paper1' : 'other',
     cursorLq: cursorItem ? !cursorItem.mc : false,
@@ -155,6 +157,12 @@ function kindOf(chat: Chat): 'mc' | 'lq' | undefined {
   const mc = chat.refs.some((r) => r.who === 'you');
   const lq = (chat.longRefs ?? []).length > 0;
   return mc === lq ? undefined : lq ? 'lq' : 'mc';
+}
+
+/** Every reference in the box is a whole DRQ: Sources and two parts or more (one part taken with its Source is an ordinary long question). */
+function onlyDrqRefs(chat: Chat): boolean {
+  const longs = chat.longRefs ?? [];
+  return longs.length > 0 && !chat.refs.some((r) => r.who === 'you') && longs.every((r) => drqPartsOf(r.example.question).length > 0);
 }
 
 /** What the last plan worked on (or wrote), among `items`; the full-screen studio's too (k-0905). */

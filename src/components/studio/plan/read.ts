@@ -162,10 +162,11 @@ function withWords(r: Reading, local: Reading, text: string): Reading {
   return { ...r, ...(r.plan ? { plan: fill(r.plan) } : {}), others: r.others.map(fill) };
 }
 
-/** An empty box: with references, New "like these" waiting for Go (a reference alone never means New sure); else nothing. */
+/** An empty box: with references, New "like these" waiting for Go (a reference alone never means New sure); else nothing. Whole DRQs plan a DRQ (k-1092), unless ⚙ is on MC or the paper is Paper 1. */
 function emptyBox(ctx: ReadContext): RulesRead {
   if (ctx.refs <= 0) return { sure: false, others: [] };
-  return { plan: plansOf({ kind: 'new', targets: [], how: 'change', parts: [] }, ctx)[0], sure: false, others: [] };
+  const drq = ctx.refsDrq === true && ctx.kind !== 'mc' && ctx.paper !== 'paper1';
+  return { plan: plansOf({ kind: 'new', targets: [], how: 'change', parts: [], ...(drq ? { drq: true as const } : {}) }, ctx)[0], sure: false, others: [] };
 }
 
 // ── the reader ───────────────────────────────────────────────────────────

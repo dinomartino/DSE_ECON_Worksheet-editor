@@ -117,6 +117,20 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **"Make a 中文 version" shows for a diagram whose 中文 labels are still English.** If a label's 中文 only repeated the
+  English word ("Firms" in both), the button on the diagram's bar was missing, although "Fill 中文" would translate it.
+  The button now shows and counts those labels. A label whose 中文 holds different English is still left as you typed it.
+  <!-- zh: **圖中的中文標籤仍是英文時，會顯示「製作中文版」。** 如標籤的中文只是重複英文字詞（兩邊都是 Firms），圖表工具列以往不會出現這個按鈕，雖然「填寫中文」會翻譯它。現在按鈕會出現，並計入這些標籤。如中文標籤是另一些英文字詞，仍會保留你輸入的內容。 -->
+
+- **The last line of a marking scheme stays inside its card.** On some long questions in the past paper bank and the
+  reference picker, a last line such as "max: 2" hung over the bottom edge of the white card.
+  <!-- zh: **評卷參考的最後一行不再超出題目卡。** 在歷屆試題庫及選取參考題目時，部分長題目的最後一行（例如「最高：2」）會超出白色題目卡的下緣，現已修正。 -->
+
+- **A whole DRQ picked as the reference, with nothing typed, plans a DRQ, in preview.** In ✦ Write it used to plan an
+  ordinary long question. The plan still waits for Go, and MC, LQ or DRQ can be changed on it. In preview builds only
+  for now.
+  <!-- zh: **以整條資料回應題作參考而沒有輸入文字時，會計劃一條資料回應題（預覽）。** 在 ✦ 擬題中，以往會計劃成普通長題目。計劃仍會等你按「開始」，亦可在計劃卡上改選 MC、LQ 或資料回應題。暫時只在預覽版提供。 -->
+
 - **A new Source no longer repeats a letter.** In a question whose Sources are C and D, or A and C after you deleted B,
   "Source" now adds the next letter after the last one instead of a second C.
   <!-- zh: **新增資料時字母不再重複。** 如題目只有資料C及D，或刪去資料B後餘下資料A及C，按「資料」加入時會順着最後一個字母編排，不會再出現兩個資料C。 -->

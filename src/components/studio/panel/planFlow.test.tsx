@@ -445,6 +445,27 @@ describe('the rest of the plans (k-0876 step 4)', () => {
     expect(readContext('tariffs', {})!.kind).toBe('mc');
   });
 
+  it('an empty box with only whole DRQs attached is read as one to plan (k-1092)', async () => {
+    setup();
+    hook();
+    const { drqQuestion } = await import('@/drqDraft');
+    const { ferryDraft } = await import('@/test/drqFixture');
+    const { EXAMPLE } = await import('@/questionStudio/fixtures');
+    const question = drqQuestion(ferryDraft(), { answerSpace: false });
+    const ref = (id: string, q: typeof question) => ({ id, label: id, question: q, marks: 28, from: 'bank' as const });
+    const store = () => usePaperChat.getState();
+    expect(readContext('', {})).not.toHaveProperty('refsDrq');
+    store().addLongReference(ref('whole', question));
+    expect(readContext('', {})).toMatchObject({ refs: 1, kind: 'lq', refsDrq: true });
+    // One part taken with its Source is an ordinary long question; so is a mix a matter for the card.
+    store().addLongReference(ref('part', { ...question, parts: question.parts.slice(0, 1) }));
+    expect(readContext('', {})).not.toHaveProperty('refsDrq');
+    store().removeReference('part');
+    expect(readContext('', {})).toMatchObject({ refsDrq: true });
+    store().addReference(EXAMPLE);
+    expect(readContext('', {})).not.toHaveProperty('refsDrq');
+  });
+
   it('a New plan\'s MC or LQ is flipped on its card before Go; its words follow; Paper 1 has no switch', async () => {
     setup();
     hook({ read: async () => ({ route: 'plan', plan: { kind: 'new', qtype: 'mc', count: 2 }, others: [], by: 'jev' }) });

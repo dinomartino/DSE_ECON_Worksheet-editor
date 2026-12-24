@@ -21,7 +21,9 @@ import type { RenderNode } from '@/render/ir';
 
 const PREVIEW_CSS =
   ':host{all:initial;display:block}' +
-  '.sheet{box-sizing:border-box;background:#ffffff;color:#111111;color-scheme:light;text-align:left}' +
+  // flow-root: a scheme's last line can be only a floated "max: 2", which would otherwise add
+  // nothing to the height the card is given and hang over its bottom edge (k-1093).
+  '.sheet{display:flow-root;box-sizing:border-box;background:#ffffff;color:#111111;color-scheme:light;text-align:left}' +
   '.sheet *{line-height:max(12pt,calc(12em / 11))}' +
   '.sheet p,.sheet h1,.sheet h2,.sheet h3,.sheet ul,.sheet ol,.sheet li{margin-block:0}' +
   '.sheet img{max-width:100%;height:auto}' +

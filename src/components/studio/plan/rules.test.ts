@@ -446,6 +446,15 @@ describe('a data-response question is a plan of its own kind (k-1029)', () => {
     expect(reader.rules(ctx('write an MC like Q4')).plan).not.toHaveProperty('drq');
   });
 
+  it('an empty box with only whole DRQs attached plans one, waiting for Go (k-1092)', () => {
+    const empty = (over: Partial<ReadContext> = {}) => reader.rules({ ...contextOf('', LQ_PAPER), refs: 1, kind: 'lq', refsDrq: true, ...over });
+    expect(empty()).toEqual({ sure: false, others: [], plan: { kind: 'new', qtype: 'lq', drq: true, count: 1 } });
+    // An ordinary long question attached, ⚙ on MC, and Paper 1 stay as they were.
+    expect(empty({ refsDrq: undefined }).plan).toEqual({ kind: 'new', qtype: 'lq', count: 1 });
+    expect(empty({ kind: 'mc' }).plan).toEqual({ kind: 'new', qtype: 'mc', count: 1 });
+    expect(empty({ paper: 'paper1' }).plan).toEqual({ kind: 'new', qtype: 'mc', count: 1 });
+  });
+
   it('in a build without DRQs the rules read the words as they always did', () => {
     const items = numContext(contextOf('x', LQ_PAPER)).items;
     for (const text of ['Draft a DRQ on the minimum wage', '出一條資料回應題，關於最低工資', 'make the DRQ easier']) {

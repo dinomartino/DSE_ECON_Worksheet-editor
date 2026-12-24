@@ -51,6 +51,8 @@ export interface ReadContext {
   focus: readonly Target[];
   /** References in the composer (a reference alone never means New). */
   refs: number;
+  /** Every reference in the composer is a whole DRQ (k-1092): an empty box then plans one. */
+  refsDrq?: boolean;
   /** ⚙ pinned MC or LQ (decision 4a); undefined = Auto. ⌘K "Draft an LQ" sets 'lq'. */
   kind?: 'mc' | 'lq';
   /** Paper 1 is MC only. */

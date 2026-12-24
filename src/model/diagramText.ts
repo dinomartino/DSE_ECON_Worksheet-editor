@@ -1,6 +1,6 @@
 import type { Diagram, DiagramAxis } from './diagram';
 import { isSymbolOnly } from './symbols';
-import { mapSame, patch, type Side, type SlotKind } from './textSlots';
+import { englishOnZh, mapSame, patch, type Side, type SlotKind } from './textSlots';
 import type { BiText, LanguageMode, RichText } from './types';
 
 type TextFn = (segment: string, text: BiText, kind: SlotKind) => BiText;
@@ -136,7 +136,7 @@ export function editShownSide(text: BiText, side: Side, next: RichText, language
 export const DIAGRAM_PLACEHOLDER = 'placeholder';
 
 /** A word the paper's language would leave blank while the other side has words: the gap
- *  the editor marks with a placeholder and "Make a 中文 version" fills. */
+ *  the editor marks with a placeholder. */
 function isMissing(text: BiText, side: Side): boolean {
   return !hasWords(text[side]) && hasWords(text[other(side)]) && !crossesLanguages(text[other(side)]);
 }
@@ -154,11 +154,16 @@ export function withPlaceholders(d: Diagram, language: LanguageMode, placeholder
   );
 }
 
-/** How many of a diagram's words have no `side` yet while the other side has words. */
+/**
+ * How many of a diagram's words "Make a 中文 version" would fill: no `side` yet while the other
+ * side has words, or a 中文 side that only copies the English, which Fill writes over too
+ * (`textSlots.ts:missingSide`, k-1096). The copy still draws, so it gets no placeholder. English
+ * that differs from the English side is left by Fill (k-1095), so it is not counted.
+ */
 export function missingWords(d: Diagram, side: Side): number {
   let count = 0;
   mapDiagramTexts(d, (_segment, text) => {
-    if (isMissing(text, side)) count += 1;
+    if (isMissing(text, side) || (side === 'zh' && englishOnZh(text))) count += 1;
     return text;
   });
   return count;

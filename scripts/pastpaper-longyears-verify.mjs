@@ -62,6 +62,7 @@ async function walk({ width, height, zh }) {
     localStorage.setItem('econgen.settings.pastPapers', JSON.stringify({ v: 1, mode: 'custom', url: bank }));
     localStorage.setItem('econgen.settings.language', JSON.stringify({ v: 1, ui: zhUi ? 'zh-HK' : 'en', paper: zhUi ? 'zh' : 'en' }));
     // A model that is never reached: the ✦ Write tab opens, nothing is sent.
+    sessionStorage.setItem('econgen.secret.ai:custom', 'sk-mock-verify-0000');
     localStorage.setItem('econgen.settings.ai', JSON.stringify({ v: 1, provider: 'custom', models: { custom: 'none' }, baseUrls: { custom: 'http://localhost:9/v1' } }));
   }, [zh, BANK]);
   const shot = (what) => page.screenshot({ path: `${OUT}/${name}-${what}.png`, animations: 'disabled' });
@@ -259,6 +260,13 @@ async function walk({ width, height, zh }) {
     await picker.getByRole('button', { name: zh ? '用作參考' : 'Use as reference' }).click();
     const ref = await taken();
     check(ref.example.id === DRQ && ref.example.question.blocks.filter((b) => b.kind === 'source').length === wholes.get(DRQ).sources.length, `[${name}] ${DRQ} goes in whole, with its Sources`, ref.example.id);
+    // Sent with nothing typed it is a DRQ to plan, on a card that waits (k-1092); in a build without DRQs, a long question.
+    await page.locator('[data-write-panel] [data-chat-send]').click();
+    const planned = page.locator('[data-plan-card][data-plan-state="waiting"]');
+    await planned.waitFor();
+    const kinds = planned.locator('[data-plan-kind-option="drq"]');
+    check((await kinds.count()) === 0 || (await kinds.getAttribute('aria-pressed')) === 'true', `[${name}] an empty box with ${DRQ} attached plans a DRQ`, await planned.innerText());
+    await shot('06-drq-empty-box');
     await dropRef();
   }
   check(errors.length === 0, `[${name}] no page errors`, errors.join(' | '));
