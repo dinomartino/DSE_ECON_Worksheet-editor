@@ -12,7 +12,8 @@ import { seed as baseSeed, startBank } from './ref-scope-fixture.mjs';
  * "Test 3 · Paper 1" (three MC on elasticity and fiscal policy, no long question) and a new
  * empty "Test 5 · Paper 2". Past papers LQ tab: every in-scope topic Not yet on both; MC tab:
  * every one on the empty paper, only the intervention topics on Test 3. My questions LQ tab on
- * Test 3: the 題庫's intervention LQ (from Test 4) Not yet. MacBook and a narrow window; English and 中文.
+ * Test 3: the 題庫's intervention LQ (from Test 4) Not yet. A third paper, "Test 6 · Paper 1", holds one
+ * MC with no topic tag: it clears no badge on the MC tab (k-1066, u-uu0y). MacBook and a narrow window; English and 中文.
  *
  *   npm run dev -- -p 3294
  *   node scripts/ref-lq-none-verify.mjs [--url=http://localhost:3294] [--out=/tmp/ref-lq-none] [--before]
@@ -32,10 +33,13 @@ configure({ mock: `http://localhost:${MOCK_PORT}`, bank: BANK });
 // The empty paper: Test 3's setup and scope, no questions.
 const test3 = JSON.parse(baseSeed['econ-worksheet:rs-scoped']);
 const EMPTY = { ...test3, id: 'rs-empty', name: 'Test 5 · Paper 2', title: { en: [{ text: 'Test 5 · Paper 2' }], zh: [{ text: '測驗五 · 卷二' }] }, questions: [], flow: [] };
+// One MC, no topic tag (k-1066).
+const UNTAGGED = { ...test3, id: 'rs-untagged', name: 'Test 6 · Paper 1', title: { en: [{ text: 'Test 6 · Paper 1' }], zh: [{ text: '測驗六 · 卷一' }] }, questions: [{ ...test3.questions[0], tags: [] }], flow: [{ type: 'question', id: test3.questions[0].id }] };
 const index = JSON.parse(baseSeed['econ-worksheet-index']);
 const seed = {
   ...baseSeed,
-  'econ-worksheet-index': JSON.stringify([...index, { id: EMPTY.id, title: EMPTY.name, updatedAt: EMPTY.updatedAt }]),
+  'econ-worksheet-index': JSON.stringify([...index, ...[EMPTY, UNTAGGED].map((doc) => ({ id: doc.id, title: doc.name, updatedAt: doc.updatedAt }))]),
+  [`econ-worksheet:${UNTAGGED.id}`]: JSON.stringify(UNTAGGED),
   [`econ-worksheet:${EMPTY.id}`]: JSON.stringify(EMPTY),
 };
 const INTERVENTION = ['price-ceiling', 'price-floor', 'quota', 'per-unit-tax', 'per-unit-subsidy'];
@@ -82,6 +86,7 @@ const VIEWS = [
 const PAPERS = [
   { key: 'mc-only', name: /Test 3 · Paper 1|測驗三 · 卷一/ },
   { key: 'empty', name: /Test 5 · Paper 2|測驗五 · 卷二/ },
+  { key: 'untagged', name: /Test 6 · Paper 1|測驗六 · 卷一/ },
 ];
 
 const bank = await startBank(BANK_PORT, BANK);
@@ -114,7 +119,7 @@ try {
           await shot(page, `past-mc-${tag}`);
           const list = await rows(page, '[data-reference-rail]');
           if (BEFORE) return said(list);
-          if (paper.key === 'empty') expect(list.length > 0 && list.every((r) => r.gap), said(list));
+          if (paper.key !== 'mc-only') expect(list.length > 0 && list.every((r) => r.gap), said(list));
           else {
             const gaps = list.filter((r) => r.gap).map((r) => r.id);
             expect(JSON.stringify(gaps) === JSON.stringify(INTERVENTION), said(list));

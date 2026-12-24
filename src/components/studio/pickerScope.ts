@@ -1,7 +1,8 @@
-import { GAP_HOMES, LQ_GAP_HOMES } from '@/model/mcqView';
-import { lqTagKey, lqTopic, mcqTagKey, mcqTopic } from '@/model/topicSchemes';
+import { GAP_HOMES, LQ_GAP_HOMES, viewCodesOf } from '@/model/mcqView';
+import { derivedTags } from '@/model/tagSlots';
+import { lqTagKey, lqTopic, mcqTag, mcqTagKey, mcqTopic } from '@/model/topicSchemes';
 import { isSubTopicCode, topicOf } from '@/model/topics';
-import { inTopicScope, scopeKeyPoints, scopeTagReport } from '@/model/topicScope';
+import { inTopicScope, questionTopicCodes, scopeKeyPoints, scopeTagReport } from '@/model/topicScope';
 import type { Question, Worksheet } from '@/model/types';
 import { LQ_TOPIC_PREFIX, type TopicEntry } from '@/pastpapers/pack';
 import { typeIdOf, type RefKind } from './longReference';
@@ -20,10 +21,11 @@ import { typeIdOf, type RefKind } from './longReference';
  *   chosen whole (Interest names only `A`: it is in when all of A is). A section's "General"
  *   row is in when any of that section is (as `inTopicScope` reads a question tagged "C").
  * - **Not yet:** every in-scope key point it names is untagged on the paper. Only from key
- *   points: a topic known by its letter alone is never called a gap. Nothing is marked
- *   while no in-scope key point is tagged at all (every topic would be), unless the paper
- *   has no questions (of the tab's kind) at all: then every in-scope topic is not yet
+ *   points: once one of them is tagged, a topic known by its letter alone is never called a
+ *   gap. With no questions (of the tab's kind) at all, every in-scope topic is not yet
  *   reached, a letter-alone one too (k-0882; per kind and every topic, k-0967, u-2zcd).
+ *   Questions with no in-scope key point reach nothing either, so they take no badge off but
+ *   a topic's own (k-1066, u-uu0y: the MC tab). The LQ tab still marks nothing then (k-0849).
  * - **Per kind (k-0849, u-7cem):** given the picker's MC | LQ tab, only the paper's questions
  *   of that kind count (MC = `mcq`, LQ = `structured`, read through every part's tags), so a
  *   long question's topic never takes Not yet off an MC topic, nor the other way round.
@@ -75,6 +77,14 @@ export function pickerScope(
   // No questions of the tab's kind = nothing reached: every in-scope topic is Not yet, the LQ tab
   // of an MC-only paper too (k-0882, u-u1sn; per kind, k-0967, u-2zcd).
   const none = counted.length === 0;
+  // MC questions with no topic in scope cover none of them: each badge stays until a question
+  // covers that topic (k-1066, u-uu0y). A letter-alone topic (Interest) is covered by its own
+  // list tag, or by its bare letter, which may mean it.
+  const uncovered = !none && !anyTagged && kind !== 'lq';
+  const listed = new Set(uncovered ? counted.flatMap((question: Question) => viewCodesOf(derivedTags(question))) : []);
+  const tagged = new Set(uncovered ? counted.flatMap((question: Question) => questionTopicCodes(question)) : []);
+  const covers = (id: string, codes: string[], fine: string[]) =>
+    listed.has(mcqTag(mcqTagKey(id) ?? id)) || (fine.length === 0 && codes.some((code) => tagged.has(code)));
   const ids = new Set<string>();
   const gaps = new Set<string>();
   for (const entry of topics) {
@@ -90,7 +100,7 @@ export function pickerScope(
     });
     if (fine.length === 0 && !whole) continue;
     ids.add(entry.id);
-    if (none) gaps.add(entry.id);
+    if (none || (uncovered && !covers(entry.id, codes, fine))) gaps.add(entry.id);
     else if (anyTagged && fine.length > 0 && fine.every((code) => untagged.has(code))) gaps.add(entry.id);
   }
   if (ids.size === 0) return undefined;
