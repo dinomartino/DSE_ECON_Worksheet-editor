@@ -1,11 +1,12 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { formatCredits } from '@/components/settings/sections/aiSection/MentorAccountCard';
 import { PastPaperSheet } from '@/components/pastpapers/PastPaperSheet';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import { drqEditJob, drqPlanJob, drqQuestion, drqWriteJob, type DrqDraft } from '@/drqDraft';
 import { partLabels } from '@/drqDraft/validate';
+import { aiLongAnswerSpace } from '@/generate/recipe';
 import { useGlossary } from '@/glossary/useGlossary';
 import { questionMarks } from '@/model/marks';
 import { contentWidth, pageSetupOf } from '@/model/page';
@@ -13,7 +14,9 @@ import type { Side } from '@/model/textSlots';
 import type { LanguageMode, Worksheet } from '@/model/types';
 import type { PastPaperItem } from '@/pastpapers/pack';
 import { useNotesOn } from '@/settings/grounding';
+import { worksheetTitle } from '@/storage';
 import { notify } from '@/store/notices';
+import { keepDrq } from '../drq/keepDrq';
 import { drqShown, type DrqChatDraft, type DrqVersion } from '../chat/chatTypes';
 import { useCreditsAbout } from '../chat/ComposerFrame';
 import { drqAcceptable } from '../chat/drqChat';
@@ -152,6 +155,31 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
     const result = acceptDrafts([drq.id]);
     if (!result.ok) notify({ id: 'drq-not-added', tone: 'info', body: result.reason === 'readOnly' ? m.readOnly : m.notAdded });
   };
+  const [keeping, setKeeping] = useState(false);
+  /** The last keep's Undo: pressing Keep again (or a double-click) says "already there" and must not lose it. */
+  const undoKeep = useRef<() => Promise<boolean>>(undefined);
+  const keep = async () => {
+    setKeeping(true);
+    const say = (tone: 'success' | 'info' | 'error', body: string, undo?: () => Promise<boolean>) =>
+      notify({
+        id: `drq-kept-${drq.id}`,
+        tone,
+        body,
+        ...(undo ? { actions: [{ label: m.keepUndo, run: () => void undo().then((undone) => !undone && say('info', m.keepNotUndone), () => say('error', m.keepFailed)) }] } : {}),
+      });
+    try {
+      const done = await keepDrq(drq, { answerSpace: aiLongAnswerSpace(worksheet), contentWidthTwips: contentWidth(pageSetupOf(worksheet)) });
+      if (!done) return;
+      const bank = worksheetTitle(done.bank);
+      const words = { added: m.kept(item.marks ?? 0, bank), replaced: m.keptAgain(bank), beside: m.keptBeside(bank), same: m.keptSame(bank) };
+      if (done.undo) undoKeep.current = done.undo;
+      say(done.kind === 'same' ? 'info' : 'success', words[done.kind], undoKeep.current);
+    } catch {
+      say('error', m.keepFailed);
+    } finally {
+      setKeeping(false);
+    }
+  };
   const versions = drq.versions.length;
   const step = (by: number, label: string, glyph: string) => (
     <button type="button" aria-label={label} title={label} disabled={busy || !drq.versions[drq.at + by]} onClick={() => store.showDrqVersion(drq.id, drq.at + by)} className="h-6 w-6 cursor-pointer rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40" data-drq-version-step={by}>
@@ -288,6 +316,11 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
               <button type="button" className={mainButton} title={m.acceptTitle} disabled={readOnly || busy} onClick={accept} data-drq-accept>
                 ✓ {m.accept}
               </button>
+              {worksheet.kind !== 'bank' && (
+                <button type="button" className={smallButton} title={m.keepTitle} disabled={busy || keeping} onClick={() => void keep()} data-drq-keep>
+                  {m.keep}
+                </button>
+              )}
               <button type="button" className={smallButton} disabled={busy} onClick={() => store.setDraftState(drq.id, 'rejected')} data-drq-reject>
                 ✕ {m.reject}
               </button>

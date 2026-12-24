@@ -255,6 +255,7 @@ describe('writeDrafts: the local checks', () => {
     expect(out.drafts[0].status).toBe('look');
     expect(hasWarning(out.drafts[0])).toBe(true);
     expect(checkOf(out.drafts[0], 'copy')).toMatchObject({ state: 'fail', findings: [{ id: 'copy.close' }] });
+    expect(checkOf(out.drafts[0], 'copy').findings[0].params).toMatchObject({ with: 'bank', closest: 'c0' }); // the card opens it (k-1088)
     expect(checkOf(out.drafts[0], 'copy').value).toBeGreaterThanOrEqual(30);
     expect(userOf(client.requests[2]).questions).toHaveLength(3);
     expect(out.notes.some((n) => n.id === 'run.fewer')).toBe(false);
