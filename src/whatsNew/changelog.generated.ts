@@ -93,6 +93,12 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **Paper codes and web addresses are no longer counted as untranslated.** A new mock paper said it had one untranslated
+  text, its footer's paper code, and nothing could clear it. Paper codes, web and email addresses and option labels such
+  as "(i), (iii)" now count as the same in both languages. English words left on the 中文 side are still counted. So are
+  names typed the same in both (such as "Peter"), which the app cannot tell from ordinary words.
+  <!-- zh: **試卷編號及網址不再算作未翻譯文字。** 新的模擬試卷會顯示有一項未翻譯文字（頁尾的試卷編號），而且無法清除。現在試卷編號、網址、電郵地址及「(i), (iii)」等選項標號，均視為中英文相同。遺留在中文版的英文字詞仍會計算；中英文輸入相同的人名或名稱（例如「Peter」）亦然，因為程式無法把它們與一般英文字詞分辨。 -->
+
 - **"The same question, but change the numbers" now does exactly that.** Pick a question in "Pick a question to write
   like" and ask ✦ Write for it with new numbers ("New long question. Yeah, but change the number."). The new question
   keeps the original's situation, parts, marks and wording, changes its figures, and works out the marking scheme from

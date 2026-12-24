@@ -1,5 +1,6 @@
 import type { Glossary } from '@/glossary/types';
 import { parseDuration } from '@/model/paperHealth';
+import { isSameInAnyLanguage } from '@/model/symbols';
 import { plain } from '@/model/text';
 import type { SlotKind } from '@/model/textSlots';
 import type { RichText } from '@/model/types';
@@ -242,7 +243,9 @@ export function validateItem(
   const echoed = toZh
     ? latinWord && !HAN.test(out)
     : (source.match(HAN_ALL) ?? []).length >= 2 && HAN.test(out) && !/[A-Za-z]/.test(out);
-  if (echoed || ((latinWord || HAN.test(source)) && squash(out) === squash(source))) {
+  // A web address or a paper code is right when it comes back as it went (k-1090).
+  const unchanged = (latinWord || HAN.test(source)) && squash(out) === squash(source);
+  if (!isSameInAnyLanguage(job.source) && (echoed || unchanged)) {
     add({ code: 'untranslated', severity: 'fail', message: 'Not translated', fix: 'Translate this item; it came back untranslated.' });
   }
   const blanks = blankTokens(output);
@@ -357,7 +360,8 @@ function checkFacts(
   }
   // A ratio says nothing about a short cell or label: 2025年 → 2025, 上午10時 → 10 am.
   const from = source.replace(/\s+/g, '').length;
-  if (from >= (SHORT_KINDS.has(job.kind) ? 10 : 4)) {
+  const keptAsIs = squash(out) === squash(source) && isSameInAnyLanguage(job.source);
+  if (!keptAsIs && from >= (SHORT_KINDS.has(job.kind) ? 10 : 4)) {
     const ratio = out.replace(/\s+/g, '').length / from;
     if (toZh ? ratio < 0.15 || ratio > 1.3 : ratio < 1.2 || ratio > 7) {
       add({ code: 'length', severity: 'warn', message: 'Check length' });
