@@ -6,7 +6,9 @@ import { UiLanguageOverride } from '@/i18n/language';
 import { createImageBlock, createWorksheet } from '@/model/factories';
 import { bi } from '@/model/text';
 import type { Question } from '@/model/types';
-import { parseTopic, type TopicEntry } from '@/pastpapers/pack';
+import { parseManifest, parseTopic, type Manifest, type PastPaperItem, type TopicEntry } from '@/pastpapers/pack';
+import { buildLqPack } from '@/test/pastpaperLqFixture';
+import { longReferenceOf } from './longReference';
 import { keepEntries, referenceOf, ReferencePicker } from './ReferencePicker';
 import { ThisPaperPane } from './ThisPaperPane';
 import { REFERENCE_PICKER_MESSAGES } from './picker.messages';
@@ -24,7 +26,7 @@ const figured = { ...base, blocks: [...(base as { blocks: unknown[] }).blocks, c
 const doc = { ...createWorksheet(), id: 'pp-bank-demand', kind: 'bank' as const, questions: [plain, figured], flow: [{ type: 'question' as const, id: plain.id }, { type: 'question' as const, id: figured.id }] };
 const items = parseTopic(JSON.parse(JSON.stringify(doc)), ENTRY)!.items;
 
-const fake = vi.hoisted(() => ({ status: 'ready', items: [] as unknown[], docs: new Map<string, unknown>() }));
+const fake = vi.hoisted(() => ({ status: 'ready', items: [] as unknown[], docs: new Map<string, unknown>(), browse: {} as Record<string, unknown> }));
 fake.items = items;
 fake.docs = new Map([[ENTRY.id, doc]]);
 
@@ -55,6 +57,7 @@ vi.mock('@/components/pastpapers/usePastPaperBrowse', async (original) => {
         item,
       })),
       docOf: fake.docs,
+      ...fake.browse,
     }),
   };
 });
@@ -204,5 +207,67 @@ describe('ReferencePicker picking many (Twin set, k-0983)', () => {
     expect(out).toContain('Pick a question to write like');
     expect(out).not.toContain('in your set');
     expect(out).not.toContain('data-picker-add-all');
+  });
+});
+
+describe('ReferencePicker: long questions by year (k-1083, u-lqct)', () => {
+  const pack = buildLqPack();
+  const lq = (parseManifest(JSON.parse(pack['manifest.json'])) as Manifest).lq!;
+  const read = [...lq.topics, ...lq.whole!.entries].map((entry) => parseTopic(JSON.parse(pack[entry.file]), entry)!);
+  const all = read.flatMap((topic) => topic.items);
+  const split = all.filter((item) => item.source.tag === 'DSE2090/P2/Q4');
+  const drq = all.find((item) => item.topicId.startsWith('lqw:'))!;
+  // The DRQ's part (c) as a topic would file it: the made-up pack has it whole only.
+  const drqPart = { ...split[0], source: { ...drq.source, parts: ['c'] }, provenance: { en: 'DRQ part (c)', zh: 'DRQ 分題 (c)' } } as PastPaperItem;
+
+  const picker = (list: readonly PastPaperItem[], { view = 'year', drqs = false, ui = 'en' as 'en' | 'zh-HK' } = {}) => {
+    fake.browse = {
+      view,
+      kind: 'lq',
+      lqListed: true,
+      acrossBank: view === 'year',
+      topics: lq.topics,
+      docOf: new Map(read.map((topic) => [topic.entry.id, topic.doc])),
+      entries: list.map((item) => ({ key: `${item.topicId}|${item.question.id}|${item.source.parts ?? ''}`, topicId: item.topicId, tag: item.source.tag, item })),
+    };
+    try {
+      return renderToStaticMarkup(
+        <UiLanguageOverride.Provider value={ui}>
+          <ReferencePicker open kind="lq" onClose={() => {}} onPick={() => {}} onPickLong={() => {}} takesDrq={drqs} language={ui === 'en' ? 'en' : 'zh'} />
+        </UiLanguageOverride.Provider>,
+      );
+    } finally {
+      fake.browse = {};
+    }
+  };
+  const cards = (out: string) => [...out.matchAll(/data-reference-card="([^"]+)"/g)].map((hit) => hit[1]);
+
+  it('keeps By year on LQ, a question\'s parts under its number, each card the one By topic shows', () => {
+    const year = picker(split);
+    expect(year).toMatch(/aria-checked="true"[^>]*data-pastpaper-view="year"/);
+    expect(year).toContain('data-pastpaper-question="DSE2090/P2/Q4"');
+    expect(year).toContain('HKDSE 2090 Paper 2 Q4<');
+    expect(year).toContain(REFERENCE_PICKER_MESSAGES.shown.en(1));
+    const topic = picker(split, { view: 'topic' });
+    expect(topic).not.toContain('data-pastpaper-question');
+    expect(cards(topic)).toEqual(cards(year));
+    expect(cards(year)).toHaveLength(2);
+    expect(picker(split, { ui: 'zh-HK' })).toContain('香港中學文憑考試 2090 卷二 第 4 題');
+  });
+
+  it('a whole DRQ is a card only where a DRQ can be planned; elsewhere its parts are, and the list says why', () => {
+    const offered = picker([drq, drqPart], { drqs: true });
+    expect(cards(offered)).toHaveLength(2);
+    expect(offered).toContain('data-picker-whole-drq');
+    expect(longReferenceOf(drq, 'DRQ')!.example.question.blocks.filter((block) => block.kind === 'source')).toHaveLength(3);
+    const parts = picker([drq, drqPart]);
+    expect(cards(parts)).toHaveLength(1);
+    expect(parts).not.toContain('data-picker-whole-drq');
+    expect(parts).toContain(REFERENCE_PICKER_MESSAGES.drqPartsOnly.en);
+    expect(picker([drqPart, drq].reverse(), { ui: 'zh-HK' })).toContain(REFERENCE_PICKER_MESSAGES.drqPartsOnly.zh);
+    // Held whole only: said, never a card that can't be picked.
+    const alone = picker([drq]);
+    expect(cards(alone)).toEqual([]);
+    expect(alone).toContain(REFERENCE_PICKER_MESSAGES.drqNoParts.en);
   });
 });

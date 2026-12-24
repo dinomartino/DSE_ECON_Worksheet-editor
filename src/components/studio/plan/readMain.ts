@@ -80,8 +80,12 @@ const RULES = [
 const DRQ_RULE =
   'For "new", "qkind" may also be "drq": one whole HKDSE data-response question, several sources (tables, charts, news extracts, people\'s views) with parts that use them and an essay that weighs two strategies, about 28 marks. Say "drq" when the teacher describes one, whether or not they name it: several sources or "Source A, B, C", a question built on a news article or a set of data, or sources with an essay on two policies ("four sources on tourism, with a table and some views, then an essay on two policies", "turn this news report into an exam question with sources", "用幾項資料出一條題，最後要比較兩個策略"). A long question with a single table or diagram, or an essay on two policies with no sources, is "lq"; anything called MC is "mc".';
 
-export function intentSystemPrompt(drq = false): string {
-  return (drq ? [...RULES, DRQ_RULE] : RULES).join('\n');
+/** Only when questions are picked as references for the message (u-e05m); every other read is sent as before. */
+const REFERENCES_RULE =
+  '"references" = how many questions the teacher picked, from past papers or their own, as the model for this message; they are not in "questions". "This", "it", "this question", "the same question", "like this" mean the picked one, unless the message names a question or draft of the paper: "one like this", "the same question with other numbers" are then "new" with "like" 0, never a "change" of the question in "focus".';
+
+export function intentSystemPrompt(drq = false, references = false): string {
+  return [...RULES, ...(drq ? [DRQ_RULE] : []), ...(references ? [REFERENCES_RULE] : [])].join('\n');
 }
 
 const brief = (i: Item) => ({
@@ -105,10 +109,11 @@ export function buildIntentRequest(text: string, ctx: NumContext, preset: Pick<P
     focus: [...(ctx.focus ?? [])],
     ...(ctx.lqHint ? { lqHint: true } : {}),
     ...(ctx.paper1 ? { paper1: true } : {}),
+    ...(ctx.refs ? { references: ctx.refs } : {}),
   };
   const drq = canPlanDrq(ctx);
   return {
-    system: intentSystemPrompt(drq),
+    system: intentSystemPrompt(drq, Boolean(ctx.refs)),
     turns: [{ role: 'user', content: JSON.stringify(payload) }],
     schema: drq ? INTENT_DRQ_SCHEMA : INTENT_SCHEMA,
     shapeHint: INTENT_SHAPE_HINT,

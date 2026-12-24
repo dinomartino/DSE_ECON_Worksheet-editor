@@ -6,7 +6,7 @@ import { fakeGlossary } from '@/translate/fakeGlossary';
 import { scriptedClient } from '@/translate/testKit';
 import { EXAMPLE, INVENTED, REQUEST, corpusOf, replyEntry, solveQuestions, solver, writeReply, type Invented } from './fixtures';
 import { EMPTY_CORPUS, type CorpusIndex } from './nearCopy';
-import { SOLVE_TASK_MARKER, WRITE_TASK_MARKER } from './prompt';
+import { NEW_FIGURES_RULE, SOLVE_TASK_MARKER, WRITE_TASK_MARKER } from './prompt';
 import { parseSolveReply, refine, writeDrafts, type Stage } from './run';
 import { hasWarning } from './validate';
 import { CHECK_IDS, type StudioDeps, type StudioDraft, type StudioOutcome } from './types';
@@ -325,6 +325,42 @@ describe('writeDrafts: the local checks', () => {
     const out = ok(await writeDrafts({ ...REQUEST, count: 1 }, deps, hooks()));
     expect(out.drafts[0].draft.stem.zh).toContain('供應');
     expect(out.drafts[0].draft.stem.zh).not.toContain('供給');
+  });
+});
+
+describe('writeDrafts: the picked question again with new figures (u-e05m)', () => {
+  const same = { ...REQUEST, examples: [EXAMPLE], strict: true, note: 'Yeah, but change the number' };
+  /** EXAMPLE with other figures: the same sentences, the slips' pattern kept. */
+  const other = (en: string, zh: string): Invented => ({
+    stem: { en, zh },
+    statements: [],
+    options: [{ en: '0.2', zh: '0.2' }, { en: '0.4', zh: '0.4' }, { en: '2.5', zh: '2.5' }, { en: '5', zh: '5' }],
+    answer: 1,
+    explanation: { en: 'The percentage fall in quantity is smaller than the percentage rise in price.', zh: '數量下跌的百分比小於價格上升的百分比。' },
+    angle: 'new figures',
+  });
+  const first = other('When the price of a pen rises from $8 to $12, demand for pens falls from 300 to 255. The price elasticity of demand is closest to', '當筆的價格由 $8 升至 $12，筆的需求由 300 減至 255。需求價格彈性最接近');
+  const second = other('When the price of a pen rises from $4 to $6, demand for pens falls from 500 to 425. The price elasticity of demand is closest to', '當筆的價格由 $4 升至 $6，筆的需求由 500 減至 425。需求價格彈性最接近');
+  /** The question itself, and the teacher's copy of it in another paper. */
+  const corpus = corpusOf([{ id: EXAMPLE.id, en: EXAMPLE.stem.en, zh: EXAMPLE.stem.zh }, { id: 'doc2/q7', kind: 'mine', en: `${EXAMPLE.stem.en} term test`, zh: EXAMPLE.stem.zh }]);
+
+  it('says so to the writer; two drafts with its sentences pass the near-copy check and are not written again', async () => {
+    const { client, deps } = setup([write(first, second), solver({ [first.stem.en]: 1, [second.stem.en]: 1 })], corpus);
+    const out = ok(await writeDrafts({ ...same, count: 2, newFigures: true }, deps, hooks()));
+    const [req] = client.requests;
+    expect(req.system).toContain(NEW_FIGURES_RULE);
+    expect(userOf(req).make).toMatchObject({ reference: 'numbers' });
+    // One write, one solve: no draft was sent back as a copy.
+    expect(client.requests.map((r) => r.system.split('\n')[0])).toEqual([WRITE_TASK_MARKER, SOLVE_TASK_MARKER]);
+    expect(out.drafts).toHaveLength(2);
+    for (const draft of out.drafts) expect(checkOf(draft, 'copy').state).toBe('pass');
+  });
+
+  it('without it, a picked reference keeps its rule: a new scenario ("pattern"), and none of the new one', async () => {
+    const { client, deps } = setup([write(A, B, C), solver()], corpus);
+    await writeDrafts({ ...same, note: 'One more like this' }, deps, hooks());
+    expect(client.requests[0].system).not.toContain(NEW_FIGURES_RULE);
+    expect(userOf(client.requests[0]).make).toMatchObject({ reference: 'pattern' });
   });
 });
 

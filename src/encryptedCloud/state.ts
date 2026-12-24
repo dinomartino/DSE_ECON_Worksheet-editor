@@ -11,8 +11,17 @@ import type { IndexState } from '@/vault/index';
  * A file this build can't read is no state, never a guess.
  */
 
+/** An index object this computer sealed and sent for `revision` (esv1 § 8.3 step 4). */
+export type SealedCommit = NonNullable<IndexState['pending']>;
+
 export interface KeptState {
   state: IndexState;
+  /**
+   * Commits sent before `state.pending` whose answer never came (k-1089). Any one of them may be the
+   * index Mentor took, or still takes, so each is remembered until an accepted index passes its
+   * revision. Beside `state`, not in it: 1.0.1 reads the file and leaves this out.
+   */
+  unanswered?: SealedCommit[];
   /** When an index was last accepted, by this computer's clock (ms); null before the first. */
   acceptedAt: number | null;
 }
@@ -29,6 +38,12 @@ const HEX32 = /^[0-9a-f]{32}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
+function readCommit(value: unknown): SealedCommit | null {
+  const p = value as Record<string, unknown> | null | undefined;
+  if (!p || !isCount(p.revision) || typeof p.sha256 !== 'string' || !HEX64.test(p.sha256)) return null;
+  return { revision: p.revision, sha256: p.sha256 };
+}
+
 /** The stored shape → state, or null for anything off. */
 export function readIndexState(value: unknown): IndexState | null {
   if (typeof value !== 'object' || value === null) return null;
@@ -40,9 +55,8 @@ export function readIndexState(value: unknown): IndexState | null {
   if ((s.sha256 === null) !== (s.revision === 0)) return null;
   let pending: IndexState['pending'] = null;
   if (s.pending !== null) {
-    const p = s.pending as Record<string, unknown> | undefined;
-    if (!p || !isCount(p.revision) || typeof p.sha256 !== 'string' || !HEX64.test(p.sha256)) return null;
-    pending = { revision: p.revision, sha256: p.sha256 };
+    pending = readCommit(s.pending);
+    if (!pending) return null;
   }
   if (typeof s.maxSeen !== 'object' || s.maxSeen === null || Array.isArray(s.maxSeen)) return null;
   const maxSeen: Record<string, number> = {};
@@ -70,16 +84,18 @@ export function parseStateFile(sourceId: string, text: string | undefined): Kept
   } catch {
     return null;
   }
-  const file = parsed as { format?: unknown; sourceId?: unknown; state?: unknown; acceptedAt?: unknown } | null;
+  const file = parsed as { format?: unknown; sourceId?: unknown; state?: unknown; acceptedAt?: unknown; unanswered?: unknown } | null;
   if (file?.format !== FORMAT || file.sourceId !== sourceId) return null;
   const state = readIndexState(file.state);
   if (!state) return null;
   const acceptedAt = isCount(file.acceptedAt) ? file.acceptedAt : null;
-  return { state, acceptedAt };
+  const unanswered = (Array.isArray(file.unanswered) ? file.unanswered : []).map(readCommit).filter((c) => c !== null);
+  return { state, acceptedAt, ...(unanswered.length ? { unanswered } : {}) };
 }
 
 export function serializeStateFile(sourceId: string, kept: KeptState): string {
-  return JSON.stringify({ format: FORMAT, sourceId, state: kept.state, acceptedAt: kept.acceptedAt });
+  const unanswered = kept.unanswered?.length ? { unanswered: kept.unanswered } : {};
+  return JSON.stringify({ format: FORMAT, sourceId, state: kept.state, acceptedAt: kept.acceptedAt, ...unanswered });
 }
 
 /** Desktop: one file per source under `$APPDATA/sync`, written whole and at once (no coalescing). */

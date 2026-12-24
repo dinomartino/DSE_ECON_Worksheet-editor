@@ -119,7 +119,7 @@ export function createStudioPlans(store: Store): StudioPlans {
       text,
       attached: chip ? [chip] : [],
       focus: focusOf(chat, items),
-      refs: chat.refs.filter((r) => r.who === 'you').length,
+      refs: chat.refs.filter((r) => r.who === 'you').length + (chat.longRefs ?? []).length,
       // The studio writes MC only, as Paper 1 does: a new plan is MC whatever the words say.
       kind: 'mc',
       paper: 'paper1',

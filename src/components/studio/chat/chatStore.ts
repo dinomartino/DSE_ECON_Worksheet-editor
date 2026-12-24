@@ -5,6 +5,8 @@ import type { AiErrorInfo } from '@/ai/types';
 import type { Side } from '@/model/textSlots';
 import type { LanguageMode } from '@/model/types';
 import { figureLang } from '@/questionStudio/figures';
+import { asksNewFigures, onlyHowToWrite } from '@/questionStudio/sameQuestion';
+import { lookupCode } from '@/syllabus';
 import { STUDIO_GROUNDED_FEATURES, studioGrounding } from '@/questionStudio/grounding';
 import type { PastPaperItem } from '@/pastpapers/pack';
 import { notesClient } from '@/settings/grounding';
@@ -394,6 +396,10 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
     const requestFor = (chat: Chat, text: string, picks: KeyPick[], level: Level = chat.settings.level, sent?: SentRefs): StudioRequest => {
       const mine = (sent?.refs ?? chat.refs.filter((r) => r.who === 'you')).map((r) => r.source);
       const long = longRefsOf(sent?.longRefs ?? chat.longRefs ?? []);
+      // u-e05m: "the same question, change the numbers": the reference itself with new figures, as
+      // long as the words name nothing else or the pick stayed on the reference's own key point.
+      const keyPoint = (sent?.refs ?? chat.refs).find((r) => r.who === 'you')?.keyPoint;
+      const again = mine.length > 0 && asksNewFigures(text) && (onlyHowToWrite(text) || (keyPoint !== undefined && picks[0] !== undefined && picks[0].code === lookupCode(keyPoint)?.keyPoint.code));
       return {
         keyPoint: picks[0]?.code ?? '',
         ...(picks[1] ? { alsoKeyPoints: [picks[1].code] } : {}),
@@ -401,6 +407,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         examples: mine,
         ...(long.length ? { longReferences: long } : {}),
         strict: mine.length > 0,
+        ...(again ? { newFigures: true } : {}),
         count: chat.settings.count,
         level,
         shape: 'any',
@@ -1088,7 +1095,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
             const times = Math.min(MAX_PLANNED_LQS, Math.max(1, job.count ?? 1));
             for (let i = 0; i < times; i += 1) {
               quietUser = opts?.quiet === true || i > 0;
-              await long.sendLong(words, sent);
+              await long.sendLong(words, { ...sent, at: i });
               const last = [...active().turns].reverse().find((t): t is AiTurn => t.role === 'ai');
               if (!last || last.error || last.notes.some((n) => n.kind === 'stopped' || n.kind === 'longFailed')) break;
             }

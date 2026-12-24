@@ -233,3 +233,21 @@ export function checkNearCopy(text: { en: string; zh: string }, base: CorpusInde
   }
   return result;
 }
+
+/**
+ * A question to repeat on purpose (u-e05m: the same question with new figures), with every other
+ * question held that is already a near copy of it: the teacher's copy in another paper, an
+ * earlier draft of it they accepted. A draft that repeats the one repeats those too, so all of
+ * them are left out of its near-copy check (`exempt`).
+ */
+export function withItsCopies(docs: readonly CorpusDoc[], base: CorpusIndex): CorpusDoc[] {
+  const out = [...docs];
+  for (const doc of docs) {
+    for (let i = 0; i < 12; i += 1) {
+      const near = checkNearCopy(doc, base, [], out);
+      if (!near.tooClose || !near.closest) break;
+      out.push(near.closest);
+    }
+  }
+  return out;
+}

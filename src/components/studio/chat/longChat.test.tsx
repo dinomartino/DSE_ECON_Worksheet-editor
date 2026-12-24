@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { aiErrorInfo } from '@/ai/errors';
 import { PRESETS } from '@/ai/providers';
 import type { CompletionRequest } from '@/ai/types';
-import { LQ_DRAFT_TASK_MARKER, MARK_CHOICES, PART_CHOICES } from '@/lqDraft';
+import { LQ_DRAFT_TASK_MARKER, MARK_CHOICES, PART_CHOICES, TOPIC_PICK_TASK_MARKER } from '@/lqDraft';
+import { LQ_SAME_QUESTION_RULES } from '@/lqDraft/sameQuestion';
 import type { OwnPapers } from '@/lqDraft/examples';
 import type { BankRow } from '@/library/types';
 import { aiLongAnswerSpace, answerSpaceFor } from '@/generate/recipe';
@@ -16,6 +17,7 @@ import { parseManifest, parseTopic, type Manifest } from '@/pastpapers/pack';
 import { NOTES_SETTINGS } from '@/settings/grounding';
 import { appSettings } from '@/settings/store';
 import { useWorksheetStore } from '@/store/worksheetStore';
+import { DIMINISHING_RETURNS, diminishingReply, marginalOf } from '@/test/diminishingReturnsLq';
 import { buildLqPack } from '@/test/pastpaperLqFixture';
 import { scriptedClient } from '@/translate/testKit';
 import { ghostsOf } from '../panel/ghosts';
@@ -590,6 +592,181 @@ describe('LQ in the ✦ Write chat: the teacher\'s references', () => {
     expect(first.mcReferences).toHaveLength(1);
     await store().tryAgainLong(longDraft().id);
     expect(JSON.parse(client.requests[1].turns[0].content).mcReferences).toEqual(first.mcReferences);
+  });
+});
+
+describe('LQ in the ✦ Write chat: a picked question, and words that name no topic (u-e05m)', () => {
+  const USER = 'New long question. Yeah, but change the number.';
+  const LAW = '@lq:law-of-diminishing-marginal-returns';
+  const NEW = JSON.stringify(diminishingReply([30, 33, 35, 35, 28]));
+  const pickReply = (topic: string, sameQuestion?: boolean) => JSON.stringify({ picks: [{ topic, reason: 'r', reasonZh: 'z' }], ...(sameQuestion === undefined ? {} : { sameQuestion }) });
+  const settled = async () => {
+    for (let i = 0; i < 50; i += 1) await new Promise((r) => setTimeout(r, 0));
+  };
+  type Client = ReturnType<typeof setup>['client'];
+  const isPick = (r: CompletionRequest) => r.system.includes(TOPIC_PICK_TASK_MARKER);
+  const picksOf = (client: Client) => client.requests.filter(isPick).map((r) => JSON.parse(r.turns[0].content));
+  const writesOf = (client: Client) => client.requests.filter((r) => !isPick(r)).map((r) => ({ system: r.system, payload: JSON.parse(r.turns[0].content) }));
+  /** Another picked question, on opportunity cost. */
+  const other = () => ({ ...DIMINISHING_RETURNS, id: 'DSE2090/P2/Q9', label: 'HKDSE 2090 Paper 2 Q9', topic: '@lq:opportunity-cost' });
+
+  it('the user\'s case, through the plan\'s Go: the reference\'s topic with no pick request, that one question alone, its size, to be repeated with new figures', async () => {
+    const { client } = setup([NEW]);
+    // ⚙ left on another size: the question asked for again keeps its own.
+    store().setSettings({ kind: undefined, marks: 10, parts: 3 });
+    expect(store().addLongReference(DIMINISHING_RETURNS, 'B.costs')).toBe(true);
+    runPlan({ kind: 'new', qtype: 'lq', count: 1 }, USER, { quiet: true });
+    await settled();
+    expect(client.requests).toHaveLength(1);
+    expect(lastAi().steps.find((s) => s.kind === 'pick')).toMatchObject({ by: 'computer', picks: [{ code: LAW }] });
+    const [{ system, payload }] = writesOf(client);
+    expect(payload).toMatchObject({ request: USER, sameQuestion: true, topic: { en: 'Law of Diminishing Marginal Returns' }, totalMarks: 5, numberOfParts: 1 });
+    expect(payload.examples.map((e: { source: string }) => e.source)).toEqual(['DSE2025/P2/Q1']);
+    expect(system).toContain(LQ_SAME_QUESTION_RULES);
+    expect(system).not.toContain('Never copy their scenario');
+    expect(longDraft()).toMatchObject({ topic: LAW, keyPoints: ['B.costs'], notes: [], examples: ['HKDSE 2025 Paper 2 Q1'] });
+    expect(card()).not.toContain('data-long-notes');
+  });
+
+  it('the scripted draft\'s scheme follows its new table: the marginal product falls where it says', () => {
+    const average = [30, 33, 35, 35, 28];
+    expect(marginalOf(average)).toEqual([30, 36, 39, 35, 0]);
+    expect(diminishingReply(average).parts[0].scheme.groups[0].points[1].text.en).toContain('from 3 units to 4 units, the marginal product falls from 39 units to 35 units');
+  });
+
+  it('Try again repeats it once more, other figures than the last; also after the app was closed, from the draft itself', async () => {
+    const { client } = setup([NEW, NEW, NEW]);
+    store().addLongReference(DIMINISHING_RETURNS, 'B.costs');
+    await store().send(USER);
+    await store().tryAgainLong(longDraft().id);
+    const again = writesOf(client)[1].payload;
+    expect(again).toMatchObject({ sameQuestion: true, totalMarks: 5 });
+    expect(again.examples.map((e: { source: string }) => e.source)).toEqual(['DSE2025/P2/Q1']);
+    expect(again.previous.stem.en).toContain('| 3 | 1 | 30 |');
+    // A draft this session never wrote (read back from the saved chat).
+    const id = longDraft().id;
+    usePaperChat.setState((s) => ({ chats: s.chats.map((c) => (c.id === s.activeId ? { ...c, longDrafts: c.longDrafts!.map((d) => ({ ...d, id: 'read-back' })) } : c)) }));
+    expect(id).not.toBe('read-back');
+    await store().tryAgainLong('read-back');
+    const later = writesOf(client)[2].payload;
+    expect(later).toMatchObject({ sameQuestion: true, totalMarks: 5, numberOfParts: 1, topic: { en: 'Law of Diminishing Marginal Returns' } });
+    expect(later.examples).toHaveLength(1);
+    expect(later.examples[0].en).toContain('| 3 | 1 | 30 |');
+    expect(longDraft()).toMatchObject({ examples: ['HKDSE 2025 Paper 2 Q1'] });
+    expect(longDraft().own).toBeUndefined();
+  });
+
+  it('a changed topic ends it: real long questions are found again and none is the teacher\'s pick', async () => {
+    const { client } = setup([NEW, DRAFT()]);
+    store().addLongReference(DIMINISHING_RETURNS, 'B.costs');
+    await store().send(USER);
+    store().changePick('@lq:opportunity-cost');
+    await store().answerRewrite(lastAi().id, 'rewrite');
+    const { system, payload } = writesOf(client)[1];
+    expect(payload.topic).toEqual({ en: 'Opportunity cost', zh: '機會成本' });
+    expect(payload).not.toHaveProperty('sameQuestion');
+    expect(system).not.toContain(LQ_SAME_QUESTION_RULES);
+    expect(payload.examples.length).toBeGreaterThan(0);
+    expect(payload.examples.some((e: { picked?: boolean }) => e.picked)).toBe(false);
+  });
+
+  it('中文: the same, from Chinese words', async () => {
+    const { client } = setup([NEW]);
+    store().addLongReference(DIMINISHING_RETURNS, 'B.costs');
+    await store().send('出一條新長題目，不過改數字');
+    expect(picksOf(client)).toEqual([]);
+    expect(writesOf(client)[0].payload).toMatchObject({ sameQuestion: true, topic: { zh: '邊際回報遞減定律' } });
+    expect(longDraft().topic).toBe(LAW);
+  });
+
+  it('the words name another topic: the AI reads them with the reference, and theirs wins, never the same question', async () => {
+    const { client } = setup([pickReply('elasticity', false), DRAFT()]);
+    store().addLongReference(DIMINISHING_RETURNS, 'B.costs');
+    await store().send('New long question on elasticity, change the numbers');
+    const [pick] = picksOf(client);
+    expect(pick.request).toBe('New long question on elasticity, change the numbers');
+    expect(pick.references).toHaveLength(1);
+    expect(pick.references[0]).toMatchObject({ topic: 'law-of-diminishing-marginal-returns' });
+    expect(pick.references[0].en).toContain('State the law of diminishing marginal returns');
+    expect(longDraft().topic).toBe('@lq:elasticity');
+    const [{ system, payload }] = writesOf(client);
+    expect(payload).not.toHaveProperty('sameQuestion');
+    expect(system).toContain('Never copy their scenario');
+    // Even a reply that says both: another topic is not the same question.
+    const both = setup([pickReply('elasticity', true), DRAFT()]);
+    store().addLongReference(DIMINISHING_RETURNS, 'B.costs');
+    await store().send('New long question on elasticity, change the numbers');
+    expect(writesOf(both.client)[0].payload).not.toHaveProperty('sameQuestion');
+  });
+
+  it('loose words the computer can\'t read: the AI says it is the same question', async () => {
+    const { client } = setup([pickReply('law-of-diminishing-marginal-returns', true), NEW]);
+    store().addLongReference(DIMINISHING_RETURNS, 'B.costs');
+    await store().send('My class did this one already, so recreate it for Friday with the number changes');
+    expect(picksOf(client)).toHaveLength(1);
+    expect(writesOf(client)[0].payload).toMatchObject({ sameQuestion: true });
+    expect(longDraft()).toMatchObject({ topic: LAW, notes: [] });
+  });
+
+  it('a plain "new question like this": the reference\'s topic, no pick request, and the rule against copying stays', async () => {
+    const { client } = setup([DRAFT()]);
+    store().addLongReference(DIMINISHING_RETURNS, 'B.costs');
+    await store().send('New long question like this');
+    expect(picksOf(client)).toEqual([]);
+    const [{ system, payload }] = writesOf(client);
+    expect(longDraft().topic).toBe(LAW);
+    expect(payload).not.toHaveProperty('sameQuestion');
+    expect(system).toContain('Never copy their scenario, names, numbers or sentences.');
+  });
+
+  it('no typed words: the reference\'s topic, no pick request', async () => {
+    const { client } = setup([DRAFT()]);
+    store().addLongReference(DIMINISHING_RETURNS, 'B.costs');
+    await store().send('');
+    expect(picksOf(client)).toEqual([]);
+    expect(longDraft().topic).toBe(LAW);
+    expect(writesOf(client)[0].payload).not.toHaveProperty('sameQuestion');
+  });
+
+  it('two references on different topics: the AI reads both, with or without words', async () => {
+    for (const text of ['', 'One more like these']) {
+      const { client } = setup([pickReply('opportunity-cost', false), DRAFT()]);
+      store().addLongReference(DIMINISHING_RETURNS, 'B.costs');
+      store().addLongReference(other(), 'A.scarcity');
+      await store().send(text);
+      const [pick] = picksOf(client);
+      expect(pick.request).toBe(text);
+      expect(pick.references.map((r: { topic: string }) => r.topic)).toEqual(['law-of-diminishing-marginal-returns', 'opportunity-cost']);
+      expect(longDraft().topic).toBe('@lq:opportunity-cost');
+    }
+  });
+
+  it('two references, two questions, "change the numbers": each is repeated in turn, on its own topic', async () => {
+    const { client } = setup([NEW, NEW]);
+    store().addLongReference(DIMINISHING_RETURNS, 'B.costs');
+    store().addLongReference(other(), 'A.scarcity');
+    await store().runPlanned({ kind: 'new', qtype: 'lq', count: 2 }, 'Two of these, change the numbers', { quiet: true });
+    expect(picksOf(client)).toEqual([]);
+    expect(writesOf(client).map((w) => w.payload.examples.map((e: { source: string }) => e.source))).toEqual([['DSE2025/P2/Q1'], ['DSE2090/P2/Q9']]);
+    expect(chat().longDrafts!.map((d) => d.topic)).toEqual([LAW, '@lq:opportunity-cost']);
+  });
+
+  it('a picked MC: a key point only one topic holds says it; one several topics share goes to the AI with the MC\'s words', async () => {
+    const sure = setup([DRAFT()]);
+    store().addReference(EXAMPLE, 'C.ped');
+    await store().send(USER);
+    expect(picksOf(sure.client)).toEqual([]);
+    expect(longDraft().topic).toBe('@lq:elasticity');
+    expect(writesOf(sure.client)[0].payload).toMatchObject({ sameQuestion: true, mcReferences: [expect.anything()] });
+
+    const shared = setup([pickReply('economies-diseconomies-of-scale', true), DRAFT()]);
+    store().addReference(EXAMPLE, 'B.costs');
+    await store().send(USER);
+    const [pick] = picksOf(shared.client);
+    expect(pick.references).toHaveLength(1);
+    expect(pick.references[0]).not.toHaveProperty('topic');
+    expect(pick.references[0].en).toContain('A. ');
+    expect(longDraft().topic).toBe('@lq:economies-diseconomies-of-scale');
   });
 });
 

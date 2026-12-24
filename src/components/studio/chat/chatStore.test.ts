@@ -89,6 +89,21 @@ describe('the chat studio store (k-0516)', () => {
     expect(useChat.getState().run).toBeUndefined();
   });
 
+  it('a reference and "change the number": that question with new figures; "one more like this", or another key point, as before (u-e05m)', async () => {
+    const asked = async (text: string) => {
+      const { useChat, calls } = setup();
+      useChat.getState().addReference(EXAMPLE, 'C.ped');
+      await useChat.getState().send(text);
+      return calls.writes[0];
+    };
+    expect(await asked('New question. Yeah, but change the number.')).toMatchObject({ keyPoint: 'C.ped', strict: true, newFigures: true });
+    expect(await asked('同一題，換過啲數字')).toMatchObject({ keyPoint: 'C.ped', newFigures: true });
+    expect(await asked('one more like this')).not.toHaveProperty('newFigures');
+    const moved = await asked('a question on opportunity cost, change the numbers');
+    expect(moved.keyPoint).toBe('A.scarcity');
+    expect(moved).not.toHaveProperty('newFigures');
+  });
+
   it('mixed references (u-hojd): an LQ reference goes with MC questions as "longReferences" (its parts, marks and scheme; no label), read by the pick too, counted in the three', async () => {
     const { useChat, chat, lastAi, calls } = setup();
     const lq: StructuredQuestion = {

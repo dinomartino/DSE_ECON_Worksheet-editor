@@ -39,6 +39,7 @@ import { LongDraftCard } from './LongDraftCard';
 import { changeExamples, DrqCard } from './DrqCard';
 import { changeable, drqPlace, waitsForPaper } from './drqPaper';
 import { drqAcceptable, drqWaiting } from '../chat/drqChat';
+import { DRQ_CHAT } from '../drq/flag';
 import type { NewKind } from '../plan/kinds';
 import { acceptDrafts, activePaperChat, reopenChat, setChatKind, startNewChat, usePaperChat } from './paperChat';
 import { paperKind } from '@/model/documentShape';
@@ -432,7 +433,9 @@ export function WritePanel() {
         language={mine.settings.language}
         paper={worksheet}
         thisPaper={thisPaper}
-        kind={kind}
+        // ⚙ on Auto pins nothing: the picker opens on the kind last chosen there (u-lqct). Paper 1 is MC.
+        kind={kinds ? mine.settings.kind : 'mc'}
+        takesDrq={DRQ_CHAT && kinds}
         onClose={() => setPicker(false)}
         onPick={(source, keyPoint, item) => {
           // Either kind of reference, whatever ⚙ says (u-hojd); at most three in all. Nothing is typed into the box (k-0528): an empty box + a reference sends "N like this".

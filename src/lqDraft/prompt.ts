@@ -8,6 +8,7 @@ import { exampleParts, layoutAsked } from './layout';
 import { layoutTarget, outlineWords } from './layoutEdit';
 import { topicOfCode } from './topic';
 import { hasSide, questionText } from './exampleText';
+import { LQ_SAME_QUESTION_RULES } from './sameQuestion';
 import { exactly, partsOf, rangeText, requestSize } from './size';
 import { type LqDraft, type LqDraftRequest, type LqExample } from './types';
 
@@ -111,6 +112,12 @@ export const LQ_DRAFT_SYSTEM_PROMPT = [
   'Return JSON only.',
 ].join('\n');
 
+const NEVER_COPY = ' Never copy their scenario, names, numbers or sentences.';
+const ANOTHER_TRY = 'If `previous` is given, the teacher asked for another try: write a clearly different question (another case, other data) of the same size.\n';
+
+/** The same question with new figures (u-e05m): the rules against copying it leave, and its own come in. */
+export const LQ_SAME_QUESTION_SYSTEM_PROMPT = `${LQ_DRAFT_SYSTEM_PROMPT.replaceAll(NEVER_COPY, '').replace(ANOTHER_TRY, '').replace('You write one original HKDSE', 'You write one HKDSE')}\n${LQ_SAME_QUESTION_RULES}`;
+
 /** The key points as the model reads them: code, names and the points the guide lists. */
 export function keyPointList(codes: readonly string[]) {
   return codes.flatMap((code) => {
@@ -156,6 +163,7 @@ export function buildPayload(request: LqDraftRequest, glossary: Glossary | null,
     languages: request.sides,
     glossary: pins.map((pin) => pin.line),
     examples: examplesPayload(request.examples, request.sides, request.picked ?? 0),
+    ...(request.repeats?.length && !request.edit ? { sameQuestion: true } : {}),
     ...(mcReferencesPayload(request).length ? { mcReferences: mcReferencesPayload(request) } : {}),
     // k-0970: only when the words say it, so a request that says nothing is as before.
     ...(layoutAsked(asked) ? { layout: layoutAsked(asked) } : {}),
@@ -179,7 +187,7 @@ export function maxOutputTokens(sides: number, preset: ProviderPreset): number {
 export function buildDraftRequest(request: LqDraftRequest, glossary: Glossary | null, preset: ProviderPreset, signal: AbortSignal): CompletionRequest {
   return {
     // A change (k-0906) adds its own rules; a new draft's prompt is as it always was.
-    system: request.edit ? `${LQ_DRAFT_SYSTEM_PROMPT}\n${LQ_CHANGE_RULES}` : LQ_DRAFT_SYSTEM_PROMPT,
+    system: request.edit ? `${LQ_DRAFT_SYSTEM_PROMPT}\n${LQ_CHANGE_RULES}` : request.repeats?.length ? LQ_SAME_QUESTION_SYSTEM_PROMPT : LQ_DRAFT_SYSTEM_PROMPT,
     turns: [{ role: 'user', content: JSON.stringify(buildPayload(request, glossary, preset.denyHintsInPrompt)) }],
     schema: LQ_DRAFT_SCHEMA,
     shapeHint: LQ_DRAFT_SHAPE_HINT,

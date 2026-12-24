@@ -22,19 +22,19 @@ a version heading is edited afterwards.
   yourself: then the new version goes in beside it. In preview builds only for now.
   <!-- zh: **把 AI 擬寫的資料回應題存入題庫（預覽）。** 完成的資料回應題卡現有「存入我的題庫」：整條題目連同資料、答案及評卷參考會直接存入題庫，毋須放入試卷，並可在通知中復原。修改後再次存入會更新題庫內的副本；如你曾自行修改該副本，新版本會另存一份。暫時只在預覽版提供。 -->
 
-- **Several DRQs from news in progress, in preview.** What happened is now saved by itself as a topic. "Topics" in the
+- **Several DRQs in progress, in preview.** What happened is now saved by itself as a topic. "Topics" in the
   tab's header opens, renames or deletes one, with Undo, and "New topic" starts another. Up to 30 are kept on this
   computer; at 30 the app asks which to delete and never drops one by itself. An article's text, headline and link are
   never saved, so reading a topic again, or using a new figure, asks for the article's text once more. In preview
   builds only for now.
-  <!-- zh: **可同時處理多個時事資料回應題（預覽）。** 「事件經過」現會自動儲存為題材。在分頁頂部的「題材」可開啟、重新命名或刪除題材（可復原），按「新題材」則可另開一個。這部電腦最多保留 30 個；滿 30 個時，程式會請你選擇刪除哪一個，不會自行刪除。報道的文字、標題及連結不會儲存，因此重新整理題材或加入新數字時，需要再次加入報道文字。暫時只在預覽版提供。 -->
+  <!-- zh: **可同時處理多個 DRQ（預覽）。** 「事件經過」現會自動儲存為主題。在分頁頂部的「主題」可開啟、重新命名或刪除主題（可復原），按「新主題」則可另開一個。這部電腦最多保留 30 個；滿 30 個時，程式會請你選擇刪除哪一個，不會自行刪除。報道的文字、標題及連結不會儲存，因此重新整理主題或加入新數字時，需要再次加入報道文字。暫時只在預覽版提供。 -->
 
 - **Use my notes for a DRQ, in preview.** If your DSEcon Mentor account offers "Use my notes", the switch now covers a
   whole DRQ: its plan, its writing and every change you ask for, and it also stands beside "Plan the DRQ" on the DRQ
-  from news page. The reply says how many passages were used, and the credits shown include them. Notes guide the
+  page. The reply says how many passages were used, and the credits shown include them. Notes guide the
   questions, answers and marking scheme only: the AI is told never to take a Source, a figure or a view from them, and
   the card warns you if a Source is credited to notes. In preview builds only for now.
-  <!-- zh: **擬寫資料回應題亦可參考你的筆記（預覽）。** 如你的 DSEcon Mentor 帳戶提供「使用我的筆記」，這個開關現適用於整條資料回應題：題目大綱、撰寫，以及你要求的每次修改；時事 DRQ 頁的「計劃 DRQ」按鈕旁亦有同一開關。回覆會註明參考了多少段筆記，顯示的點數亦已計算在內。筆記只用於題目、答案及評卷參考：AI 已獲指示不得從筆記取用資料、數字或意見；如有資料把筆記列為出處，題目卡會提醒你。暫時只限預覽版。 -->
+  <!-- zh: **擬寫資料回應題亦可參考你的筆記（預覽）。** 如你的 DSEcon Mentor 帳戶提供「使用我的筆記」，這個開關現適用於整條資料回應題：題目大綱、撰寫，以及你要求的每次修改；「DRQ」分頁的「計劃 DRQ」按鈕旁亦有同一開關。回覆會註明參考了多少段筆記，顯示的點數亦已計算在內。筆記只用於題目、答案及評卷參考：AI 已獲指示不得從筆記取用資料、數字或意見；如有資料把筆記列為出處，題目卡會提醒你。暫時只限預覽版。 -->
 
 - **Change any part of an AI-written DRQ by typing, on the paper too, in preview.** The DRQ's card now says how, with
   examples from that DRQ: "Make (c) harder", "Give (b) 5 marks", "Turn Source B into a line chart". It works after you
@@ -43,7 +43,7 @@ a version heading is edited afterwards.
   stay, and one ⌘Z takes it out. If it would write over something you typed, the card says where first. When you change
   the figures of a DRQ from the news, the Source's printed credit says "(figures changed for this exercise)". When a
   part's marks change, its marking scheme is asked to match. In preview builds only for now.
-  <!-- zh: **用文字修改 AI 擬寫的資料回應題任何部分，放入試卷後亦可（預覽）。** 題目卡現會說明做法，並按該題舉例：「把(c)改難一點」、「把(b)改為 5 分」、「把資料B改為折線圖」。接受題目後，以及重新開啟試卷後均可使用：在 ✦ 擬寫中提出，或在該題按「修改」。新版本會先留在題目卡上，按「放入第 n 題」後才放入，而且只放入改動的部分；你在其他地方的修改會保留，按一次 ⌘Z 即可取消。如會覆蓋你自行輸入的內容，題目卡會先指出位置。修改時事 DRQ 的數字後，該資料列印的來源會註明「（數字經改動）」。更改分題分數時，會同時要求評卷參考配合。暫時只限預覽版。 -->
+  <!-- zh: **用文字修改 AI 擬寫的資料回應題任何部分，放入試卷後亦可（預覽）。** 題目卡現會說明做法，並按該題舉例：「把(c)改難一點」、「把(b)改為 5 分」、「把資料B改為折線圖」。接受題目後，以及重新開啟試卷後均可使用：在 ✦ 擬寫中提出，或在該題按「修改」。新版本會先留在題目卡上，按「放入第 n 題」後才放入，而且只放入改動的部分；你在其他地方的修改會保留，按一次 ⌘Z 即可取消。如會覆蓋你自行輸入的內容，題目卡會先指出位置。修改根據新聞擬寫的 DRQ 的數字後，該資料列印的來源會註明「（數字經改動）」。更改分題分數時，會同時要求評卷參考配合。暫時只限預覽版。 -->
 
 - **Whole data-response questions in the past paper bank, by year.** In Past paper bank 歷屆試題庫 → By year, the new
   LQ switch lists HKDSE data-response questions as printed: every Source with its letter and caption, every part, and
@@ -51,7 +51,15 @@ a version heading is edited afterwards.
   along. Parts already in your paper are marked. They appear once the updated bank is published.
   <!-- zh: **歷屆試題庫可按年份加入整條資料回應題。** 在歷屆試題庫 →「按年份」，新增的 LQ 選項會列出 HKDSE 的資料回應題，與試卷所印一樣：每項資料連字母及標題、每個分題，以及考評局的分數和評卷參考。可加入整條題目，或只剔選所需分題，所有資料會一併加入。工作紙已有的分題會標示出來。更新後的題庫發布後便會出現。 -->
 
-- **DRQ from news, a preview.** In the Question studio, the DRQ from news tab starts from a real event: paste a link to
+- **Every long question by year, in the bank and in the reference picker.** Choose LQ and By year together: a year
+  lists all its long questions in number order. A question whose parts are filed under different topics shows them
+  together under its number, and data-response questions show whole. This works in Past paper bank 歷屆試題庫, in the
+  editor's 題庫 tab and when you choose a past paper question as a reference, where LQ used to send you back to By
+  topic. The picker also opens again on MC or LQ, whichever you chose last, and
+  shows clearly which of By topic and By year is on. **Marks ≤** works by year too.
+  <!-- zh: **題庫及選擇參考題目時，均可按年份瀏覽所有長題目。** LQ 與「按年份」現可一併選用：每個年份按題號列出全部長題目。分題屬不同課題的題目，會在同一題號下一併列出；資料回應題則整條顯示。歷屆試題庫、編輯器的「題庫」分頁，以及選擇歷屆試題作參考時均適用；以往在選擇參考題目時按 LQ，會跳回「按課題」。再次開啟選擇視窗時，亦會保留你上次所選的 MC 或 LQ，並清楚顯示現正「按課題」還是「按年份」。**分 ≤** 亦可按年份使用。 -->
+
+- **DRQ, a preview.** In the Question studio, the DRQ tab starts from a real event: paste a link to
   an article (the desktop app reads that one page from your own computer), paste its text, or add a screenshot, and a
   second article or a table if you have one. What happened then sums it up in new words, lists the facts with where
   each comes from and whether it is clear, and suggests one to three syllabus concepts. Beside each fact you see the
@@ -62,7 +70,7 @@ a version heading is edited afterwards.
   checked against them for copied sentences. A plain fact in standard wording ("the unemployment rate rose to 3.9%")
   is not taken for copying. Views the AI made up say "Views written for this exercise" and never name the news
   outlet, and credits print a plain name and date. In preview builds only for now.
-  <!-- zh: **時事 DRQ（預覽）。** 擬題工作室新增「時事 DRQ」分頁，由真實事件開始：貼上報道連結（桌面版會在你的電腦上讀取該網頁）、貼上報道文字，或加入截圖；如有第二篇報道或數據表，也可加入。「整理事件」會以新的文字概述事件，列出各項事實、出處及是否清楚，並建議一至三個課程概念。每項事實旁會顯示數字在原文的句子，讓你容易發現數字正確但配錯事實的情況。全部內容都可由你更正；資料來源沒有的數字不可使用。然後按「計劃 DRQ」：新工作紙或你選擇的試卷會開啟，AI 對話中會有只根據可用事實而作的計劃。檢查後按「擬寫題目」，滿意便可接受。這一步不會傳送報道原文，亦不會儲存；程式開啟期間，完成的 DRQ 會與報道核對有否抄錄句子。以慣常寫法陳述的事實（「失業率上升至3.9%」）不當作抄錄。AI 擬寫的意見會註明「意見為本練習而擬寫」，不會列出新聞機構；資料來源只印名稱及日期。暫時只在預覽版本提供。 -->
+  <!-- zh: **DRQ（預覽）。** 擬題工作室新增「DRQ」分頁，由真實事件開始：貼上報道連結（桌面版會在你的電腦上讀取該網頁）、貼上報道文字，或加入截圖；如有第二篇報道或數據表，也可加入。「整理事件」會以新的文字概述事件，列出各項事實、出處及是否清楚，並建議一至三個課程概念。每項事實旁會顯示數字在原文的句子，讓你容易發現數字正確但配錯事實的情況。全部內容都可由你更正；資料來源沒有的數字不可使用。然後按「計劃 DRQ」：新工作紙或你選擇的試卷會開啟，AI 對話中會有只根據可用事實而作的計劃。檢查後按「擬寫題目」，滿意便可接受。這一步不會傳送報道原文，亦不會儲存；程式開啟期間，完成的 DRQ 會與報道核對有否抄錄句子。以慣常寫法陳述的事實（「失業率上升至3.9%」）不當作抄錄。AI 擬寫的意見會註明「意見為本練習而擬寫」，不會列出新聞機構；資料來源只印名稱及日期。暫時只在預覽版本提供。 -->
 
 - **Twin set 變式題, a preview of new questions on the concepts of past-paper questions you went through in class.**
   In the Question studio, the Twin set tab lets you pick several MC questions from the Past paper bank or your own
@@ -90,6 +98,36 @@ a version heading is edited afterwards.
   <!-- zh: **在題庫更容易找到資料回應題。** 題目列現會標明「資料回應題」及分題數目，不再只寫 LQ。只有一個分題的資料回應題會顯示該分題的文字，而不是每條資料回應題都相同的開首句。 -->
 
 ### Fixed
+
+- **Paper codes and web addresses are no longer counted as untranslated.** A new mock paper said it had one untranslated
+  text, its footer's paper code, and nothing could clear it. Paper codes, web and email addresses and option labels such
+  as "(i), (iii)" now count as the same in both languages. English words left on the 中文 side are still counted. So are
+  names typed the same in both (such as "Peter"), which the app cannot tell from ordinary words.
+  <!-- zh: **試卷編號及網址不再算作未翻譯文字。** 新的模擬試卷會顯示有一項未翻譯文字（頁尾的試卷編號），而且無法清除。現在試卷編號、網址、電郵地址及「(i), (iii)」等選項標號，均視為中英文相同。遺留在中文版的英文字詞仍會計算；中英文輸入相同的人名或名稱（例如「Peter」）亦然，因為程式無法把它們與一般英文字詞分辨。 -->
+
+- **"The same question, but change the numbers" now does exactly that.** Pick a question in "Pick a question to write
+  like" and ask ✦ Write for it with new numbers ("New long question. Yeah, but change the number."). The new question
+  keeps the original's situation, parts, marks and wording, changes its figures, and works out the marking scheme from
+  the new ones. Before, a short message like this could give a question on another topic, such as elasticity. A picked
+  question now sets the topic unless you name another one, and "like this" means the question you picked, not the draft
+  the chat wrote last. This works for long questions and MC, in English and Chinese.
+  "A new question like this" still gives a new situation, never a copy.
+  <!-- zh: **「同一題，但改數字」現在會照做。** 在「選一條題目作參考」選一條題目，再叫 ✦ 擬題改數字（例如「出一條新長題目，不過改數字」），新題目會保留原題的情境、分題、分數和字眼，只更改數字，並按新數字重新計算評卷參考。以往這類簡短要求有時會寫出另一個課題（例如彈性）的題目；現在除非你指明其他課題，否則一律跟從所選題目的課題；「仿照這題」也是指你所選的題目，而不是對話中最後擬寫的草稿。長題目和 MC、英文和中文都適用。「出一條類似的新題目」則仍會寫出新情境，不會抄原題。 -->
+
+- **Encrypted cloud no longer stops for good after a dropped connection.** If the connection dropped just as an upload
+  finished while more papers were waiting, that computer could refuse its own upload and never sync again, saying "The
+  cloud copy failed a safety check". That can't happen any more. A computer already stuck starts syncing again by itself
+  after this update, as long as the paper it was uploading hasn't been changed since. If the message stays, open
+  Settings → Storage, turn Encrypted cloud off on this computer, then turn it on again with your Cloud storage password
+  or backup code (have one ready first). Your papers stay, and a paper that differs from the cloud's is kept in both
+  versions.
+  <!-- zh: **「加密雲端」不會再因連線中斷而永久停止同步。** 以往如有多份試卷等候上載，而連線剛好在其中一份完成時中斷，該電腦可能會拒絕自己上載的內容，之後一直無法同步，並顯示「雲端副本未能通過安全檢查」。現已修正。已受影響的電腦更新後會自動恢復同步，前提是當時上載的試卷其後沒有修改。如訊息仍然出現，請開啟「設定」→「儲存」，在這部電腦關閉「加密雲端」，再以雲端儲存密碼或備用碼重新開啟（請先準備好其中一項）。你的試卷會保留；與雲端不同的試卷，兩個版本都會保留。 -->
+
+- **One mark for several sub-parts is checked against the whole part.** When a paper prints one "(10 marks)" after (iii)
+  for (i) to (iii) together, the past paper card, the paper check, the AI quality check and the question's panel used
+  to compare it with (iii)'s marking scheme alone and warn. Now they add up the whole part. If the marking scheme says
+  "Maximum for (b) is 10 marks", its points may add up to more. You still get a warning when the marks really differ.
+  <!-- zh: **數個小題共用一個分數時，會按整個分題檢查。** 試卷在 (iii) 之後只印一個「(10 分)」，代表 (i) 至 (iii) 合共的分數；以往歷屆試題卡、試卷檢查、AI 質素檢查和題目面板只會用 (iii) 的評卷參考比較，因而錯誤提示。現在會計算整個分題。如評卷參考列明「(b) 部最高可得 10 分」，要點的分數可以多於 10 分。分數真的不符時，仍會提示。 -->
 
 - **"Not yet" stays on a topic until a question covers it.** In "Pick a question to write like", adding one
   question without a topic tag used to clear every "Not yet" badge on its tab. Now each badge goes only when the paper

@@ -101,6 +101,15 @@ describe('missingSide: English words on the 中文 side (k-0941)', () => {
     expect(missingSide(bi('GDP growth', 'GDP 增長'))).toBeNull();
   });
 
+  it('keeps paper codes and web addresses, the same on both sides or edited on one (k-1090)', () => {
+    expect(missingSide(bi('2026-27-ECON 1–', '2026-27-ECON 1–'))).toBeNull();
+    expect(missingSide(bi('2026-27-ECON M1–', '2026-27-ECON 1–'))).toBeNull();
+    expect(missingSide(bi('www.censtatd.gov.hk', 'www.censtatd.gov.hk'))).toBeNull();
+    // An empty 中文 side prints nothing: still missing.
+    expect(missingSide(bi('www.censtatd.gov.hk', ''))).toBe('zh');
+    expect(missingSide(bi('Source: www.gov.hk', 'Source: www.gov.hk'))).toBe('zh');
+  });
+
   it('keeps symbols on the 中文 side, and needs English words to translate from', () => {
     expect(missingSide(bi('Supply', 'S₁'))).toBeNull();
     expect(missingSide(bi('GDP', 'GDP'))).toBeNull();

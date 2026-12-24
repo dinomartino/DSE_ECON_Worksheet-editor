@@ -48,7 +48,7 @@ export async function draftLongQuestion(
     }
     // k-0970: no empty "(a)" over (i), (ii) unless the teacher asked for (i)/(ii) (`layout.ts:shapeReply`).
     const shaped = shapeReply(raw, { text: request.text, ...(request.edit ? { edit: request.edit.question } : {}), typedParts: typedSize(request.text).parts });
-    const checked = checkDraft(shaped, { sides: request.sides, size: requestSize(request), glossary: deps.glossary, corpus: checks.corpus });
+    const checked = checkDraft(shaped, { sides: request.sides, size: requestSize(request), glossary: deps.glossary, corpus: checks.corpus, ...(request.repeats && !request.edit ? { repeats: request.repeats } : {}) });
     if (checked.fails.length) return { ok: false, fails: checked.fails, model };
     // k-0970: a layout change is checked against the layout asked; another one is a note, never hidden.
     const target = request.edit ? layoutTarget(request.text, request.edit.question) : undefined;
