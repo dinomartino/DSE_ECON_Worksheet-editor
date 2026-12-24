@@ -60,10 +60,9 @@ describe('pickerScope (k-0768)', () => {
     expect([...pickerScope(paper(['C.intervention']), mine)!.ids]).toEqual(['C', 'C.intervention']);
   });
 
-  it('marks Not yet only from tagged key points, and only once some in-scope point is tagged', () => {
+  it('marks Not yet every in-scope topic no question is tagged with, an out-of-scope tag reaching none (k-1066, u-uu0y)', () => {
     const scope = ['C.ped', 'C.equilibrium', 'C.intervention'];
-    // Nothing tagged in scope: nothing marked (every topic would be).
-    expect([...pickerScope(paper(scope, [['J.trade']]), PAST)!.gaps]).toEqual([]);
+    expect([...pickerScope(paper(scope, [['J.trade']]), PAST)!.gaps]).toEqual(['elasticity', 'basic-supply-demand', 'price-ceiling']);
     const some = pickerScope(paper(scope, [['C.ped']]), PAST)!;
     expect([...some.ids]).toEqual(['elasticity', 'basic-supply-demand', 'price-ceiling']);
     expect([...some.gaps]).toEqual(['basic-supply-demand', 'price-ceiling']);
@@ -73,6 +72,25 @@ describe('pickerScope (k-0768)', () => {
     const scope = pickerScope(paper(['A'], [['A.scarcity']]), PAST)!;
     expect(scope.ids.has('interest')).toBe(true);
     expect(scope.gaps.has('interest')).toBe(false);
+  });
+
+  it('MC tab: each badge stays until a question covers that topic; an MC with no topic tag clears none (k-1066, u-uu0y)', () => {
+    const scope = ['C.ped', 'C.equilibrium', 'C.intervention'];
+    const gaps = (tags: string[][], of = scope) => [...pickerScope(paper(of, tags), PAST, 'mc')!.gaps];
+    const all = ['elasticity', 'basic-supply-demand', 'price-ceiling'];
+    expect(gaps([])).toEqual(all);
+    expect(gaps([[]])).toEqual(all);
+    expect(gaps([[], ['my own tag'], ['C'], ['J.trade']])).toEqual(all);
+    // Then one topic at a time, the untagged question still there.
+    expect(gaps([[], ['C.ped']])).toEqual(['basic-supply-demand', 'price-ceiling']);
+    expect(gaps([[], ['C.ped'], ['C.equilibrium']])).toEqual(['price-ceiling']);
+    expect(gaps([[], ['C.ped'], ['C.equilibrium'], ['C.intervention']])).toEqual([]);
+    // A question filed by its list tag alone covers that topic.
+    expect(gaps([['@mcq:elasticity']])).toEqual(['basic-supply-demand', 'price-ceiling']);
+    // Interest has no key point: an untagged MC leaves it Not yet, one filed under it (or under bare A) covers it.
+    expect(gaps([[]], ['A'])).toEqual(['scarcity', 'interest']);
+    expect(gaps([['A', '@mcq:interest']], ['A'])).toEqual(['scarcity']);
+    expect(gaps([['A']], ['A'])).toEqual(['scarcity']);
   });
 
   describe('per kind (k-0849, u-7cem): the MC and LQ tabs count apart', () => {
