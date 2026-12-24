@@ -148,6 +148,9 @@ async function run([width, height, ui, paper], index) {
       });
     await step('Plan the DRQ opens a new worksheet with the plan card, from the facts alone', async () => {
       const asked = page.waitForRequest((r) => (r.postData() ?? '').includes('Task: drq-plan.'), { timeout: 60_000 });
+      // No paper is the first choice (k-1078); this run takes a new worksheet, the last step the tab.
+      expect((await page.locator('[data-news-paper]').inputValue()) === 'here', 'it does not start on No paper');
+      await page.locator('[data-news-paper]').selectOption('');
       await page.locator('[data-news-go]').click();
       const body = (await asked).postData();
       expect(!/Riders were not asked|Fuel and wages cost|example\.com/.test(body), 'the article was sent');
@@ -218,6 +221,28 @@ async function run([width, height, ui, paper], index) {
       await fits('[data-news]');
       await shot('9-reopened');
       await clean();
+    });
+    await step('with no paper: planned and written in the tab, kept in 題庫, and there again after a restart', async () => {
+      const kept = () => page.evaluate(() => Object.keys(localStorage).filter((k) => /^econ-worksheet:/.test(k)).map((k) => JSON.parse(localStorage.getItem(k))).filter((d) => d.kind === 'bank').flatMap((d) => d.questions).length);
+      await page.locator('[data-new-topic]').click();
+      await page.locator('[data-news-describe] textarea').fill('A ferry fare rise from $20 to $25');
+      await page.locator('[data-news-describe-go]').click();
+      await plan.locator('[data-drq-write]').click();
+      await card.waitFor({ timeout: 60_000 });
+      await fits('[data-topic-drq]');
+      await card.locator('[data-drq-keep]').click();
+      await card.locator('[data-drq-show-bank]').waitFor();
+      expect((await kept()) === 1, 'it is not in the bank once');
+      await shot('10-no-paper');
+      await page.goto(APP, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+      await page.getByRole('button', { name: /擬題工作室/ }).first().click({ timeout: 60_000 });
+      await page.locator('[data-studio-tab="news"]').click({ timeout: 60_000 });
+      await page.locator('[data-topics-menu]').click();
+      expect((await page.locator('[data-topic]').count()) === 2, 'not two topics');
+      await page.locator('[data-topic] button').first().click();
+      await card.locator('[data-drq-show-bank]').waitFor({ timeout: 60_000 });
+      await clean();
+      expect(errors.length === 0 && leaks.length === 0, [...errors, ...leaks].join(' | '));
     });
   } finally {
     await context.close();

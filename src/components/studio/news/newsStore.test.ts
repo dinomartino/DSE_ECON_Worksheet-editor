@@ -205,7 +205,7 @@ describe('saved topics', () => {
     expect(pc.raw()).toBe(before);
     s().editFact('F1', { text: bi('The adult fare is 20% higher') });
     s().flush();
-    expect(pc.topics.load().map((t) => t.reading.facts[0].text.en)).toEqual(['The adult fare is 20% higher']);
+    expect(pc.topics.load().map((t) => t.reading?.facts[0].text.en)).toEqual(['The adult fare is 20% higher']);
     s().editFact('F1', { text: bi('The adult fare is 30% higher') });
     expect(usableFacts(s().reading!, s().sources)).toHaveLength(0);
     await s().read();
@@ -240,7 +240,7 @@ describe('saved topics', () => {
     s().editSummary({ en: 'Fares went up' });
     expect(s().newTopic()).toBe(true);
     expect(s()).toMatchObject({ sources: [], reading: undefined, topicId: undefined });
-    expect(pc.topics.load()[0].reading.summary.en).toBe('Fares went up');
+    expect(pc.topics.load()[0].reading?.summary.en).toBe('Fares went up');
     await s().addLink('https://example.com/a');
     await s().read();
     s().flush();
@@ -322,7 +322,7 @@ describe('saved topics', () => {
     s().editFact('F1', { text: bi('Adults pay 20% more') });
     s().flush();
     expect(s().copied).toBe(0);
-    expect(pc.topics.load()[0].reading.facts).toHaveLength(1);
+    expect(pc.topics.load()[0].reading?.facts).toHaveLength(1);
   });
 
   it('a topic another window deleted is said by the list, not opened', async () => {

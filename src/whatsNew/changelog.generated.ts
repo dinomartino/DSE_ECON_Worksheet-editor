@@ -16,6 +16,12 @@ a version heading is edited afterwards.
 
 ### Added
 
+- **Write a DRQ with no paper, in preview.** In the studio's DRQ tab, "Put it in" now starts on "No paper: write it
+  here". The plan, the DRQ and every change stay in that tab and are saved with the topic, so you can close the app and
+  go on later. Each topic in the list says how far it is, and whether its DRQ is in your 題庫. When it is ready, keep it
+  in 題庫 or add it to a paper. With no article, describe the DRQ you want instead. In preview builds only for now.
+  <!-- zh: **毋須試卷也可擬寫資料回應題（預覽）。** 在擬題工作室的 DRQ 分頁，「放入」現預設為「不放入試卷：在此擬寫」。計劃、題目及每次修改都留在該分頁，並隨題材儲存，關閉程式後可繼續。題材清單會顯示每個題材的進度，以及其 DRQ 是否已存入題庫。完成後可存入題庫或加入試卷。沒有報道時，可直接說明想要的 DRQ。暫時只在預覽版提供。 -->
+
 - **Keep an AI-written DRQ in your 題庫, in preview.** A finished DRQ's card now has "Keep in my 題庫": the whole
   question, its Sources, answers and marking scheme are saved in your question bank without going into a paper. Undo is
   on the notice. If you change the DRQ and keep it again, the saved copy is updated, unless you edited that copy
@@ -27,7 +33,7 @@ a version heading is edited afterwards.
   computer; at 30 the app asks which to delete and never drops one by itself. An article's text, headline and link are
   never saved, so reading a topic again, or using a new figure, asks for the article's text once more. In preview
   builds only for now.
-  <!-- zh: **可同時處理多個 DRQ（預覽）。** 「事件經過」現會自動儲存為主題。在分頁頂部的「主題」可開啟、重新命名或刪除主題（可復原），按「新主題」則可另開一個。這部電腦最多保留 30 個；滿 30 個時，程式會請你選擇刪除哪一個，不會自行刪除。報道的文字、標題及連結不會儲存，因此重新整理主題或加入新數字時，需要再次加入報道文字。暫時只在預覽版提供。 -->
+  <!-- zh: **可同時處理多個 DRQ（預覽）。** 「事件經過」現會自動儲存為題材。在分頁頂部的「題材」可開啟、重新命名或刪除題材（可復原），按「新題材」則可另開一個。這部電腦最多保留 30 個；滿 30 個時，程式會請你選擇刪除哪一個，不會自行刪除。報道的文字、標題及連結不會儲存，因此重新整理題材或加入新數字時，需要再次加入報道文字。暫時只在預覽版提供。 -->
 
 - **Use my notes for a DRQ, in preview.** If your DSEcon Mentor account offers "Use my notes", the switch now covers a
   whole DRQ: its plan, its writing and every change you ask for, and it also stands beside "Plan the DRQ" on the DRQ

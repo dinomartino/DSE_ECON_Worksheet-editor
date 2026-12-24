@@ -14,7 +14,10 @@ import type { Glossary } from '@/glossary/types';
 import { keepReading } from '@/news/kept';
 import { newId } from '@/model/factories';
 import { omit } from '@/model/omit';
-import { MAX_TOPICS, type DrqTopic, type TopicProblem, type TopicStorage } from '../topics/topicStorage';
+import { forSaving } from '../chat/chatStorage';
+import type { Chat } from '../chat/chatTypes';
+import { MAX_TOPICS, topicDrqs, type DrqTopic, type TopicProblem, type TopicStorage } from '../topics/topicStorage';
+import type { TopicChat } from '../topics/topicChat';
 
 /**
  * The studio's DRQ from news tab (k-1028, step 1): sources → "What happened", which the teacher
@@ -30,6 +33,8 @@ export interface NewsEnv {
   readPicture(bytes: Uint8Array): Promise<OcrResult | undefined>;
   /** Absent: nothing is saved. */
   topics?: TopicStorage;
+  /** The DRQ of the topic on screen (k-1078 step 4); absent: DRQs are written in a paper only. */
+  chat?: TopicChat;
   /** The terms any text may share with an article: without them a saved line may look copied. */
   glossary?(): Promise<Glossary | null>;
 }
@@ -63,6 +68,13 @@ export interface NewsState {
   saveProblem?: { problem: TopicProblem; seen?: true };
   /** There is no room for another topic: the teacher chooses which one goes. */
   askDelete: boolean;
+  /** What the tab shows: "What happened", or its DRQ. */
+  view: 'read' | 'drq';
+  /** The DRQ is being planned, written or changed: the topic stays on screen until it is done. */
+  writing: boolean;
+  setView(view: NewsState['view']): void;
+  /** Whether this topic can be saved; false asks the teacher to delete one. Asked before anything is spent. */
+  hasRoom(): boolean;
   /** True when the page was read into a source. */
   addLink(url: string): Promise<boolean>;
   addText(kind: 'text' | 'table'): void;
@@ -120,31 +132,35 @@ export function createNewsStore(env: NewsEnv, language: () => LanguageMode = () 
     const loadGlossary = async () => {
       glossary ??= (await env.glossary?.().catch(() => null)) ?? null;
     };
-    const quietly = (state: Partial<NewsState>) => {
-      quiet = true;
-      set(state);
-      quiet = false;
-    };
     const save = () => {
       clearTimeout(timer);
       timer = undefined;
       const { reading, sources, language, name, topicId } = get();
-      if (!env.topics || !dirty || !reading) return;
-      const kept = keepReading(reading, sources, glossary);
+      const chat = env.chat?.get();
+      if (!env.topics || !dirty || (!reading && !chat)) return;
+      const kept = reading && keepReading(reading, sources, glossary);
       const now = new Date().toISOString();
       const id = topicId ?? newId();
       created ??= now;
-      const problem = env.topics.put({ v: 1, id, ...(name ? { name } : {}), createdAt: created, updatedAt: now, language, sources: kept.sources, reading: kept.reading });
+      const problem = env.topics.put({ v: 1, id, ...(name ? { name } : {}), createdAt: created, updatedAt: now, language, sources: kept?.sources ?? [], ...(kept ? { reading: kept.reading } : {}), ...(chat ? { chat: forSaving(chat) } : {}) });
       dirty = problem !== undefined;
       set((s) => ({
         topicId: problem ? topicId : id,
-        copied: kept.copied,
+        copied: kept?.copied ?? 0,
         topics: env.topics!.load(),
         askDelete: s.askDelete || problem === 'limit',
         saveProblem: problem && (s.saveProblem?.problem === problem ? s.saveProblem : { problem }),
       }));
     };
-    const blank = (): Partial<NewsState> => ({ sources: [], unsure: [], language: language(), problem: undefined, reading: undefined, stale: false, spent: 0, error: undefined, topicId: undefined, name: undefined, copied: 0, saveProblem: undefined });
+    const blank = (): Partial<NewsState> => ({ sources: [], unsure: [], language: language(), problem: undefined, reading: undefined, stale: false, spent: 0, error: undefined, topicId: undefined, name: undefined, copied: 0, saveProblem: undefined, view: 'read' });
+    /** Another topic's DRQ on screen, or none: not a change to it. */
+    const show = (state: Partial<NewsState>, chat: Chat | undefined) => {
+      quiet = true;
+      env.chat?.open(chat);
+      set(state);
+      quiet = false;
+    };
+    const locked = () => get().busy !== undefined || get().writing;
     const leave = () => {
       clearTimeout(timer);
       timer = undefined;
@@ -192,6 +208,15 @@ export function createNewsStore(env: NewsEnv, language: () => LanguageMode = () 
       topics: [],
       copied: 0,
       askDelete: false,
+      view: 'read',
+      writing: false,
+
+      setView: (view) => set({ view }),
+      hasRoom() {
+        if (get().topicId || !full()) return true;
+        set({ topics: env.topics!.load(), askDelete: true });
+        return false;
+      },
 
       async addLink(url) {
         // A reopened source can take its text back when there is no room for another.
@@ -270,10 +295,7 @@ export function createNewsStore(env: NewsEnv, language: () => LanguageMode = () 
         // A source with no text here would lose its facts.
         if (get().busy || sources.length === 0 || get().sources.some(isTextless)) return;
         // Said before anything is spent.
-        if (!get().topicId && full()) {
-          set({ topics: env.topics!.load(), askDelete: true });
-          return;
-        }
+        if (!get().hasRoom()) return;
         await run('read', async (signal) => {
           const resolved = await env.resolve();
           if (signal.aborted) return;
@@ -309,13 +331,13 @@ export function createNewsStore(env: NewsEnv, language: () => LanguageMode = () 
       clear() {
         get().stop();
         leave();
-        set(blank());
+        show(blank(), undefined);
       },
 
       refreshTopics: () => set({ topics: env.topics?.load() ?? [] }),
       openTopic(id) {
-        if (get().busy) return false;
         if (id === get().topicId) return true;
+        if (locked()) return false;
         save();
         if (dirty) return false;
         const topics = env.topics?.load() ?? [];
@@ -329,11 +351,11 @@ export function createNewsStore(env: NewsEnv, language: () => LanguageMode = () 
         leave();
         created = topic.createdAt;
         last = Math.max(0, ...topic.sources.map((s) => Number(s.id.slice(1)) || 0));
-        quietly({ ...blank(), topics, topicId: id, name: topic.name, language: topic.language, sources: topic.sources, reading: topic.reading });
+        show({ ...blank(), topics, topicId: id, name: topic.name, language: topic.language, sources: topic.sources, reading: topic.reading, view: topicDrqs(topic).length > 0 || !topic.reading ? 'drq' : 'read' }, topic.chat);
         return true;
       },
       newTopic() {
-        if (get().busy) return false;
+        if (locked()) return false;
         save();
         if (dirty) return false;
         get().clear();
@@ -350,7 +372,7 @@ export function createNewsStore(env: NewsEnv, language: () => LanguageMode = () 
       },
       deleteTopic(id) {
         const shown = id === get().topicId;
-        if (!env.topics || (shown && get().busy)) return undefined;
+        if (!env.topics || (shown && locked())) return undefined;
         const { topics } = env;
         if (shown) save();
         const topic = topics.load().find((t) => t.id === id);
@@ -360,7 +382,8 @@ export function createNewsStore(env: NewsEnv, language: () => LanguageMode = () 
           return undefined;
         }
         // The articles go back too when the one on screen is put back.
-        const { sources, unsure, reading, stale, spent, language, name, copied } = get();
+        const { sources, unsure, reading, stale, spent, language, name, copied, view } = get();
+        const chat = shown ? env.chat?.get() : undefined;
         if (shown) get().clear();
         // Something else may have been waiting for the room.
         save();
@@ -368,11 +391,11 @@ export function createNewsStore(env: NewsEnv, language: () => LanguageMode = () 
         return () => {
           if (!topic) return;
           const back = topics.put(topic);
-          const empty = !get().busy && !get().reading && get().sources.length === 0;
+          const empty = !locked() && !get().reading && get().sources.length === 0 && !env.chat?.get();
           if (!back && shown && empty) {
             created = topic.createdAt;
             last = Math.max(0, ...sources.map((s) => Number(s.id.slice(1)) || 0));
-            quietly({ sources, unsure, reading, stale, spent, language, name, copied, topicId: id });
+            show({ sources, unsure, reading, stale, spent, language, name, copied, view, topicId: id }, chat);
           }
           set({ topics: topics.load(), ...(back ? { saveProblem: { problem: back } } : {}) });
         };
@@ -382,11 +405,23 @@ export function createNewsStore(env: NewsEnv, language: () => LanguageMode = () 
       flush: save,
     };
   });
-  store.subscribe((s, was) => {
-    if (quiet || !s.reading || (s.reading === was.reading && s.sources === was.sources && s.language === was.language)) return;
+  const changed = () => {
     dirty = true;
     clearTimeout(timer);
     if (env.topics) timer = setTimeout(() => store.getState().flush(), SAVE_MS);
+  };
+  store.subscribe((s, was) => {
+    if (quiet || !s.reading || (s.reading === was.reading && s.sources === was.sources && s.language === was.language)) return;
+    changed();
+  });
+  let chat = env.chat?.get();
+  env.chat?.subscribe(() => {
+    const now = env.chat!.get();
+    const writing = env.chat!.running();
+    if (writing !== store.getState().writing) store.setState({ writing });
+    if (now === chat) return;
+    chat = now;
+    if (now && !quiet) changed();
   });
   return store;
 }

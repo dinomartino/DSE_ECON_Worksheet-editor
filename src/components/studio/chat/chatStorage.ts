@@ -258,8 +258,8 @@ function longPartsOf(x: Record<string, unknown>): Pick<Chat, 'longRefs' | 'longD
   return { ...(refs.length ? { longRefs: refs } : {}), ...(drafts.length ? { longDrafts: drafts } : {}) };
 }
 
-/** A copy without anything large or passing: reference pictures, and whatever a DRQ isn't meant to keep. */
-function forSaving(chat: Chat): Chat {
+/** A copy without anything large or passing: reference pictures, and whatever a DRQ isn't meant to keep. A saved DRQ topic keeps its chat with it too (k-1078). */
+export function forSaving(chat: Chat): Chat {
   const strip = <T extends { examples: readonly unknown[] }>(request: T): T => ({
     ...request,
     examples: request.examples.map((e) => {
