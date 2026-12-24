@@ -80,6 +80,7 @@ export const DRQ_NOTE_MESSAGES = defineMessages({
   noCreditOfficial: { en: (w: string, from: string) => `${w} prints no credit for its official figures${from}`, zh: (w: string, from: string) => `${w}沒有印出官方數據的來源${from}` },
   noCreditArticle: { en: (w: string, from: string) => `${w} prints no credit for its article${from}`, zh: (w: string, from: string) => `${w}沒有印出文章的來源${from}` },
   creditViews: { en: (w: string) => `${w} credits its views to someone: check that they really said this, or say the views were written for this exercise`, zh: (w: string) => `${w}的意見列出了某機構或人士為來源：請核實對方確曾這樣說，或註明意見為本練習而擬寫` },
+  creditNotes: { en: (w: string) => `${w} gives teaching notes as where it comes from: notes are never a source, so check its facts and change the credit`, zh: (w: string) => `${w}把教學筆記列為出處：筆記不能作為資料來源，請核實其內容並更改來源` },
   creditMadeUp: { en: (w: string) => `${w}'s figures are made up, but its credit names someone`, zh: (w: string) => `${w}的數字屬虛構，但其來源列出了某機構或人士` },
 
   // Whether the Sources carry what is said, and each adds something.

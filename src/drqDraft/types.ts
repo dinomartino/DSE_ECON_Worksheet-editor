@@ -252,6 +252,8 @@ export interface DrqRequest {
   neverCopy?: DrqArticle[];
   /** Key points the teacher wants, main first; the model picks otherwise (u-lm1c). */
   keyPoints?: string[];
+  /** The teacher's own notes may come with it ("Use my notes", k-1077): the prompt then says what they are for. Absent: the request is as it always was. */
+  notes?: true;
 }
 
 export interface DrqWriteRequest extends DrqRequest {

@@ -3,6 +3,7 @@ import { chatQuestionNow } from '@/components/questionChat/chatStore';
 import { lqChangeJob, lqDraftJob } from '@/lqDraft/estimate';
 import type { LanguageMode } from '@/model/types';
 import { questionText } from '@/rewrite/prompt';
+import { notesOn } from '@/settings/grounding';
 import { quickVerbJob } from '../panel/quickVerbs';
 import { MAX_PLANNED_LQS } from '../chat/chatStore';
 import { drqsOf, type Chat } from '../chat/chatTypes';
@@ -23,8 +24,8 @@ export function planJob(plan: Plan, opts: { language: LanguageMode; text?: strin
   const one = (t: Target): CreditJob | null => {
     if (t.kind === 'draft') return studioJob({ questions: 1, sides });
     // An LQ draft's change (k-0906): one write with the draft in; no pick, no real LQ.
-    if (t.kind === 'longDraft') return drqsOf(activePaperChat()).some((d) => d.id === t.draftId) ? drqEditJob(sides) : lqChangeJob(sides);
-    if (drqOfQuestion(t.questionId)) return drqEditJob(sides);
+    if (t.kind === 'longDraft') return drqsOf(activePaperChat()).some((d) => d.id === t.draftId) ? drqEditJob(sides, 0, notesOn()) : lqChangeJob(sides);
+    if (drqOfQuestion(t.questionId)) return drqEditJob(sides, 0, notesOn());
     const q = chatQuestionNow(t.questionId);
     if (!q) return null;
     return q.rewrite ? rewriteJob([{ mc: q.mc, text: questionText(q.rewrite) }]) : questionDraftJob(q.mc, q.paperSides.length, '');
@@ -37,7 +38,7 @@ export function planJob(plan: Plan, opts: { language: LanguageMode; text?: strin
   switch (plan.kind) {
     case 'new': {
       // A DRQ's Go makes only its plan (k-1029); the plan card says what the writing costs.
-      if (plan.drq) return drqPlanJob(sides);
+      if (plan.drq) return drqPlanJob(sides, 2, 0, notesOn());
       if (plan.qtype === 'mc') return studioJob({ questions: Math.max(1, plan.count), sides });
       // LQs are written one after another, at most `MAX_PLANNED_LQS`.
       const lqs = Math.min(MAX_PLANNED_LQS, Math.max(1, plan.count));
