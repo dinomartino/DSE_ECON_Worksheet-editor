@@ -97,6 +97,14 @@ jobs:
           includeUpdaterJson: true
           args: ${{ matrix.args }}
 
+      # Open the Mac app once (k-1066): two 1.0.0 bugs lived only in the installed app, and nothing
+      # had ever started a built one. A failure turns the run red with the release still a draft;
+      # RELEASING.md: never publish from a red run. In this workflow only (tags), never in ci.yml.
+      - name: Open the built Mac app once
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: scripts/mac-app-starts.sh 'src-tauri/target/${{ matrix.rust-targets }}/release/bundle/dmg'
+
       # Anyone can check a download came from this repository's source:
       #   gh attestation verify <file> -R dinomartino/DSE_ECON_Worksheet-editor
       # (RELEASING.md § Checking a download). It never blocks a release: a failure here leaves the

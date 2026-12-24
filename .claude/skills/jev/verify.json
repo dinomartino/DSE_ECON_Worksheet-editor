@@ -38,6 +38,14 @@
       "questions": ["ui"]
     },
     {
+      "id": "break-it",
+      "cmd": "break-it skill (.claude/skills/break-it/SKILL.md)",
+      "why": "a teacher can see this change: try to break it in the running app, open every twin, once in WebKit, and end the report with Checked",
+      "scope": ["src/**"],
+      "ignore": ["**/*.test.{ts,tsx}", "src/test/**", "src/whatsNew/changelog.generated.ts"],
+      "questions": ["ui", "prints"]
+    },
+    {
       "id": "docx",
       "cmd": "npm run samples",
       "why": "the .docx is the load-bearing output: open it and check it is leak-free; UI work must prove it still exports",

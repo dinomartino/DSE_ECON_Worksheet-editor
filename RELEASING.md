@@ -88,7 +88,8 @@ git push --follow-tags origin HEAD:main
 ```
 
 The tag triggers `.github/workflows/release.yml`: three builds (macOS arm64, macOS x64,
-Windows x64) into one **draft** release. Check the assets below, then publish — that is
+Windows x64) into one **draft** release. Each Mac job then opens its built app once (below).
+**Never publish from a red run.** Check the assets below, then publish — that is
 what ships it to installed apps:
 
 ```bash
@@ -205,6 +206,20 @@ apps will not update. Fix the secrets and re-run the workflow rather than publis
 
 Open the `.dmg` on a Mac you have never built on: it should launch with no Gatekeeper
 warning. That is the notarisation working.
+
+### The Mac app is opened once (k-1066)
+
+After the build, each Mac job runs `scripts/mac-app-starts.sh`: it mounts the `.dmg`, copies the
+app out, opens it, and fails unless a window appears within 90 seconds and is still there 15
+seconds later. The files are already in the draft by then, so a failure shows as a **red run**, not
+as a missing file (that slice has no `SHA256SUMS`): fix it and ship a new version. It adds about a
+minute per Mac job and lives in `release.yml` only, never in `ci.yml` (user u-g3fa).
+
+It proves that the app starts, not that every screen works. A **warning** in the run, "nothing
+shows that its page ran", means a possible blank window: open the `.dmg` on a Mac before
+publishing. If the first release with this step doesn't show the warning, change it to a failure
+in the script. The Windows app isn't opened. Re-running v1.0.1's failed jobs uses the workflow as
+tagged, which has no such step.
 
 ### Checking a download (build attestations)
 

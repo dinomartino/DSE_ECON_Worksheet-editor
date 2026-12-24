@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core';
+import { chromium, webkit } from 'playwright-core';
 
 /**
  * Screenshot harness for UI review.
@@ -8,10 +8,11 @@ import { chromium } from 'playwright-core';
  * a real browser and can seed it with a worksheet first, because an *empty* document
  * hides exactly the crowding this is meant to catch.
  *
- *   node scripts/shot.mjs <out.png> [--seed] [--dark] [--theme=<id>] [--zh] [--url=http://localhost:3000 | --port=3106]
+ *   node scripts/shot.mjs <out.png> [--seed] [--dark] [--theme=<id>] [--zh] [--webkit] [--url=http://localhost:3000 | --port=3106]
  *
  * `--zh` runs the interface in 繁體中文; the seed then clicks the 中文 names. `--theme=<id>` picks an
  * interface theme (Settings → Appearance; ids in `src/settings/appearance.ts`), `--dark` the OS scheme.
+ * `--webkit` uses WebKit, the Mac app's engine, instead of Chrome.
  */
 
 const args = process.argv.slice(2);
@@ -37,7 +38,7 @@ const urlArg = args.find((a) => a.startsWith('--url='));
 const portArg = args.find((a) => a.startsWith('--port='));
 const URL = urlArg ? urlArg.slice(6) : `http://localhost:${portArg ? portArg.slice(7) : 3000}`;
 
-const browser = await chromium.launch({ channel: 'chrome' });
+const browser = args.includes('--webkit') ? await webkit.launch() : await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage({
   viewport: { width: 1512, height: 950 },
   deviceScaleFactor: 2,
