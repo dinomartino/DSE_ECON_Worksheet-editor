@@ -7,7 +7,8 @@ import { mkdirSync } from 'node:fs';
  *   ln -sfn ../src/test/pastpaper-lq public/pastpaper-bank
  *   node scripts/pastpaper-whole-verify.mjs <out-dir> [--port=3000] [--only=1440|1366-zh|1024-zh]
  *
- * The switch in By year; the year list holding only whole questions; the card's Sources, marks and
+ * The switch in By year; the year list holding every year with a long question (u-lqct), as the
+ * bank's list has them; the card's Sources, marks and
  * scheme; ticking parts; Add to a New Paper 2 with every Source; the 題庫 tab's part ticks and
  * "parts in this paper"; By topic as it was. Desktop sizes only (AGENTS.md § Devices).
  */
@@ -25,6 +26,11 @@ const check = (ok, what, detail = '') => {
 };
 const browser = await chromium.launch({ channel: 'chrome' });
 const TAG = 'DSE2091/P2/Q12';
+// Every year with a long question, from the bank's own list (excerpts and whole questions): HKDSE, HKCEE, HKALE, newest first.
+const { lq } = await (await fetch(`${URL}/pastpaper-bank/manifest.json`)).json();
+const EXAMS = ['DSE', 'CE', 'AL'];
+const rank = (year) => EXAMS.indexOf(/^[A-Z]+/.exec(year)[0]) * 10_000 - Number(/\d+$/.exec(year)[0]);
+const LQ_YEARS = [...new Set([...lq.search.questions, ...lq.whole.questions].map((q) => q.source.split('/')[0]))].sort((a, b) => rank(a) - rank(b));
 
 async function walk({ width, height, zh }) {
   const name = `${width}${zh ? '-zh' : ''}`;
@@ -50,11 +56,14 @@ async function walk({ width, height, zh }) {
   const mcYears = await years.locator('[data-pastpaper-year]').count();
   await kind.locator('[data-pastpaper-kind="lq"]').click();
   const card = screen.locator(`article[data-pastpaper-card="${TAG}"]:not([data-pastpaper-index-card])`);
+  // The year's other long questions stand above the DRQ, and a paper is drawn only near the screen: go to it.
+  // (At once: its placeholder becomes the card as it is reached.)
+  await screen.locator(`[data-pastpaper-card="${TAG}"]`).first().evaluate((el) => el.scrollIntoView(), undefined, { timeout: 30_000 });
   await card.waitFor({ timeout: 30_000 });
-  await card.locator('[data-pastpaper-sheet]').waitFor();
+  await card.evaluate((el) => el.scrollIntoView());
   await page.waitForTimeout(700);
   const listed = await years.locator('[data-pastpaper-year]').evaluateAll((all) => all.map((el) => el.getAttribute('data-pastpaper-year')));
-  check(mcYears > 1 && listed.join() === 'DSE2091', `[${name}] LQ by year lists only the years with a whole question`, listed.join());
+  check(mcYears > 1 && listed.join() === LQ_YEARS.join(), `[${name}] LQ by year lists every year with a long question (${LQ_YEARS.length})`, `${listed.join()}, the bank has ${LQ_YEARS.join()}`);
   check(await screen.locator('[data-pastpaper-whole-note]').isVisible(), `[${name}] a line says where the other long questions are`);
   const bar = await card.locator('[data-pastpaper-card-bar]').innerText();
   check(bar.includes(zh ? 'DRQ · 資料 A 至 C' : 'DRQ · Sources A to C') && bar.includes(zh ? '18 分' : '18 marks'), `[${name}] the card says DRQ, its Sources and its marks`, bar);

@@ -26,6 +26,16 @@ export const NEWS_MESSAGES = defineMessages({
   outlet: { en: 'Outlet', zh: '媒體' },
   tableFrom: { en: 'Where it is from', zh: '數據出處' },
   date: { en: 'Date', zh: '日期' },
+  textless: {
+    en: 'Its text was not saved. You can still change the facts and plan a DRQ. To read it again, or to check a new figure or copied sentences, add the text again.',
+    zh: '這項資料的文字沒有儲存。你仍可修改事實及規劃 DRQ。如要重新整理、核對新數字或檢查有沒有照抄句子，請重新加入文字。',
+  },
+  addAgain: { en: 'Add its text again', zh: '重新加入文字' },
+  readNeedsText: { en: (ids: string) => `To read again, add the text of ${ids} again, or remove it.`, zh: (ids: string) => `如要重新整理，請重新加入 ${ids} 的文字，或將其移除。` },
+  notSaved: {
+    en: (n: number) => (n === 1 ? 'One line is not saved in this topic: it is copied from the article. Say it in other words to keep it.' : `${n} lines are not saved in this topic: they are copied from the article. Say them in other words to keep them.`),
+    zh: (n: number) => `有 ${n} 句與報道原文相同，因此沒有存入這個主題。改寫後便會儲存。`,
+  },
   textLabel: { en: (id: string) => `Text of ${id}`, zh: (id: string) => `${id} 的文字` },
   textHint: { en: 'Paste the article here.', zh: '在此貼上報道內容。' },
   tableHint: { en: 'Paste the table here, with its headings and units.', zh: '在此貼上數據表，連同標題及單位。' },
@@ -64,8 +74,8 @@ export const NEWS_MESSAGES = defineMessages({
   stop: { en: 'Stop', zh: '停止' },
   clear: { en: 'Clear', zh: '清除' },
   sent: {
-    en: 'The AI gets each source’s headline, text, outlet and date, never the link or the picture. No article is saved. A DRQ you start from it is checked against it for copied sentences until you close the app.',
-    zh: 'AI 只會收到各資料來源的標題、文字、媒體及日期，不會收到連結或圖片。報道內容不會儲存。據此擬寫的 DRQ 會與它核對有否抄錄句子，直至你關閉程式。',
+    en: 'The AI gets each source’s headline, text, outlet and date, never the link or the picture. No article is saved, only What happened, in Topics. A DRQ you start from it is checked against it for copied sentences until you close the app.',
+    zh: 'AI 會收到每項資料來源的標題、文字、媒體及日期，但不會收到連結或圖片。報道不會儲存，只有「事件經過」會存於「主題」。關閉程式前，由此擬寫的 DRQ 都會與報道核對，檢查有沒有照抄句子。',
   },
 
   happened: { en: 'What happened', zh: '事件經過' },
@@ -90,6 +100,14 @@ export const NEWS_MESSAGES = defineMessages({
   noSource: { en: 'Its source was removed, so it has no origin.', zh: '其資料來源已移除，因此沒有出處。' },
   untraced: { en: (figures: string, id: string) => `${figures} is not in ${id}. Correct it, or remove the fact.`, zh: (figures: string, id: string) => `${id} 中沒有 ${figures}。請更正，或移除這項事實。` },
   untracedSummary: { en: (figures: string) => `${figures} is not in any source. Correct it.`, zh: (figures: string) => `各資料來源中都沒有 ${figures}，請更正。` },
+  untracedTextless: {
+    en: (figures: string, id: string) => `${figures} can’t be checked: the text of ${id} was not saved. Add the article again, or correct it.`,
+    zh: (figures: string, id: string) => `無法核對 ${figures}：${id} 的文字沒有儲存。請重新加入報道，或更正內容。`,
+  },
+  untracedSummaryTextless: {
+    en: (figures: string) => `${figures} can’t be checked: the article’s text was not saved. Add the article again, or correct it.`,
+    zh: (figures: string) => `無法核對 ${figures}：報道的文字沒有儲存。請重新加入報道，或更正內容。`,
+  },
   copied: { en: (words: string) => `Copied from the article: “${words}”. Say it in other words.`, zh: (words: string) => `與報道原文相同：「${words}」。請改寫。` },
   mismatch: { en: 'The English and Chinese give different figures.', zh: '中英文的數字不一致。' },
   missingTitle: { en: 'What the sources don’t say', zh: '資料來源沒有說明的' },

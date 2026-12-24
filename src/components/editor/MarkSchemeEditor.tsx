@@ -18,6 +18,7 @@ import {
   schemeDisplay,
   schemeLevels,
   schemeMismatch,
+  type SchemeMismatch,
   schemeMax,
   schemeRoutes,
   splitGroupPoint,
@@ -678,6 +679,7 @@ function PatternPicker({
 export function MarkSchemeEditor({
   scheme,
   printedMarks,
+  sharedMark,
   onChange,
   ownerId,
   answerFigures,
@@ -693,6 +695,8 @@ export function MarkSchemeEditor({
   scheme: MarkScheme | undefined;
   /** The marks the paper prints for this leaf, to check the scheme's total against. */
   printedMarks: number | undefined;
+  /** On the sub-part that prints its whole part's mark (`sharedMarkCheck`): that check, in place of its own total's. */
+  sharedMark?: { mismatch?: SchemeMismatch };
   /** `undefined` removes the scheme. */
   onChange: (scheme: MarkScheme | undefined) => void;
 }) {
@@ -723,7 +727,7 @@ export function MarkSchemeEditor({
   const routes = schemeRoutes(scheme);
   const levels = schemeLevels(scheme);
   const setRoutes = (next: MarkRoute[]) => onChange({ ...scheme, routes: next });
-  const mismatch = schemeMismatch(scheme, printedMarks);
+  const mismatch = sharedMark ? sharedMark.mismatch : schemeMismatch(scheme, printedMarks);
   const total = schemeMax(scheme);
   const display = schemeDisplay(scheme);
   const hasGroupRules = routes.some((route) =>
@@ -776,12 +780,18 @@ export function MarkSchemeEditor({
         <span
           title={
             mismatch
-              ? m.mismatch(mismatch.scheme, mismatch.printed)
+              ? (sharedMark ? m.sharedMismatch : m.mismatch)(mismatch.scheme, mismatch.printed)
               : m.awardsTotal
           }
         >
           <Pill tone={mismatch ? 'warn' : 'neutral'}>
-            {printedMarks !== undefined ? `${total} / ${m.marksShort(printedMarks)}` : m.marksShort(total)}
+            {sharedMark
+              ? mismatch
+                ? `${mismatch.scheme} / ${m.marksShort(mismatch.printed)}`
+                : m.marksShort(total)
+              : printedMarks !== undefined
+                ? `${total} / ${m.marksShort(printedMarks)}`
+                : m.marksShort(total)}
           </Pill>
         </span>
         <Menu items={menu} label={m.schemeActions} />
