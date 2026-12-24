@@ -1,4 +1,6 @@
+import { contentOfText } from '@/sync/content';
 import { classifyKey } from '@/sync/keys';
+import type { HeldHere } from '@/sync/snapshot';
 import type {
   BaseStore,
   ChangesResult,
@@ -16,7 +18,7 @@ import { sha256 } from '@/vault/kdf';
 import { peekGeneration } from '@/vault/object';
 import { VaultApiError, VaultNetworkError, type VaultApi } from './api';
 import { fromBase64, toBase64, type AcceptOutput, type NextIndexInput, type PlainEntry, type VaultCore } from './core';
-import type { KeptState, VaultStateStore } from './state';
+import type { KeptState, SealedCommit, VaultStateStore } from './state';
 
 /**
  * `EncryptedCloudSource implements SyncSource` (k-0857, PLAN § 6; esv1 § 8.3, § 8.6, § 8.7).
@@ -28,6 +30,8 @@ import type { KeptState, VaultStateStore } from './state';
  *   on Mentor (`expectRevision` = r). `ok` only once the swap lands (the commit point, R1). A lost swap
  *   re-reads the index and, if the paper moved meanwhile, answers `conflict`: the engine's keep-both.
  * - `revision` = the entry's object SHA-256 (it changes with every upload, and binds one upload).
+ * - A commit whose answer never came may still be the one Mentor took: every such commit is remembered
+ *   until an accepted index settles it (k-1089), never only the newest.
  * - Any `index_*` refusal stops this run as `unavailable` with reason `untrusted`; papers stay as
  *   they are locally (§ 8.5 last paragraph).
  *
@@ -57,6 +61,8 @@ export interface EncryptedCloudOptions {
   base: Pick<BaseStore, 'clear'> & Partial<Pick<BaseStore, 'load' | 'put'>>;
   /** This computer's name, for a new device id (below). */
   deviceName?: () => string;
+  /** What this computer's library holds at a key, to prove a forgotten commit its own (`ownForgottenCommit`). */
+  heldHere?: (key: string) => Promise<HeldHere>;
   now?: () => number;
 }
 
@@ -110,6 +116,8 @@ export interface EncryptedCloudSource extends SyncSource {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_COMMIT_TRIES = 5;
+/** Unanswered commits remembered; past it the oldest goes (a commit's proof nonce lives 5 minutes, so it can't land by then). */
+const MAX_UNANSWERED = 100;
 
 export class Stop extends Error {
   constructor(readonly reason: CloudUnavailableReason) {
@@ -154,6 +162,8 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
   /** A new device id was taken once this session (never loop on it). */
   let renewed = false;
   let lastAccepted: AcceptOutput | null = null;
+  /** The commit `ownForgottenCommit` last failed to prove (its SHA-256): not asked again this session. */
+  let unproven: string | null = null;
 
   let starting: Promise<void> | null = null;
   const start = () =>
@@ -178,9 +188,40 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
 
   const state = (): IndexState => (kept ?? (() => { throw new Stop('relock'); })()).state;
 
-  const saveState = async (next: IndexState, accepted: boolean) => {
-    kept = { state: next, acceptedAt: accepted ? now() : (kept?.acceptedAt ?? null) };
+  const saveState = async (next: IndexState, accepted: boolean, unanswered: SealedCommit[] = []) => {
+    kept = {
+      state: next,
+      acceptedAt: accepted ? now() : (kept?.acceptedAt ?? null),
+      ...(unanswered.length ? { unanswered } : {}),
+    };
     await options.state.save(kept);
+  };
+
+  /** Every commit this computer sealed that no accepted index has settled yet, newest first. */
+  const unsettled = (): SealedCommit[] => {
+    const { pending } = state();
+    return [...(pending ? [pending] : []), ...(kept?.unanswered ?? [])];
+  };
+  const saveUnsettled = (next: IndexState, accepted: boolean, commits: SealedCommit[]) =>
+    saveState({ ...next, pending: commits[0] ?? null }, accepted, commits.slice(1));
+
+  /**
+   * § 8.3 step 4: durable before the swap, so a crash after it is recognised (rule 7). An earlier
+   * commit with no answer stays beside it: it may have landed, or still land, in this one's place.
+   */
+  const aboutToCommit = ({ revision, sha256: sha }: SealedCommit) =>
+    saveUnsettled(state(), false, [{ revision, sha256: sha }, ...unsettled()].slice(0, MAX_UNANSWERED));
+
+  /** Mentor refused this one before it looked at the swap: it can't land. */
+  const refusedCommit = (sha: string) => saveUnsettled(state(), false, unsettled().filter((c) => c.sha256 !== sha));
+
+  /** An accepted index: it settles every commit at or below its revision (its `devices[me]` says which landed). */
+  const took = async (out: AcceptOutput) => {
+    await saveUnsettled(out.state, true, unsettled().filter((c) => c.revision > out.state.revision));
+    entries = new Map(out.entries.map((e) => [e.key, e]));
+    devices = Object.values(out.devices).filter((d) => !d.removed).length;
+    lastAccepted = out;
+    lastRefusal = null;
   };
 
   const download = async (url: string): Promise<Uint8Array<ArrayBuffer>> => {
@@ -188,6 +229,94 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
     if (!bytes) throw new Stop('server');
     return bytes;
   };
+
+  /** The index object at one revision of Mentor's history, base64; null when Mentor doesn't have it. */
+  async function indexAt(revision: number): Promise<string | null> {
+    let at: { revision: number; url: string } | undefined;
+    try {
+      at = (await api.index({ revision })).revisions.find((r) => r.revision === revision);
+    } catch (error) {
+      if (error instanceof VaultApiError && error.status === 404) return null;
+      throw error;
+    }
+    const bytes = at ? await api.getBlob(at.url) : null;
+    return bytes ? toBase64(bytes) : null;
+  }
+
+  /**
+   * Up to 1.0.1 a dropped answer could make this computer forget a commit of its own (k-1089): Mentor's
+   * index then shows one under this device id that nothing here vouches for, and § 8.5 rule 7 refuses
+   * every index from then on. The hash is gone, so the commit is proven by what is in it instead: it
+   * directly follows the last accepted index, and the only thing it changes is one paper this computer
+   * holds with exactly that content (or a removal of one it doesn't hold). Then it is returned as the
+   * pending commit it was, and the core runs every rule on it. Anything else (a paper edited since, a
+   * computer or password changed, more than one paper) is no proof: null, and the refusal stands.
+   */
+  async function ownForgottenCommit(s: IndexState): Promise<{ commit: SealedCommit; object: string } | null> {
+    if (!options.heldHere || s.revision === 0) return null;
+    const object = await indexAt(s.revision + 1);
+    if (!object) return null;
+    const commit = { revision: s.revision + 1, sha256: toHex(await sha256(fromBase64(object))) };
+    if (commit.sha256 === unproven) return null;
+    const accepted = await indexAt(s.revision);
+    if (!accepted) return null;
+    if ([object, accepted].some((o) => peekGeneration(fromBase64(o)) !== generation)) return null;
+    const look = (state: IndexState, bytes: string, serverRevision: number) =>
+      core.acceptIndex({ state, bytes, serverRevision, intermediates: [], daysSinceLastAccept: 0, pendingObject: null });
+    let proven = false;
+    try {
+      const before = await look(s, accepted, s.revision);
+      const after = await look({ ...s, pending: commit }, object, commit.revision);
+      proven = after.state.myLastCommit === commit.revision && (await onlyOurs(before, after));
+    } catch (error) {
+      if (!(error instanceof VaultError)) throw error;
+    }
+    if (proven) return { commit, object };
+    unproven = commit.sha256;
+    // The core builds the next index on the last one it opened: back to the accepted one.
+    await look(s, accepted, s.revision);
+    return null;
+  }
+
+  /** Is all that `after` changes one paper, and is that this computer's own copy of it? */
+  async function onlyOurs(before: AcceptOutput, after: AcceptOutput): Promise<boolean> {
+    const rest = (out: AcceptOutput) =>
+      JSON.stringify([
+        Object.entries(out.devices)
+          .filter(([id]) => id !== deviceId)
+          .map(([id, d]) => [id, d.revision, d.removed === true])
+          .sort(),
+        out.devices[deviceId]?.removed === true,
+        out.wraps.passwordWrap,
+        out.wraps.codeWrap,
+        out.state.minGeneration,
+      ]);
+    if (rest(before) !== rest(after)) return false;
+    const was = new Map(before.entries.map((e) => [e.key, e]));
+    const next = new Map(after.entries.map((e) => [e.key, e]));
+    const same = (a?: PlainEntry, b?: PlainEntry) => a?.sha256 === b?.sha256 && a?.size === b?.size && a?.deleted === b?.deleted;
+    const changed = [...new Set([...was.keys(), ...next.keys()])].filter((key) => !same(was.get(key), next.get(key)));
+    if (changed.length > 1) return false;
+    for (const key of changed) {
+      const entry = next.get(key);
+      if (!entry) return false;
+      const held = await options.heldHere?.(key);
+      if (entry.deleted) {
+        if (held !== null || was.get(key)?.sha256 !== entry.sha256) return false;
+        continue;
+      }
+      if (!held || held === 'unreadable') return false;
+      const bytes = await fetchChecked(entry);
+      if (!bytes) return false;
+      const text = await core.openPaper(key, toBase64(bytes));
+      try {
+        if (contentOfText(text).hash !== held.hash) return false;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
 
   /** esv1 § 8.5: fetch Mentor's head (and what the chain walk needs), have the core accept it. */
   async function refresh(): Promise<void> {
@@ -225,27 +354,34 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       else intermediates = await Promise.all(between.map(async (r) => toBase64(await download(r.url))));
     }
     let pendingObject: string | null = null;
+    let claim = s;
     if (s.pending) {
-      const one = await api.index({ revision: s.pending.revision }).catch(() => null);
-      const at = one?.revisions.find((r) => r.revision === s.pending?.revision);
-      const got = at ? await api.getBlob(at.url).catch(() => null) : null;
-      if (got) pendingObject = toBase64(got);
+      pendingObject = await indexAt(s.pending.revision).catch(() => null);
+      // Which of this computer's unanswered commits is it? Only the claim is picked here: that it is
+      // at that revision, with that hash, is still the core's to check (§ 8.5 rule 7).
+      const inHand = new Set<string>();
+      for (const object of [toBase64(bytes), ...(intermediates ?? []), ...(pendingObject ? [pendingObject] : [])]) {
+        inHand.add(toHex(await sha256(fromBase64(object))));
+      }
+      claim = { ...s, pending: unsettled().find((c) => inHand.has(c.sha256)) ?? s.pending };
     }
-    const days = kept?.acceptedAt ? (now() - kept.acceptedAt) / DAY_MS : 0;
+    const served = {
+      bytes: toBase64(bytes),
+      serverRevision: link.revision,
+      intermediates,
+      daysSinceLastAccept: kept?.acceptedAt ? (now() - kept.acceptedAt) / DAY_MS : 0,
+    };
     try {
-      const out = await core.acceptIndex({
-        state: s,
-        bytes: toBase64(bytes),
-        serverRevision: link.revision,
-        intermediates,
-        daysSinceLastAccept: days,
-        pendingObject,
-      });
-      await saveState(out.state, true);
-      entries = new Map(out.entries.map((e) => [e.key, e]));
-      devices = Object.values(out.devices).filter((d) => !d.removed).length;
-      lastAccepted = out;
-      lastRefusal = null;
+      let out: AcceptOutput;
+      try {
+        out = await core.acceptIndex({ state: claim, ...served, pendingObject });
+      } catch (error) {
+        if (!(error instanceof VaultError) || error.code !== 'index_foreign_writer') throw error;
+        const own = await ownForgottenCommit(s);
+        if (!own) throw error;
+        out = await core.acceptIndex({ state: { ...s, pending: own.commit }, ...served, pendingObject: own.object });
+      }
+      await took(out);
     } catch (error) {
       if (error instanceof VaultError && error.code === 'index_foreign_writer' && s.revision === 0 && !s.pending && !renewed) {
         // This computer kept its key but lost its index state (app data cleared or restored):
@@ -307,14 +443,15 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
     const next = await core.sealNextIndex(change);
     const grant = await api.uploadGrant(await core.indexObjectId(), next.size, generation);
     await api.putBlob(grant, fromBase64(next.bytes));
-    // § 8.3 step 4: durable before the swap, so a crash after it is recognised (rule 7).
-    await saveState({ ...s, pending: { revision: next.revision, sha256: next.sha256 } }, false);
+    await aboutToCommit(next);
     let landed: { indexRevision: number };
     try {
       landed = await api.commit({ expectRevision: s.revision, index: { revision: grant.revision }, objects, deviceId });
     } catch (error) {
       if (error instanceof VaultApiError && error.status === 409 && error.code === 'conflict') {
-        await saveState({ ...state(), pending: null }, false);
+        // Another index is at r + 1: another computer's, or an earlier commit of this one whose answer
+        // was lost (this very commit too, sent twice by the network). The re-read index says which, and
+        // only that settles what is pending.
         await refresh();
         return 'lost';
       }
@@ -328,10 +465,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       daysSinceLastAccept: 0,
       pendingObject: next.bytes,
     });
-    await saveState(out.state, true);
-    entries = new Map(out.entries.map((e) => [e.key, e]));
-    devices = Object.values(out.devices).filter((d) => !d.removed).length;
-    lastAccepted = out;
+    await took(out);
     return 'ok';
   }
 
@@ -397,8 +531,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
         const indexGrant = await api.uploadGrant(index.objectId, index.size, start.generation);
         await api.putBlob(indexGrant, fromBase64(index.bytes));
         const s = state();
-        // § 8.3 step 4: durable before the swap, so a crash after it is recognised (rule 7).
-        await saveState({ ...s, pending: { revision: index.revision, sha256: index.sha256 } }, false);
+        await aboutToCommit(index);
         let landed: { generation: number; indexRevision: number };
         try {
           landed = await api.rekey(
@@ -421,18 +554,17 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
         } catch (error) {
           if (error instanceof VaultApiError && error.status === 409 && error.code === 'conflict') {
             // Another computer committed first: read it, re-seal what changed, try again.
-            await saveState({ ...state(), pending: null }, false);
             await refresh();
             continue;
           }
           if (error instanceof VaultApiError && error.code === 'confirm_required' && confirms < 2) {
             // The confirmation ran out while the papers uploaded (10 minutes): ask once more.
-            await saveState({ ...state(), pending: null }, false);
+            await refusedCommit(index.sha256);
             confirmToken = null;
             continue;
           }
           if (error instanceof VaultApiError && error.code === 'upload_missing') {
-            await saveState({ ...state(), pending: null }, false);
+            await refusedCommit(index.sha256);
             done.clear();
             continue;
           }
@@ -456,10 +588,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
           daysSinceLastAccept: 0,
           pendingObject: index.bytes,
         });
-        await saveState(out.state, true);
-        entries = new Map(out.entries.map((e) => [e.key, e]));
-        devices = Object.values(out.devices).filter((d) => !d.removed).length;
-        lastAccepted = out;
+        await took(out);
         await repointBase(new Map([...done.values()].map((d) => [d.from, d.sha256])));
         return { status: 'done', generation: start.generation, revision: out.revision, code: start.code };
       }

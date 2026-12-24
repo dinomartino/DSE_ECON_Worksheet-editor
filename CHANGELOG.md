@@ -83,6 +83,15 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **Encrypted cloud no longer stops for good after a dropped connection.** If the connection dropped just as an upload
+  finished while more papers were waiting, that computer could refuse its own upload and never sync again, saying "The
+  cloud copy failed a safety check". That can't happen any more. A computer already stuck starts syncing again by itself
+  after this update, as long as the paper it was uploading hasn't been changed since. If the message stays, open
+  Settings → Storage, turn Encrypted cloud off on this computer, then turn it on again with your Cloud storage password
+  or backup code (have one ready first). Your papers stay, and a paper that differs from the cloud's is kept in both
+  versions.
+  <!-- zh: **「加密雲端」不會再因連線中斷而永久停止同步。** 以往如有多份試卷等候上載，而連線剛好在其中一份完成時中斷，該電腦可能會拒絕自己上載的內容，之後一直無法同步，並顯示「雲端副本未能通過安全檢查」。現已修正。已受影響的電腦更新後會自動恢復同步，前提是當時上載的試卷其後沒有修改。如訊息仍然出現，請開啟「設定」→「儲存」，在這部電腦關閉「加密雲端」，再以雲端儲存密碼或備用碼重新開啟（請先準備好其中一項）。你的試卷會保留；與雲端不同的試卷，兩個版本都會保留。 -->
+
 - **"Not yet" stays on a topic until a question covers it.** In "Pick a question to write like", adding one
   question without a topic tag used to clear every "Not yet" badge on its tab. Now each badge goes only when the paper
   has a question on that topic: an MC question for the MC tab, a long question for the LQ tab. Interest and Types of

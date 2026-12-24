@@ -1,10 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { Worksheet } from '@/model/types';
+import { stringifyWorksheet } from '@/storage/document';
 import { documentKey } from '@/sync/keys';
 import { MemoryCloud } from '@/sync/memorySource';
+import { readHeldAt } from '@/sync/snapshot';
 import { computer, edit, library, paper, titles } from '@/sync/testKit';
-import { seededServer, testVault, type MadeVault, type TestComputer } from '@/test/encryptedCloudFixture';
-import { memoryStateStore } from './state';
+import { TEST_KDF, seededServer, testVault, type MadeVault, type TestComputer } from '@/test/encryptedCloudFixture';
+import { memoryStateStore, parseStateFile, serializeStateFile, type KeptState } from './state';
+import { memoryShelf, tsVaultCore } from './tsCore';
 import { encryptedCloudSource } from './source';
+import { createVaultApi } from './api';
 import type { NetFetch } from './net';
 
 /**
@@ -27,6 +32,97 @@ async function pair() {
   const seeded = await seededServer(vault);
   const b = seeded.join('B');
   return { ...seeded, A: machine(seeded.a), B: machine(b), b };
+}
+
+type Drop = 'head' | 'body' | 'late' | 'resent';
+
+/**
+ * Computer A on a line that fails at chosen index commits (`drops`: the nth commit from here, 1-based):
+ * - `head`: Mentor committed, no answer arrived;
+ * - `body`: Mentor committed, the line went while the answer's body was being read;
+ * - `resent`: Mentor committed, but the network sent the request twice and the second answer (409) came;
+ * - `late`: the request is still on its way; Mentor gets it only at `deliver()`.
+ * `restart()` is the app closed and opened: a new source over what the computer kept.
+ */
+async function shaky(drops: Record<number, Drop> = {}) {
+  const seeded = await seededServer(vault);
+  const { server, a } = seeded;
+  const plan = { ...drops };
+  let nth = 0;
+  const waiting: (() => Promise<unknown>)[] = [];
+  const inner = server.fetchFor('token-A');
+  const send: NetFetch = async (url, req) => {
+    const drop = url.endsWith('/vault/index/commit') ? plan[(nth += 1)] : undefined;
+    if (drop === 'late') {
+      waiting.push(() => inner(url, req));
+      throw new TypeError('Failed to fetch');
+    }
+    const res = await inner(url, req);
+    if (drop && res.status !== 200) throw new Error(`the commit to drop was refused (${res.status})`);
+    if (drop === 'head') throw new TypeError('Failed to fetch');
+    if (drop === 'resent') return { ...res, status: 409, text: async () => JSON.stringify({ error: 'conflict', indexRevision: 2 }) };
+    if (drop === 'body') return { ...res, text: async () => { throw new TypeError('network error'); } };
+    return res;
+  };
+  const api = createVaultApi({ api: server.api, token: async () => 'token-A', core: a.core, send });
+  const base = { clear: async () => {} };
+  const open = () => encryptedCloudSource({ api, core: a.core, state: a.state, base, heldHere: (key) => readHeldAt(A.store, key) });
+  let source = open();
+  const A = computer(new MemoryCloud(), 'A', undefined, () => ({
+    list: () => source.list(),
+    read: (key) => source.read(key),
+    write: (key, text, o) => source.write(key, text, o),
+    remove: (key, o) => source.remove(key, o),
+    changes: (cursor) => source.changes(cursor),
+  }));
+  return {
+    ...seeded,
+    A,
+    api,
+    B: machine(seeded.join('B')),
+    source: () => source,
+    restart: () => void (source = open()),
+    deliver: async () => {
+      for (const go of waiting.splice(0)) await go();
+    },
+  };
+}
+
+type Shaky = Awaited<ReturnType<typeof shaky>>;
+
+/** The record of an unanswered commit gone, as 1.0.1 left it (`pending: null` on disk), then a restart. */
+async function forget(m: Shaky) {
+  const { state, acceptedAt } = (await m.a.state.load())!;
+  expect(state.pending).not.toBe(null);
+  await m.a.state.save({ state: { ...state, pending: null }, acceptedAt });
+  m.restart();
+}
+
+/** The ids of the live papers Mentor's index names, as another computer reads them. */
+async function cloudIds(m: Shaky): Promise<string[]> {
+  const listed = await m.join('Reader').source().list();
+  return listed.status === 'ok' ? listed.entries.map((e) => e.key.split('/').pop()!.replace('.worksheet.json', '')) : [];
+}
+
+/** Another computer writing under A's own device id (esv1 § 8.7, a clone): one commit after A's last. */
+async function cloneCommit(m: Shaky, change: { write?: Worksheet; remove?: string; removeDevice?: boolean }) {
+  const core = tsVaultCore({ shelf: memoryShelf(m.a.core.held()!), kdf: TEST_KDF });
+  const { api: at } = m.server;
+  const api = createVaultApi({ api: at, token: async () => 'token-A', core, send: m.server.fetchFor('token-A') });
+  const { state, acceptedAt } = (await m.a.state.load())!;
+  const clone = encryptedCloudSource({ api, core, state: memoryStateStore({ state, acceptedAt }), base: { clear: async () => {} } });
+  const listed = await clone.list();
+  if (listed.status !== 'ok') throw new Error(`the clone could not read: ${listed.reason}`);
+  const revisionOf = (id: string) => listed.entries.find((e) => e.key === documentKey(id, 'live'))?.revision ?? null;
+  if (change.write) {
+    const { id } = change.write;
+    expect((await clone.write(documentKey(id, 'live'), stringifyWorksheet(change.write), { expectRevision: revisionOf(id) })).status).toBe('ok');
+  }
+  if (change.remove) expect((await clone.remove(documentKey(change.remove, 'live'), { expectRevision: revisionOf(change.remove)! })).status).toBe('ok');
+  if (change.removeDevice) {
+    const { devices, deviceId } = await clone.accepted();
+    await clone.commitChange({ removeDevices: [Object.keys(devices).find((id) => id !== deviceId)!] });
+  }
 }
 
 const decoder = new TextDecoder();
@@ -241,5 +337,224 @@ describe('EncryptedCloudSource', () => {
     const puts = server.log.filter((l) => l === 'PUT r2').length;
     expect(await s.write(key, JSON.stringify({ id: 'p', n: 2 }), { expectRevision: null })).toEqual({ status: 'conflict' });
     expect(server.log.filter((l) => l === 'PUT r2').length).toBe(puts);
+  });
+
+  describe('the line drops while papers wait to upload (k-1089)', () => {
+    const NAMES = ['One', 'Two', 'Three'];
+
+    for (const drop of ['head', 'body'] as const) {
+      for (const [papers, at] of [[2, 1], [2, 2], [3, 1], [3, 2]] as const) {
+        for (const restart of [false, true]) {
+          it(`${papers} papers, the answer to commit ${at} lost (${drop})${restart ? ', then a restart' : ''}: the next syncs work and every paper arrives once`, async () => {
+            const { A, B, source, ...m } = await shaky({ [at]: drop });
+            const names = NAMES.slice(0, papers);
+            for (const name of names) await A.store.save(paper(name));
+            await A.sync();
+            if (restart) m.restart();
+            const next = await A.sync();
+            expect([next.status, next.reason, source().snapshot()?.lastRefusal]).toEqual(['ok', undefined, null]);
+            expect((await A.sync()).status).toBe('ok');
+            await B.sync();
+            expect(await titles(B)).toEqual({ live: [...names].sort(), trash: [] });
+            expect(await library(A)).toEqual(await library(B));
+          });
+        }
+      }
+    }
+
+    for (const restart of [false, true]) {
+      it(`a commit that reaches Mentor only after the next sync read the index${restart ? ' (and a restart)' : ''} is still this computer's own`, async () => {
+        const { A, B, source, deliver, api, ...m } = await shaky({ 1: 'late' });
+        for (const name of NAMES) await A.store.save(paper(name));
+        expect((await A.sync()).reason).toBe('offline');
+        if (restart) m.restart();
+        // The index is read (nothing new), then the late commit lands, then this run commits its own.
+        const uploadGrant = api.uploadGrant;
+        api.uploadGrant = async (...args) => {
+          api.uploadGrant = uploadGrant;
+          await deliver();
+          return uploadGrant(...args);
+        };
+        const next = await A.sync();
+        expect([next.status, source().snapshot()?.lastRefusal]).toEqual(['ok', null]);
+        expect((await A.sync()).status).toBe('ok');
+        await B.sync();
+        expect(await titles(B)).toEqual({ live: [...NAMES].sort(), trash: [] });
+        expect(await library(A)).toEqual(await library(B));
+      });
+    }
+
+    it('two commits in a row with no answer: whichever lands is recognised, after a restart too', async () => {
+      for (const lands of [0, 1]) {
+        const { A, B, source, deliver, restart, server } = await shaky({ 1: 'late', 2: 'late' });
+        for (const name of NAMES) await A.store.save(paper(name));
+        expect((await A.sync()).reason).toBe('offline');
+        expect((await A.sync()).reason).toBe('offline');
+        // Mentor takes only the first one to arrive: the other's expectRevision is then old.
+        if (lands === 1) server.failNextCommit();
+        await deliver();
+        restart();
+        expect((await A.sync()).status).toBe('ok');
+        expect(source().snapshot()?.lastRefusal).toBe(null);
+        await B.sync();
+        expect(await titles(B)).toEqual({ live: [...NAMES].sort(), trash: [] });
+      }
+    });
+
+    it('its own commit answered 409 (the network sent it twice) is recognised, not lost', async () => {
+      const { A, B, source } = await shaky({ 1: 'resent' });
+      for (const name of NAMES) await A.store.save(paper(name));
+      const report = await A.sync();
+      expect([report.status, source().snapshot()?.lastRefusal]).toEqual(['ok', null]);
+      expect(report.conflicts).toEqual([]);
+      await B.sync();
+      expect(await titles(B)).toEqual({ live: [...NAMES].sort(), trash: [] });
+    });
+
+    it('a key change that meets a late commit of its own takes it in and finishes', async () => {
+      const { A, api, source, server, deliver } = await shaky({ 1: 'late' });
+      server.approveAll = true;
+      for (const name of ['One', 'Two']) await A.store.save(paper(name));
+      expect((await A.sync()).reason).toBe('offline');
+      const out = await source().rekey({
+        password: 'another correct horse 經濟 staple',
+        withCode: false,
+        // The index has been read; the late commit lands while the teacher is on the website.
+        confirm: async () => {
+          await deliver();
+          return (await api.confirmStart('rekey')).token;
+        },
+      });
+      expect(out.status).toBe('done');
+      const report = await A.sync();
+      expect([report.status, report.conflicts]).toEqual(['ok', []]);
+      const listed = await source().list();
+      expect(listed.status === 'ok' && listed.entries.length).toBe(2);
+    }, 30_000);
+
+    it('an unanswered commit opens no door: an old index, or a commit it never sealed, is still refused', async () => {
+      const rolled = await shaky({ 2: 'late' });
+      for (const name of ['One', 'Two']) await rolled.A.store.save(paper(name));
+      expect((await rolled.A.sync()).reason).toBe('offline');
+      rolled.server.rollbackIndex(1);
+      expect((await rolled.A.sync()).reason).toBe('untrusted');
+      expect(rolled.source().snapshot()?.lastRefusal).toBe('index_rollback');
+
+      const cloned = await shaky({ 1: 'late', 2: 'late' });
+      for (const name of ['One', 'Two']) await cloned.A.store.save(paper(name));
+      await cloned.A.sync();
+      await cloned.A.sync();
+      await cloneCommit(cloned, { write: paper('Foreign') });
+      expect((await cloned.A.sync()).reason).toBe('untrusted');
+      expect((await titles(cloned.A)).live).toEqual(['One', 'Two']);
+    });
+
+    it('unanswered commits are kept beside the state, where 1.0.1 passes over them; a file without any is as before', () => {
+      const commit = (n: number) => ({ revision: 8, sha256: String(n).repeat(64) });
+      const state = { deviceId: 'a'.repeat(32), revision: 7, sha256: 'b'.repeat(64), lastGeneration: 1, myLastCommit: 7, pending: commit(1), maxSeen: {}, minGeneration: 1 };
+      const plain: KeptState = { state, acceptedAt: 5 };
+      expect(serializeStateFile('v', plain)).toBe(JSON.stringify({ format: 1, sourceId: 'v', state, acceptedAt: 5 }));
+      expect(parseStateFile('v', serializeStateFile('v', plain))).toEqual(plain);
+      const kept: KeptState = { ...plain, unanswered: [commit(2), commit(3)] };
+      const file = JSON.parse(serializeStateFile('v', kept));
+      expect(file.state).toEqual(state);
+      expect(parseStateFile('v', JSON.stringify(file))).toEqual(kept);
+      expect(parseStateFile('v', JSON.stringify({ ...file, unanswered: [commit(2), { revision: 8 }, null] }))).toEqual({ ...plain, unanswered: [commit(2)] });
+    });
+  });
+
+  describe('a computer 1.0.1 left stuck (k-1089)', () => {
+    /** As 1.0.1 left it: Mentor took this computer's commit, and the record of it was overwritten and cleared. */
+    async function stuck(...names: string[]) {
+      const m = await shaky({ 1: 'body' });
+      const papers = names.map((name) => paper(name));
+      for (const doc of papers) await m.A.store.save(doc);
+      await m.A.sync();
+      await forget(m);
+      const first = (await m.A.store.list()).map((row) => row.id);
+      const entries = await cloudIds(m);
+      return { ...m, papers, uploaded: first.find((id) => entries.includes(id))! };
+    }
+
+    it('recovers by itself when the forgotten upload is a paper it still holds unchanged', async () => {
+      const m = await stuck('One', 'Two', 'Three');
+      const before = await library(m.A);
+      const report = await m.A.sync();
+      expect([report.status, report.conflicts, m.source().snapshot()?.lastRefusal]).toEqual(['ok', [], null]);
+      expect(await library(m.A)).toEqual(before);
+      await m.B.sync();
+      expect(await library(m.B)).toEqual(before);
+      m.restart();
+      expect((await m.A.sync()).status).toBe('ok');
+    });
+
+    it('recovers after other computers went on, and takes their papers in', async () => {
+      const m = await stuck('One', 'Two');
+      await m.B.store.save(paper('Bee'));
+      await m.B.sync();
+      await m.B.store.save(paper('Sea'));
+      await m.B.sync();
+      expect((await m.A.sync()).status).toBe('ok');
+      await m.B.sync();
+      expect(await titles(m.A)).toEqual({ live: ['Bee', 'One', 'Sea', 'Two'], trash: [] });
+      expect(await library(m.A)).toEqual(await library(m.B));
+    });
+
+    it('recovers when what it forgot was a removal', async () => {
+      const m = await shaky({ 3: 'body' });
+      const doc = paper('Old');
+      await m.A.store.save(doc);
+      await m.A.sync();
+      await m.A.store.trash(doc.id); // commit 2 writes the Trash copy, commit 3 removes the live one
+      await m.A.sync();
+      await forget(m);
+      const next = await m.A.sync();
+      expect([next.status, m.source().snapshot()?.lastRefusal]).toEqual(['ok', null]);
+      await m.B.sync();
+      expect(await titles(m.B)).toEqual({ live: [], trash: ['Old'] });
+      expect(await titles(m.A)).toEqual({ live: [], trash: ['Old'] });
+    });
+
+    it('that paper edited since: no proof, so it stays refused and nothing here changes; off and on again keeps both versions', async () => {
+      const m = await stuck('One', 'Two');
+      await edit(m.A, m.uploaded, 'Edited');
+      const before = await library(m.A);
+      for (let i = 0; i < 2; i += 1) expect((await m.A.sync()).reason).toBe('untrusted');
+      expect(await library(m.A)).toEqual(before);
+      // Settings → Storage → turn off, then on with the password: a new device id, no state, no base.
+      const again = m.join('A again').source();
+      const fresh = computer(new MemoryCloud(), 'A', undefined, () => again);
+      for (const row of await m.A.store.list()) await fresh.store.save((await m.A.store.load(row.id))!);
+      expect((await fresh.sync()).status).toBe('ok');
+      await fresh.sync();
+      await m.B.sync();
+      const original = m.papers.find((d) => d.id === m.uploaded)!.title.en.map((run) => run.text).join('');
+      const other = original === 'One' ? 'Two' : 'One';
+      expect(await titles(fresh)).toEqual({ live: ['Edited', original, other].sort(), trash: [] });
+      expect(await library(m.B)).toEqual(await library(fresh));
+    });
+
+    it('a commit under its id that it can not vouch for stays refused: a foreign paper, version, removal or computer change', async () => {
+      const held = paper('Mine');
+      for (const change of [
+        { write: paper('Foreign') },
+        { write: { ...held, title: paper('Changed').title } },
+        { remove: held.id },
+        { removeDevice: true },
+      ]) {
+        const m = await shaky();
+        await m.A.store.save(held);
+        await m.B.store.save(paper('Bee'));
+        await m.B.sync();
+        await m.A.sync();
+        const before = await library(m.A);
+        await cloneCommit(m, change);
+        const report = await m.A.sync();
+        expect([report.reason, m.source().snapshot()?.lastRefusal]).toEqual(['untrusted', 'index_foreign_writer']);
+        m.restart();
+        expect((await m.A.sync()).reason).toBe('untrusted');
+        expect(await library(m.A)).toEqual(before);
+      }
+    });
   });
 });
