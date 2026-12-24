@@ -123,6 +123,9 @@ pages, not the editor.) Existing phone/iPad code in the app stays until the user
   can lag `develop`: a problem in code you didn't touch isn't yours).
 - `node .claude/skills/jev/bin/verify-plan.mjs` lists which of the checks below a diff
   needs. Tests and typecheck always run; when unsure it says required.
+- **Before "done", try to break it** (k-1066): for any change a teacher can see, follow
+  `.claude/skills/break-it/SKILL.md` (the `break-it` skill): odd papers, twice, undo, every twin,
+  once in WebKit. The report ends with **Checked:** what was run and what it showed.
 - `src/test/codemap.test.ts` guards the docs: every path and `path:symbol` cited in
   `docs/` must still exist. If it fails, the map rotted — fix the map.
 - **UI work is verified in a browser**, not by reading source: screenshot with

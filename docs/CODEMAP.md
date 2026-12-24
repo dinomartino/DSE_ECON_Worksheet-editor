@@ -979,7 +979,9 @@ Invariants:
 ## scripts — the harnesses
 
 - `.claude/skills/jev/SKILL.md` — session tooling, not app code: `bin/find.mjs` (ranked doc and file pointers), `bin/verify-plan.mjs` (which checks a diff needs), the edit guard's `rules.json`; hooks registered in `.claude/settings.json`
-- `scripts/shot.mjs` — screenshot the real app (`--seed`, `--dark`, `--port=` / `--url=`)
+- `.claude/skills/break-it/SKILL.md` — try to break a visible change before "done" (k-1066); the planner lists it
+- `scripts/mac-app-starts.sh` — opens the built Mac app once; only `.github/workflows/release.yml` runs it
+- `scripts/shot.mjs` — screenshot the real app (`--seed`, `--dark`, `--webkit`, `--port=` / `--url=`)
 - `scripts/demo.mjs` — website video + screenshots into `demo-media/` (`npm run demo`); steps in `scripts/demo/record.mjs:STORYBOARD`
 - `scripts/demo/diagrams.mjs:diagramStoryboard` — the diagram film (`npm run demo:diagrams`): one recording, numbered stills and the exported `.docx` into `demo-media/diagrams/`; seed from `scripts/demo/diagrams-seed.test.ts`
 - `scripts/emit-samples.mjs` — real `.docx` files (`npm run samples`), exported through the app's Export dialog in Chrome so the pages break where the preview does; `scripts/emit-samples.test.ts` plans the documents
