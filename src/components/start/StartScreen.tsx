@@ -94,6 +94,7 @@ import {
   savedWorksheetsFolder,
   TRASH_RETENTION_DAYS,
   worksheetStore,
+  worksheetTitle,
   patternStorage,
   graphStore,
   EMPTY_FOLDERS,
@@ -118,6 +119,7 @@ import {
   type WorksheetSummary,
 } from '@/storage';
 import { backupFileName } from '@/storage/backupName';
+import { openedFile } from '@/storage/openedFile';
 import { whileSyncPaused } from '@/sync/syncPause';
 import {
   copyAssignment,
@@ -361,10 +363,25 @@ export function StartScreen({
     }
   };
 
+  /**
+   * A worksheet file, from the button or a drop: never over a paper that is here (`openedFile`).
+   * Looked up and opened with sync's writes held, as `openSaved` does.
+   */
+  const openFromFile = async (file: Worksheet) => {
+    const opened = await whileSyncPaused(async () => {
+      const found = await openedFile(file, worksheetStore, { lang: uiLanguage() });
+      onOpen(found.worksheet);
+      return found;
+    });
+    if (opened.as === 'copy') {
+      notify({ id: 'opened-as-copy', tone: 'warning', body: t.openedAsCopy(worksheetTitle(file), worksheetTitle(opened.worksheet)) });
+    }
+  };
+
   const openFile = async (file: File) => {
     setError(undefined);
     try {
-      onOpen(await readWorksheetFile(file));
+      await openFromFile(await readWorksheetFile(file));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t.couldNotOpenFile);
     }
@@ -537,7 +554,7 @@ export function StartScreen({
       const picked = await pickFile([{ name: t.openFilterName, extensions: ['json', 'zip'] }]);
       if (!picked) return;
       if (picked.name.toLowerCase().endsWith('.zip')) await restoreFrom(picked.bytes);
-      else onOpen(parseWorksheet(new TextDecoder().decode(picked.bytes)));
+      else await openFromFile(parseWorksheet(new TextDecoder().decode(picked.bytes)));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t.couldNotOpenFile);
     }
@@ -735,7 +752,7 @@ export function StartScreen({
       return;
     }
     try {
-      onOpen(parseWorksheet(await textOf(data)));
+      await openFromFile(parseWorksheet(await textOf(data)));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t.couldNotOpenFile);
     }

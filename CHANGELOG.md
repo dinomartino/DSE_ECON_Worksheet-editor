@@ -117,6 +117,12 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **Opening a worksheet file never replaces the paper you already have.** If you opened an older .json of a paper you had
+  kept working on, or a colleague's edited copy of it, the file took the place of your saved paper. The file now opens
+  as a separate paper, with "(from file)" in its name, and yours is not changed. A file that is the same as your saved
+  paper simply opens that paper.
+  <!-- zh: **開啟工作紙檔案，不會再取代你已有的試卷。** 以往如開啟同一份試卷較舊的 .json，或同事修改過的版本，你已儲存的試卷會被該檔案取代。現在檔案會開啟為另一份試卷，名稱加上「（來自檔案）」，原有的一份不變。如檔案與你已儲存的試卷相同，則直接開啟該試卷。 -->
+
 - **A paper that could not be read once is no longer removed from your computer.** If a paper's file was busy or damaged
   at the moment you opened it, the desktop app said it was gone and deleted the file. It now says the paper could not be
   opened and leaves the file and its place in the list as they are, so you can try again. Duplicate and Download say when
