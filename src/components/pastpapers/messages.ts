@@ -235,6 +235,11 @@ export const PAST_PAPER_MESSAGES = defineMessages({
       `${label || 'The question'}: the marking scheme adds up to ${scheme}, the paper prints ${printed === 1 ? '1 mark' : `${printed} marks`}`,
     zh: (label: string, scheme: number, printed: number) => `${label || '此題'}：評卷參考合共 ${scheme} 分，試卷印 ${printed} 分`,
   },
+  schemeStatesOff: {
+    en: (label: string, scheme: number, printed: number) =>
+      `${label || 'The question'}: the marking scheme states a maximum of ${scheme}, the paper prints ${printed === 1 ? '1 mark' : `${printed} marks`}`,
+    zh: (label: string, scheme: number, printed: number) => `${label || '此題'}：評卷參考列明最高 ${scheme} 分，試卷印 ${printed} 分`,
+  },
   writingRoom: { en: 'Answer space', zh: '答題空間' },
   writingRoomTitle: {
     en: 'Long questions go in with dotted lines from their marks, and blank axes where a part asks for a diagram',

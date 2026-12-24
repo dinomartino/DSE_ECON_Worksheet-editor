@@ -642,7 +642,10 @@ v0.11.1 and v0.11.2 read the made-up pack exactly as without `lq`, and would dow
   (`pastPaperPreview.ts:pastPaperPreviewHtml` with `scheme`): each part's official answer and
   scheme under it, by the teacher paper's own renderer. A leaf whose scheme adds up to other than
   its printed marks is named under the card's bar (`pastPaperPreview.ts:schemeFacts`, the
-  editor's `schemeMismatch`); HKEAA's numbers are never corrected. A card that is only some of
+  editor's `schemeMismatch`); HKEAA's numbers are never corrected. One mark printed for all of a
+  part's sub-parts is checked against the part (`src/model/markScheme.ts:sharedMarkCheck`), so a part
+  whose scheme states "Maximum for (b) is 10 marks" may offer more; the line names the part by the
+  letter the card prints, (a) for an excerpt of (b). A card that is only some of
   its question says "part of a 3-part question" (`identity.ts:wholeQuestionParts`, from
   `lq.search`: every part of a question is filed under some topic).
 - **Writing room on insert** (`src/pastpapers/writingRoom.ts`, the user's D7): dotted lines from
