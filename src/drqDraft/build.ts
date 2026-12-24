@@ -231,18 +231,19 @@ function essayPart(essay: EssayDraft, letter: string, opts: DrqBuildOptions): Qu
   };
 }
 
-/** The key points the question tests, main first, real codes only: its topic tags. */
-export function draftKeyPoints(draft: DrqDraft): string[] {
-  const codes = [...draft.parts, draft.essay, ...draft.after].map((p) => lookupCode(p.keyPoint.trim())?.keyPoint.code).filter((c): c is string => Boolean(c));
+/** The key points the question tests, main first, real codes only: its topic tags. With `letters`, those of these parts alone. */
+export function draftKeyPoints(draft: DrqDraft, letters?: readonly string[]): string[] {
+  const parts = [...draft.parts, draft.essay, ...draft.after].filter((_, i) => !letters || letters.includes(LETTERS[i] ?? String(i + 1)));
+  const codes = parts.map((p) => lookupCode(p.keyPoint.trim())?.keyPoint.code).filter((c): c is string => Boolean(c));
   return [...new Set(codes)];
 }
 
-/** The question filled into `fresh` (the store's own `create()` for `structured`). */
-export function fillDrq(draft: DrqDraft, opts: DrqBuildOptions): (fresh: Question) => Question {
+/** The question filled into `fresh` (the store's own `create()` for `structured`). `essayLetter`: what the essay's note calls it, when not its place here (`parts.ts`). */
+export function fillDrq(draft: DrqDraft, opts: DrqBuildOptions, essayLetter?: string): (fresh: Question) => Question {
   return (fresh) => {
     const q = fresh as StructuredQuestion;
     const before = pointParts(draft.parts, opts);
-    const essay = essayPart(draft.essay, LETTERS[before.length] ?? String(before.length + 1), opts);
+    const essay = essayPart(draft.essay, essayLetter ?? LETTERS[before.length] ?? String(before.length + 1), opts);
     const tags = draftKeyPoints(draft);
     return {
       ...q,

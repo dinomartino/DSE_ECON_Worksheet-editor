@@ -1072,5 +1072,8 @@ describe('inserting a block after another (§ the context menu)', () => {
     expect(insideSourceBody(worksheet, question.blocks[0].id)).toBe(false);
     // One source already beside the stem block — the next letter is B.
     expect(sourceCountAround(worksheet, question.blocks[0].id)).toBe(1);
+    // A part kept with Source D alone (k-1078): the next letter is E.
+    question.blocks.splice(question.blocks.indexOf(source), 1, createSourceBlock('D'));
+    expect(sourceCountAround(worksheet, question.blocks[0].id)).toBe(4);
   });
 });

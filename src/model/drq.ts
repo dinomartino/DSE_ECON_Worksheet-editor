@@ -77,9 +77,16 @@ export function createSourceOf(kind: SourceKind, letter = 'A'): Extract<ContentB
   return { ...createSourceBlock(letter), blocks: sourceBody(kind) };
 }
 
-/** The letter the next source in `blocks` takes: one past the sources already there. */
+/** The letter the next source in `blocks` takes: one past the last one there, which a part kept with Sources C and D alone (k-1078) can't be counted to. */
 export function nextLetterIn(blocks: readonly ContentBlock[]): string {
-  return nextSourceLetter(blocks.filter((block) => block.kind === 'source').length);
+  return nextSourceLetter(sourceLettersUsed(blocks));
+}
+
+/** How far down the alphabet a list's sources go: 2 for A and B, 4 for C and D alone. */
+export function sourceLettersUsed(blocks: readonly ContentBlock[]): number {
+  return blocks
+    .filter((block) => block.kind === 'source')
+    .reduce((used, block, i) => Math.max(used, i + 1, sourceLetter(block, i).charCodeAt(0) - 64), 0);
 }
 
 /**

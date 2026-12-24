@@ -5,11 +5,11 @@ import { contentKey } from '@/library/contentKey';
 import { installLocalStorage } from '@/library/bankTestKit';
 import { bi } from '@/model/text';
 import { createParagraphBlock } from '@/model/factories';
-import type { Question, Worksheet } from '@/model/types';
+import type { Question, StructuredQuestion, Worksheet } from '@/model/types';
 import { LocalStorageWorksheetStore } from '@/storage';
 import { ferryDraft, ferryPlan } from '@/test/drqFixture';
 import type { DrqChatDraft } from '../chat/chatTypes';
-import { drqRoot, keepDrq } from './keepDrq';
+import { drqPartsRoot, drqRoot, keepDrq, keepDrqParts } from './keepDrq';
 
 /** Keep in my 題庫 on a DRQ's card, on a real browser store; the DRQ is the made-up ferry one. */
 
@@ -129,5 +129,77 @@ describe('Undo', () => {
     await editKept((q) => (rootIdOf(q) === drqRoot({ id: 'd1' }) ? ({ ...q, tags: ['A.scarcity'] } as Question) : q));
     expect(await done!.undo!()).toBe(false);
     expect(await held()).toHaveLength(2);
+  });
+});
+
+describe('keeping some of its parts', () => {
+  const partOf = (q: Question) => (q as StructuredQuestion).parts.map((p) => p.marks);
+  /** `d` without its first part, as "leave out (a)" writes it. */
+  const without = (d: DrqDraft): DrqDraft => ({ ...d, parts: d.parts.slice(1) });
+
+  it('is a question of its own beside the whole DRQ, with an Undo that takes only it out', async () => {
+    const d = drq(ferryDraft());
+    await keepDrq(d, OPTS, io());
+    const done = await keepDrqParts(d, ['c'], OPTS, io());
+    expect(done?.kind).toBe('added');
+    const [whole, part] = await held();
+    expect(rootIdOf(whole)).toBe(drqRoot(d));
+    expect(rootIdOf(part)).toBe(drqPartsRoot(d, ['c']));
+    expect(rootIdOf(part)).not.toBe(rootIdOf(whole));
+    expect(partOf(part)).toEqual([4]);
+    expect(await done!.undo!()).toBe(true);
+    expect((await held()).map((q) => q.id)).toEqual([whole.id]);
+  });
+
+  it('twice is one copy; other parts, and the same one with another, are their own', async () => {
+    const d = drq(ferryDraft());
+    await keepDrqParts(d, ['c'], OPTS, io());
+    expect((await keepDrqParts(d, ['c'], OPTS, io()))?.kind).toBe('same');
+    await keepDrqParts(d, ['d'], OPTS, io());
+    await keepDrqParts(d, ['d', 'c'], OPTS, io());
+    expect((await held()).map(partOf)).toEqual([[4], [4], [4, 4]]);
+    expect(new Set((await held()).map(rootIdOf)).size).toBe(3);
+  });
+
+  it('all of them is the whole DRQ; none is nothing', async () => {
+    const d = drq(ferryDraft());
+    await keepDrqParts(d, ['a', 'b', 'c', 'd', 'e'], OPTS, io());
+    expect((await keepDrq(d, OPTS, io()))?.kind).toBe('same');
+    expect(await keepDrqParts(d, [], OPTS, io())).toBeUndefined();
+    expect(await held()).toHaveLength(1);
+  });
+
+  it('a changed part replaces its own copy, also after an earlier part was left out and its letter moved', async () => {
+    const harder = (x: DrqDraft): DrqDraft => ({ ...x, parts: x.parts.map((p, i) => (i === 2 ? { ...p, text: { en: 'Explain, with a diagram.', zh: '以圖解釋。' } } : p)) });
+    await keepDrqParts(drq(ferryDraft()), ['c'], OPTS, io());
+    const two = drq(ferryDraft(), harder(ferryDraft()));
+    expect((await keepDrqParts(two, ['c'], OPTS, io()))?.kind).toBe('replaced');
+    // Now (c) is (b), and the old (d) is (c): it must not take (c)'s place.
+    const three = drq(ferryDraft(), harder(ferryDraft()), without(harder(ferryDraft())));
+    expect((await keepDrqParts(three, ['b'], OPTS, io()))?.kind).toBe('same');
+    expect((await keepDrqParts(three, ['c'], OPTS, io()))?.kind).toBe('added');
+    expect(await held()).toHaveLength(2);
+  });
+
+  it('a copy the teacher edited is left, and the new version goes in beside it', async () => {
+    await keepDrqParts(drq(ferryDraft()), ['e'], OPTS, io());
+    await editKept(reworded);
+    const again = drq(ferryDraft(), { ...ferryDraft(), essay: { ...ferryDraft().essay, lead: { en: 'New lead.', zh: '新引言。' } } });
+    expect((await keepDrqParts(again, ['e'], OPTS, io()))?.kind).toBe('beside');
+    expect(await held()).toHaveLength(2);
+  });
+
+  it('a part added by a change is not the one whose letter it took', async () => {
+    const d = ferryDraft();
+    const added: DrqDraft = { ...d, parts: [{ ...d.parts[0], text: { en: 'State one cost.', zh: '寫出一項成本。' } }, ...d.parts] };
+    await keepDrqParts(drq(d), ['a'], OPTS, io());
+    expect((await keepDrqParts(drq(d, added), ['a'], OPTS, io()))?.kind).toBe('added');
+    expect((await keepDrqParts(drq(d, added), ['b'], OPTS, io()))?.kind).toBe('same');
+  });
+
+  it('a saved list whose versions point at themselves still keeps', async () => {
+    const d = drq(ferryDraft(), changed());
+    d.versions[1].from = 1;
+    expect((await keepDrqParts(d, ['a'], OPTS, io()))?.kind).toBe('added');
   });
 });

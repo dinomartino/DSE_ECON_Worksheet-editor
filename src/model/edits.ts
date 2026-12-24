@@ -1,5 +1,6 @@
 import { withAnswerKeyLayout, withAnswerKeyText } from './answerKeyLayout';
 import { answerBlocksOf, withAnswerBlocks, type AnswerOwner } from './answerBlocks';
+import { sourceLettersUsed } from './drq';
 import { findCoverLine, setCoverLineFormat, setCoverLineText } from './cover';
 import type {
   AnswerGraph,
@@ -723,15 +724,15 @@ export function insideSourceBody(worksheet: Worksheet, blockId: string): boolean
 }
 
 /**
- * How many source panels already share a list with this block — the seed for the
- * next panel's letter, mirroring the sidebar strip's own count. A source cannot
- * nest, so counting `kind === 'source'` in the flattened containing list counts
- * exactly the top-level panels.
+ * How many Source letters the list holding this block has used — the seed for the
+ * next panel's letter, as the sidebar strip counts them (`drq.ts:sourceLettersUsed`:
+ * a part kept with Sources C and D alone has used four). A source cannot nest, so
+ * the containing list's own blocks are exactly the panels.
  */
 export function sourceCountAround(worksheet: Worksheet, blockId: string): number {
   for (const blocks of documentBlockLists(worksheet)) {
     if (blocks.some((block) => block.id === blockId)) {
-      return blocks.filter((block) => block.kind === 'source').length;
+      return sourceLettersUsed(blocks);
     }
   }
   return 0;

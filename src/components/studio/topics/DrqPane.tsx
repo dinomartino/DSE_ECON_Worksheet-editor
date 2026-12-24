@@ -144,6 +144,7 @@ export function DrqPane({ store, ways }: { store: TopicChatStore; ways: DrqWaysO
                   store,
                   papers: ways.papers,
                   addTo: (paper) => ways.addTo(x, language, paper),
+                  partsKept: [...kept.keys()].filter((root) => root.startsWith(`${drqRoot(x)}-`)).length,
                   ...(row ? { show: () => ways.showInBank?.(row.docId, row.questionId) } : {}),
                 }}
               />

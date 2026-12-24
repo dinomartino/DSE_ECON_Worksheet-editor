@@ -14,6 +14,13 @@ a version heading is edited afterwards.
 
 ### Added
 
+- **Keep only some parts of an AI-written DRQ, in preview.** "Keep a part…" on a DRQ's card saves the parts you tick as
+  one question in your 題庫, with only the Sources they need, their answers and marking scheme. Sources keep their own
+  letters: a part on Source C still says Source C. Parts are lettered from (a) again, in the wording and the essay's
+  note too. If a part uses the answer to another, the card says so and offers to add it. Parts kept separately each have
+  their own copy of a Source; parts ticked together print it once. In preview builds only for now.
+  <!-- zh: **只存入 AI 擬寫資料回應題的部分分題（預覽）。** 資料回應題卡上的「只存部分分題…」會把你選取的分題存成題庫內的一條題目，只連同所需的資料、答案及評卷參考。資料字母不變：用到資料C的分題仍寫作資料C。分題則由 (a) 重新編排，題目文字及短文題的說明亦會跟隨更新。如某分題會用到另一分題的答案，題目卡會提醒你並可一併加入。分開存入的分題各有一份資料；一併選取的分題只印一次。暫時只在預覽版提供。 -->
+
 - **Write a DRQ with no paper, in preview.** In the studio's DRQ tab, "Put it in" now starts on "No paper: write it
   here". The plan, the DRQ and every change stay in that tab and are saved with the topic, so you can close the app and
   go on later. Each topic in the list says how far it is, and whether its DRQ is in your 題庫. When it is ready, keep it
@@ -94,6 +101,10 @@ a version heading is edited afterwards.
   <!-- zh: **在題庫更容易找到資料回應題。** 題目列現會標明「資料回應題」及分題數目，不再只寫 LQ。只有一個分題的資料回應題會顯示該分題的文字，而不是每條資料回應題都相同的開首句。 -->
 
 ### Fixed
+
+- **A new Source no longer repeats a letter.** In a question whose Sources are C and D, or A and C after you deleted B,
+  "Source" now adds the next letter after the last one instead of a second C.
+  <!-- zh: **新增資料時字母不再重複。** 如題目只有資料C及D，或刪去資料B後餘下資料A及C，按「資料」加入時會順着最後一個字母編排，不會再出現兩個資料C。 -->
 
 - **"Not yet" stays on a topic until a question covers it.** In "Pick a question to write like", adding one
   question without a topic tag used to clear every "Not yet" badge on its tab. Now each badge goes only when the paper

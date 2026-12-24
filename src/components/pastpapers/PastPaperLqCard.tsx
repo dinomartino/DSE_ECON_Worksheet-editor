@@ -45,12 +45,14 @@ export function SchemeButton({ open, facts, onToggle }: { open: boolean; facts: 
  * A whole question's parts, each a switch (k-0830): take the question whole, or only the parts
  * ticked ("Q12(a), (c)"); its Sources always come along. `taken` undefined = every part.
  */
-export function PartChips({ parts, taken, none = false, onToggle, className = '' }: {
+export function PartChips({ parts, taken, none = false, onToggle, title, className = '' }: {
   parts: readonly WholePart[];
   taken: readonly string[] | undefined;
   /** Nothing is picked yet: every switch reads off. */
   none?: boolean;
   onToggle: (letter: string) => void;
+  /** What a tick does, where the Sources don't all come along. */
+  title?: string;
   className?: string;
 }) {
   const m = useMessages(PAST_PAPER_MESSAGES);
@@ -66,7 +68,7 @@ export function PartChips({ parts, taken, none = false, onToggle, className = ''
           type="button"
           aria-pressed={on(part.letter)}
           aria-label={m.takePart(part.letter, part.marks)}
-          title={m.takePartTitle}
+          title={title ?? m.takePartTitle}
           onClick={() => onToggle(part.letter)}
           data-pastpaper-part={part.letter}
           className={`cursor-pointer rounded-md border px-1.5 py-0.5 tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${
