@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { formatCredits } from '@/components/settings/sections/aiSection/MentorAccountCard';
 import { PastPaperSheet } from '@/components/pastpapers/PastPaperSheet';
 import { useMessages, useUiLanguage } from '@/i18n/language';
@@ -156,6 +156,8 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
     if (!result.ok) notify({ id: 'drq-not-added', tone: 'info', body: result.reason === 'readOnly' ? m.readOnly : m.notAdded });
   };
   const [keeping, setKeeping] = useState(false);
+  /** The last keep's Undo: pressing Keep again (or a double-click) says "already there" and must not lose it. */
+  const undoKeep = useRef<() => Promise<boolean>>(undefined);
   const keep = async () => {
     setKeeping(true);
     const say = (tone: 'success' | 'info' | 'error', body: string, undo?: () => Promise<boolean>) =>
@@ -170,7 +172,8 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
       if (!done) return;
       const bank = worksheetTitle(done.bank);
       const words = { added: m.kept(item.marks ?? 0, bank), replaced: m.keptAgain(bank), beside: m.keptBeside(bank), same: m.keptSame(bank) };
-      say(done.kind === 'same' ? 'info' : 'success', words[done.kind], done.undo);
+      if (done.undo) undoKeep.current = done.undo;
+      say(done.kind === 'same' ? 'info' : 'success', words[done.kind], undoKeep.current);
     } catch {
       say('error', m.keepFailed);
     } finally {
