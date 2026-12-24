@@ -6,8 +6,8 @@
 #
 # As a teacher would: mount the .dmg, copy the app out, open it. It must put a window on screen
 # within WAIT_S and still be running, window open, SETTLE_S later. The window comes from Rust, so
-# a blank page would pass: whether the page ran (it writes localStorage) is only a warning until
-# one release has shown the file appears on GitHub's Macs. macOS bash is 3.2.
+# a blank page would show one too: the page must also have run (it writes localStorage, seen on
+# both of GitHub's Macs in v1.0.2). macOS bash is 3.2.
 set -euo pipefail
 
 WAIT_S=${WAIT_S:-90}      # the first start of the Intel build waits for Rosetta's translation
@@ -91,5 +91,5 @@ echo "Still running $SETTLE_S s later."
 if [ -n "$(find "$DATA" -name '*localstorage*' 2>/dev/null | head -1)" ]; then
   echo 'The page ran: it saved to localStorage.'
 else
-  echo "::warning::The app's window opened, but nothing shows that its page ran. Open the .dmg on a Mac before publishing."
+  fail 'its window opened, but nothing shows that its page ran (it may be blank)'
 fi

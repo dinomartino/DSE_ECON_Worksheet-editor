@@ -16,25 +16,16 @@ a version heading is edited afterwards.
 
 ### Added
 
-- **Take a whole DRQ, or only some of its parts, side by side.** Wherever a data-response question goes into a paper,
-  one button takes the whole question and the letters beside it take only the parts you want, with the Sources those
-  parts need. Every Source keeps its letter, parts already in your paper cannot be added twice, and you are told when a
-  part uses the answer to an earlier one. In the past paper bank a part now brings only the Sources it needs, not all of
-  them. In My questions 題庫 and on a new DRQ's card this is in the preview for now.
-  <!-- zh: **加入整條 DRQ，或只加入部分分題，兩個選擇並列。** 凡是把資料回應題放入試卷，都可一按加入整條題目，或在旁邊選取所需分題，並連同這些分題所需的資料一併加入。資料的字母維持不變，試卷已有的分題不會重複加入；如分題會用到前面分題的答案，亦會提示你。在歷屆試題庫，只選部分分題時，現在只會加入所需資料，不再加入全部資料。題庫及新擬 DRQ 題目卡上的這項功能暫時只限預覽版。 -->
+- **Take a whole DRQ, or only some of its parts, from 題庫 and from a new DRQ's card, in preview.** As in the past
+  paper bank: one button takes the whole question, and the letters beside it take only the parts you want, with the
+  Sources those parts need. In preview builds only for now.
+  <!-- zh: **從題庫及新擬 DRQ 題目卡加入整條 DRQ，或只加入部分分題（預覽）。** 與歷屆試題庫一樣：可一按加入整條題目，或在旁邊選取所需分題，並連同這些分題所需的資料一併加入。暫時只在預覽版提供。 -->
 
 - **Write a DRQ with no paper, in preview.** In the studio's DRQ tab, "Put it in" now starts on "No paper: write it
   here". The plan, the DRQ and every change stay in that tab and are saved with the topic, so you can close the app and
   go on later. Each topic in the list says how far it is, and whether its DRQ is in your 題庫. When it is ready, keep it
   in 題庫 or add it to a paper. With no article, describe the DRQ you want instead. In preview builds only for now.
   <!-- zh: **毋須試卷也可擬寫資料回應題（預覽）。** 在擬題工作室的 DRQ 分頁，「放入」現預設為「不放入試卷：在此擬寫」。計劃、題目及每次修改都留在該分頁，並隨題材儲存，關閉程式後可繼續。題材清單會顯示每個題材的進度，以及其 DRQ 是否已存入題庫。完成後可存入題庫或加入試卷。沒有報道時，可直接說明想要的 DRQ。暫時只在預覽版提供。 -->
-
-- **See the real question a draft is close to, beside the draft.** When ✦ Write says a long question is very close to a
-  real one, the question's name is now a button. It opens that question next to your draft, each with its tables or
-  diagrams, parts, marks and marking scheme, so you can compare the two; in a narrow window one stands under the other.
-  It works for past paper questions and your own, and for MC drafts with the same warning. It is only for reading:
-  close it and you are back where you were, with nothing changed. If the question can't be loaded, it says why.
-  <!-- zh: **草稿與真實題目相似時，可並排比較。** 當 ✦ 擬題提示一條長題目與真實題目非常相似，該題的名稱現在是一個按鈕。按下後，該題會與你的草稿並排顯示，兩者均附表格或圖、分題、分數及評卷參考，方便比較；視窗較窄時則上下排列。歷屆試題和你自己的題目都適用，有同樣提示的 MC 草稿亦可使用。這裏只供閱讀：關閉後會返回原來位置，不會更改任何內容。如未能載入該題，會說明原因。 -->
 
 - **Keep an AI-written DRQ in your 題庫, in preview.** A finished DRQ's card now has "Keep in my 題庫": the whole
   question, its Sources, answers and marking scheme are saved in your question bank without going into a paper. Undo is
@@ -64,20 +55,6 @@ a version heading is edited afterwards.
   the figures of a DRQ from the news, the Source's printed credit says "(figures changed for this exercise)". When a
   part's marks change, its marking scheme is asked to match. In preview builds only for now.
   <!-- zh: **用文字修改 AI 擬寫的資料回應題任何部分，放入試卷後亦可（預覽）。** 題目卡現會說明做法，並按該題舉例：「把(c)改難一點」、「把(b)改為 5 分」、「把資料B改為折線圖」。接受題目後，以及重新開啟試卷後均可使用：在 ✦ 擬寫中提出，或在該題按「修改」。新版本會先留在題目卡上，按「放入第 n 題」後才放入，而且只放入改動的部分；你在其他地方的修改會保留，按一次 ⌘Z 即可取消。如會覆蓋你自行輸入的內容，題目卡會先指出位置。修改根據新聞擬寫的 DRQ 的數字後，該資料列印的來源會註明「（數字經改動）」。更改分題分數時，會同時要求評卷參考配合。暫時只限預覽版。 -->
-
-- **Whole data-response questions in the past paper bank, by year.** In Past paper bank 歷屆試題庫 → By year, the new
-  LQ switch lists HKDSE data-response questions as printed: every Source with its letter and caption, every part, and
-  HKEAA's marks and marking scheme. Add the whole question, or tick only the parts you want; the Sources they need come
-  along. Parts already in your paper are marked. They appear once the updated bank is published.
-  <!-- zh: **歷屆試題庫可按年份加入整條資料回應題。** 在歷屆試題庫 →「按年份」，新增的 LQ 選項會列出 HKDSE 的資料回應題，與試卷所印一樣：每項資料連字母及標題、每個分題，以及考評局的分數和評卷參考。可加入整條題目，或只剔選所需分題，並連同所需資料一併加入。工作紙已有的分題會標示出來。更新後的題庫發布後便會出現。 -->
-
-- **Every long question by year, in the bank and in the reference picker.** Choose LQ and By year together: a year
-  lists all its long questions in number order. A question whose parts are filed under different topics shows them
-  together under its number, and data-response questions show whole. This works in Past paper bank 歷屆試題庫, in the
-  editor's 題庫 tab and when you choose a past paper question as a reference, where LQ used to send you back to By
-  topic. The picker also opens again on MC or LQ, whichever you chose last, and
-  shows clearly which of By topic and By year is on. **Marks ≤** works by year too.
-  <!-- zh: **題庫及選擇參考題目時，均可按年份瀏覽所有長題目。** LQ 與「按年份」現可一併選用：每個年份按題號列出全部長題目。分題屬不同課題的題目，會在同一題號下一併列出；資料回應題則整條顯示。歷屆試題庫、編輯器的「題庫」分頁，以及選擇歷屆試題作參考時均適用；以往在選擇參考題目時按 LQ，會跳回「按課題」。再次開啟選擇視窗時，亦會保留你上次所選的 MC 或 LQ，並清楚顯示現正「按課題」還是「按年份」。**分 ≤** 亦可按年份使用。 -->
 
 - **DRQ, a preview.** In the Question studio, the DRQ tab starts from a real event: paste a link to
   an article (the desktop app reads that one page from your own computer), paste its text, or add a screenshot, and a
@@ -110,6 +87,44 @@ a version heading is edited afterwards.
   writes another from the same plan. Say what to change in your own words ("Make (c) plainer"): only that is written
   again, the rest stays word for word, and the chat tells you if anything else had to move with it. In preview builds only for now.
   <!-- zh: **在 ✦ 擬寫對話擬寫整條資料回應題（預覽）。** 在長題目試卷的對話中要求一條 DRQ（例如「出一條 DRQ，關於渡輪加價」），或直接描述（例如「用四項資料出一條題，最後比較兩項策略」），AI 會先列出計劃：資料、分題，以及每個分題的課題要點和分數。你可以修改計劃的任何部分，然後按「擬寫題目」。完成後可查看按列印樣式顯示的資料、附分數的分題、評卷參考，以及「資料與事實」分頁，列明哪些數字由你提供、哪些屬虛構。需要你留意的地方會一直顯示在卡片上。按「接受」便會一次過加入試卷（可一步復原），並附 AI 製作標籤；「再試一次」會按同一計劃重新擬寫。你也可以用自己的說法提出修改（例如「把(c)寫得淺白一點」）：AI 只會重寫該部分，其餘逐字不變；如有其他部分須一併改動，對話會逐一列明。暫時只在預覽版本提供。 -->
+
+### Fixed
+
+- **A whole DRQ picked as the reference, with nothing typed, plans a DRQ, in preview.** In ✦ Write it used to plan an
+  ordinary long question. The plan still waits for Go, and MC, LQ or DRQ can be changed on it. In preview builds only
+  for now.
+  <!-- zh: **以整條資料回應題作參考而沒有輸入文字時，會計劃一條資料回應題（預覽）。** 在 ✦ 擬題中，以往會計劃成普通長題目。計劃仍會等你按「開始」，亦可在計劃卡上改選 MC、LQ 或資料回應題。暫時只在預覽版提供。 -->
+
+## 1.0.2 — 2026-12-24
+
+### Added
+
+- **Take a whole data-response question from the past paper bank, or only some of its parts.** One button takes the
+  whole question, and the letters beside it take only the parts you want. A part now brings only the Sources it needs,
+  not all of them, and every Source keeps its letter. Parts already in your paper cannot be added twice, and you are
+  told when a part uses the answer to an earlier one.
+  <!-- zh: **從歷屆試題庫加入整條資料回應題，或只加入部分分題。** 可一按加入整條題目，或在旁邊選取所需分題。只選部分分題時，現在只會加入這些分題所需的資料，不再加入全部資料，而資料的字母維持不變。試卷已有的分題不會重複加入；如分題會用到前面分題的答案，亦會提示你。 -->
+
+- **See the real question a draft is close to, beside the draft.** When ✦ Write says a long question is very close to a
+  real one, the question's name is now a button. It opens that question next to your draft, each with its tables or
+  diagrams, parts, marks and marking scheme, so you can compare the two; in a narrow window one stands under the other.
+  It works for past paper questions and your own, and for MC drafts with the same warning. It is only for reading:
+  close it and you are back where you were, with nothing changed. If the question can't be loaded, it says why.
+  <!-- zh: **草稿與真實題目相似時，可並排比較。** 當 ✦ 擬題提示一條長題目與真實題目非常相似，該題的名稱現在是一個按鈕。按下後，該題會與你的草稿並排顯示，兩者均附表格或圖、分題、分數及評卷參考，方便比較；視窗較窄時則上下排列。歷屆試題和你自己的題目都適用，有同樣提示的 MC 草稿亦可使用。這裏只供閱讀：關閉後會返回原來位置，不會更改任何內容。如未能載入該題，會說明原因。 -->
+
+- **Whole data-response questions in the past paper bank, by year.** In Past paper bank 歷屆試題庫 → By year, the new
+  LQ switch lists HKDSE data-response questions as printed: every Source with its letter and caption, every part, and
+  HKEAA's marks and marking scheme. Add the whole question, or tick only the parts you want; the Sources they need come
+  along. Parts already in your paper are marked.
+  <!-- zh: **歷屆試題庫可按年份加入整條資料回應題。** 在歷屆試題庫 →「按年份」，新增的 LQ 選項會列出 HKDSE 的資料回應題，與試卷所印一樣：每項資料連字母及標題、每個分題，以及考評局的分數和評卷參考。可加入整條題目，或只剔選所需分題，並連同所需資料一併加入。工作紙已有的分題會標示出來。 -->
+
+- **Every long question by year, in the bank and in the reference picker.** Choose LQ and By year together: a year
+  lists all its long questions in number order. A question whose parts are filed under different topics shows them
+  together under its number, and data-response questions show whole. This works in Past paper bank 歷屆試題庫, in the
+  editor's 題庫 tab and when you choose a past paper question as a reference, where LQ used to send you back to By
+  topic. The picker also opens again on MC or LQ, whichever you chose last, and
+  shows clearly which of By topic and By year is on. **Marks ≤** works by year too.
+  <!-- zh: **題庫及選擇參考題目時，均可按年份瀏覽所有長題目。** LQ 與「按年份」現可一併選用：每個年份按題號列出全部長題目。分題屬不同課題的題目，會在同一題號下一併列出；資料回應題則整條顯示。歷屆試題庫、編輯器的「題庫」分頁，以及選擇歷屆試題作參考時均適用；以往在選擇參考題目時按 LQ，會跳回「按課題」。再次開啟選擇視窗時，亦會保留你上次所選的 MC 或 LQ，並清楚顯示現正「按課題」還是「按年份」。**分 ≤** 亦可按年份使用。 -->
 
 ### Changed
 
@@ -148,11 +163,6 @@ a version heading is edited afterwards.
 - **The last line of a marking scheme stays inside its card.** On some long questions in the past paper bank and the
   reference picker, a last line such as "max: 2" hung over the bottom edge of the white card.
   <!-- zh: **評卷參考的最後一行不再超出題目卡。** 在歷屆試題庫及選取參考題目時，部分長題目的最後一行（例如「最高：2」）會超出白色題目卡的下緣，現已修正。 -->
-
-- **A whole DRQ picked as the reference, with nothing typed, plans a DRQ, in preview.** In ✦ Write it used to plan an
-  ordinary long question. The plan still waits for Go, and MC, LQ or DRQ can be changed on it. In preview builds only
-  for now.
-  <!-- zh: **以整條資料回應題作參考而沒有輸入文字時，會計劃一條資料回應題（預覽）。** 在 ✦ 擬題中，以往會計劃成普通長題目。計劃仍會等你按「開始」，亦可在計劃卡上改選 MC、LQ 或資料回應題。暫時只在預覽版提供。 -->
 
 - **A new Source no longer repeats a letter.** In a question whose Sources are C and D, or A and C after you deleted B,
   "Source" now adds the next letter after the last one instead of a second C.

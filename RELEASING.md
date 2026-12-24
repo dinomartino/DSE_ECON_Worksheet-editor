@@ -211,15 +211,13 @@ warning. That is the notarisation working.
 
 After the build, each Mac job runs `scripts/mac-app-starts.sh`: it mounts the `.dmg`, copies the
 app out, opens it, and fails unless a window appears within 90 seconds and is still there 15
-seconds later. The files are already in the draft by then, so a failure shows as a **red run**, not
+seconds later and its page has run (it saved to localStorage). The files are already in the draft by then, so a failure shows as a **red run**, not
 as a missing file (that slice has no `SHA256SUMS`): fix it and ship a new version. It adds about a
 minute per Mac job and lives in `release.yml` only, never in `ci.yml` (user u-g3fa).
 
-It proves that the app starts, not that every screen works. A **warning** in the run, "nothing
-shows that its page ran", means a possible blank window: open the `.dmg` on a Mac before
-publishing. If the first release with this step doesn't show the warning, change it to a failure
-in the script. The Windows app isn't opened. Re-running v1.0.1's failed jobs uses the workflow as
-tagged, which has no such step.
+It proves that the app starts, not that every screen works. "Nothing shows that its page ran" was
+only a warning in v1.0.2, the first release with this step; both Macs passed it, so it fails the
+run now. The Windows app isn't opened.
 
 ### Checking a download (build attestations)
 
