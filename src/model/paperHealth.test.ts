@@ -362,6 +362,7 @@ describe('checkPaper', () => {
         const finding = checkPaper(worksheet, { language }).findings.find((f) => f.id === 'swapped');
         expect(finding).toMatchObject({ severity: 'warn', args: { n: 2 } });
         expect(finding?.questions?.map((q) => q.label)).toEqual(['Q2']);
+        expect(finding?.boxes).toEqual([{ words: 'Mock exam' }, { label: 'Q2', words: 'Firms' }]);
       }
       expect(checkPaper(worksheet).untranslated).toBe(0);
     });

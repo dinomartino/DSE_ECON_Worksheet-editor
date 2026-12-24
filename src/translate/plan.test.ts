@@ -81,6 +81,7 @@ describe('planFromSlots', () => {
     const fill = planFromSlots('ws', [swapped, stem], paper, options());
     expect([...fill.jobs.values()].flatMap((j) => j.slots.map((s) => s.path))).toEqual([stem.path]);
     expect(fill.copies).toEqual([]);
+    expect(fill.kept).toEqual([swapped.path]);
     expect(fill.chunks[0].groups[0].context).toEqual([]);
     // Re-translate English would send 'Firms' as Chinese and write over the English box.
     const english = planFromSlots('ws', [swapped], scope, options({ retranslate: 'en' }));

@@ -619,6 +619,15 @@ describe('Fill leaves other English under 中文, counts it and marks it (k-1095
     });
   }
 
+  it('counts a swapped box among them', async () => {
+    load(paperOf([['Households', 'Consumers'], ['廠商', 'Firms'], ['Government', '']]));
+    const outcome = await translateVerb('zh', false, depsWith(translator())).run(ctx(ZH), io());
+    if (outcome.kind !== 'inserted') throw new Error(outcome.kind);
+    expect(outcome.summary).toContain('left 2 中文 boxes with different English');
+    expect(outcome.items.filter((item) => item.kicker === 'Left as it is').map((c) => c.source)).toEqual(['Households', '廠商']);
+    expect(boxes()).toEqual(expect.arrayContaining(['Households|Consumers', '廠商|Firms']));
+  });
+
   it('the badge leaves them out, Re-translate English is not offered, and alone they offer no Fill', () => {
     load(paper());
     // The copy, 'Government' and 'Trade'.

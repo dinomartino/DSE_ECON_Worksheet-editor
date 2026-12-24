@@ -113,9 +113,9 @@ export function planFromSlots(
     let replacing = target !== null && !isRichTextEmpty(slot.text[target]);
     // Swapped boxes, and other English under 中文, hold no 中文 to translate into English:
     // taking it as one would write over the English box (k-1095).
-    const otherEnglish = otherEnglishOnZh(slot.text);
-    const noSource = options.retranslate === 'en' && (otherEnglish || swappedSides(slot.text));
-    if (otherEnglish && !options.retranslate && options.directions.toZh) kept.push(slot.path);
+    const englishLeft = otherEnglishOnZh(slot.text) || swappedSides(slot.text);
+    const noSource = options.retranslate === 'en' && englishLeft;
+    if (englishLeft && !options.retranslate && options.directions.toZh) kept.push(slot.path);
     if (!target && options.retranslate && !noSource && scope.kind !== 'paper' && both(slot)) {
       target = options.retranslate;
       replacing = true;

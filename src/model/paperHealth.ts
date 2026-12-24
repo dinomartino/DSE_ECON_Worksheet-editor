@@ -221,6 +221,12 @@ export function checkPaper(
     return refs.length > 0 ? { questions: refs } : {};
   };
   const questionsOf = (slots: typeof gaps) => slots.flatMap((slot) => (slot.questionId === undefined ? [] : [slot.questionId]));
+  /** Each box by its 中文 words, the English that Fill left there. */
+  const boxesOf = (slots: typeof gaps) =>
+    slots.map((slot) => {
+      const label = entries.find((e) => e.ref.questionId === slot.questionId)?.ref.label;
+      return { ...(label ? { label } : {}), words: plain(slot.text.zh) };
+    });
   // Fill leaves swapped boxes and other English under 中文 alone (k-1095), so this is where
   // the paper says so.
   const prints = (slot: TextSlot) =>
@@ -233,6 +239,7 @@ export function checkPaper(
       severity: 'warn',
       message: `${plural(swapped.length, 'text has', 'texts have')} Chinese in the English box and English in the 中文 box.`,
       args: { n: swapped.length },
+      boxes: boxesOf(swapped),
       ...refsFor(questionsOf(swapped)),
     });
   }
@@ -245,10 +252,7 @@ export function checkPaper(
         severity: 'warn',
         message: `${plural(other.length, '中文 box holds', '中文 boxes hold')} English that differs from the English box. Fill leaves ${other.length === 1 ? 'it' : 'them'}.`,
         args: { n: other.length },
-        boxes: other.map((slot) => {
-          const label = entries.find((e) => e.ref.questionId === slot.questionId)?.ref.label;
-          return { ...(label ? { label } : {}), words: plain(slot.text.zh) };
-        }),
+        boxes: boxesOf(other),
         ...refsFor(questionsOf(other)),
       });
     }

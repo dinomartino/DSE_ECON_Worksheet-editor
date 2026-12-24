@@ -86,7 +86,7 @@ export interface TranslationPlan {
    *  `writesFor` fills them from the glossary, or drops them without one. */
   worded?: ReadonlyMap<TextPath, string>;
   /** 中文 boxes Fill 中文 leaves because their English differs from the English box
-   *  (`otherEnglishOnZh`, k-1095): the result counts and marks them. */
+   *  (`otherEnglishOnZh`, or `swappedSides`; k-1095): the result counts and marks them. */
   kept?: readonly TextPath[];
   chunks: Chunk[];
   counts: PlanCounts;
