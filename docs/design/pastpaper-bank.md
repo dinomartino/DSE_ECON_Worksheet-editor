@@ -621,8 +621,17 @@ v0.11.1 and v0.11.2 read the made-up pack exactly as without `lq`, and would dow
   topic / By year on the screen, under the view switch in the 題庫 tab, drawn only when the list
   has an `lq` block. LQ lists `lq.topics` in the same topic picker (A–J); switching keeps the
   topic when the other kind has it. Arrange reads MC only for now.
-- **By year → LQ: whole questions** (k-0830): the switch shows in By year when the list has `lq.whole`. The
-  year list then holds only the years with a whole question; its card says DRQ, its Sources and marks, draws the
+- **By year → LQ: every long question** (k-1083, user u-lqct): a year lists its long questions in number order,
+  from `lq.search` and `lq.whole` alone (`src/pastpapers/years.ts:longByYear`). A question held whole shows whole;
+  any other shows its By-topic excerpts together under its number
+  (`src/components/pastpapers/PastPaperQuestionGroup.tsx:PastPaperQuestionGroup`), never merged into one question:
+  each excerpt was edited to stand alone, and in 95 of the 134 questions split over topics the openings differ.
+  So a pick, a copy or a reference is the same item as By topic. Years and counts count questions, not cards. The
+  studio's reference picker lists the same way and never leaves By year for LQ. It offers a whole DRQ only to a
+  caller that can plan a DRQ (`takesDrq`), always lists the DRQ's By-topic parts under it, and says why when the
+  whole one is not offered: the LQ writer writes no Sources and at most five parts.
+  Proof: `src/pastpapers/years.test.ts`, `scripts/pastpaper-longyears-verify.mjs` (made-up or live pack).
+- **Whole questions in By year** (k-0830), from `lq.whole`. Its card says DRQ, its Sources and marks, draws the
   paper as printed and has the Marking scheme button. Part chips (a), (b)… take some of its parts: the opening line
   and every Source stay, and the copy is `Q12(a), (c)` like an excerpt (`src/pastpapers/whole.ts:takeParts`). A
   part the paper already holds counts as held, whichever way it came. By topic is unchanged: excerpts only.
@@ -721,8 +730,7 @@ the folder (served under `public/pastpaper-bank/`, never committed).
 The editor's 題庫 tab searches the open topic only (the screen searches every topic). A
 passage inserted for one question and later its partner is two copies of the passage.
 
-Long questions (§ Long questions), still to come: By year for the long questions that are not DRQs,
-Arrange for LQ, paste import of "any N" / "first N only" / OR, and the exporter writing
+Long questions (§ Long questions), still to come: Arrange for LQ, paste import of "any N" / "first N only" / OR, and the exporter writing
 `lq/` (being built outside this repo). On an iPhone, Add to still opens the paper editor, whose
 phone layout is not fixed. A plain-text scheme's notation is laid out on the card only: an
 inserted copy prints it as written.

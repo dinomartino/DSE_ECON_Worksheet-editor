@@ -209,15 +209,20 @@ export const PAST_PAPER_MESSAGES = defineMessages({
   marks: { en: (n: number) => (n === 1 ? '1 mark' : `${n} marks`), zh: (n: number) => `${n} 分` },
   // A long question's card (design § 3.2 items 2 and 4, k-0784).
   partOf: { en: (n: number) => `part of a ${n}-part question`, zh: (n: number) => `全題共 ${n} 個分題，此為其中部分` },
-  // By year → LQ: whole data-response questions (k-0830). DRQ stays English, as MC and LQ do.
+  // By year → LQ: every long question, a DRQ whole (k-0830, k-1083). DRQ stays English, as MC and LQ do.
   drqSources: {
     en: (first: string, last: string) => (first === last ? `DRQ · Source ${first}` : `DRQ · Sources ${first} to ${last}`),
     zh: (first: string, last: string) => (first === last ? `DRQ · 資料 ${first}` : `DRQ · 資料 ${first} 至 ${last}`),
   },
   drq: { en: 'DRQ', zh: 'DRQ' },
   wholeNote: {
-    en: 'By year lists whole data-response questions (DRQ), with every Source. Other long questions are under By topic.',
-    zh: '「按年份」列出完整的資料回應題（DRQ），附全部資料。其他長題目在「按課題」。',
+    en: 'Long questions in question order. Parts filed under different topics are shown together; a DRQ the bank holds whole is shown whole, with every Source.',
+    zh: '長題目按題號排列。分屬不同課題的分題會放在一起；題庫收錄了全題的資料回應題（DRQ）會完整列出，附全部資料。',
+  },
+  /** A long question's cards by year, under its number. */
+  partsFromTopics: {
+    en: (topics: number) => `Its parts are filed under ${topics === 1 ? '1 topic' : `${topics} topics`}.`,
+    zh: (topics: number) => `各分題共屬 ${topics} 個課題。`,
   },
   takeParts: { en: 'Parts to take', zh: '選取分題' },
   takePart: { en: (letter: string, marks: number) => `Part (${letter}), ${marks === 1 ? '1 mark' : `${marks} marks`}`, zh: (letter: string, marks: number) => `分題 (${letter})，${marks} 分` },

@@ -1,4 +1,4 @@
-import { matchItem, paperKey, papersOf, sittingKey, type PaperChoice, type PastPaperQuery, type SourceInfo } from './pack';
+import { LQ_WHOLE_PREFIX, matchItem, paperKey, papersOf, sittingKey, type PaperChoice, type PastPaperQuery, type SourceInfo } from './pack';
 
 /**
  * The Past paper bank by year (k-0497, user u-nlb5): every paper the bank holds under its exam
@@ -105,6 +105,39 @@ export function yearSelection(
     : // No year at all (nothing listed): a sitting no tag has, so nothing matches.
       { words: filters.words, sitting: sitting?.key ?? '-', ...(paper ? { paper } : {}) };
   return { groups, ...(sitting ? { sitting } : {}), ...(paper ? { paper } : {}), query };
+}
+
+/**
+ * Long questions by year (k-1083, user u-lqct). The bank files a long question by topic in
+ * excerpts, so one question is several rows; a data-response question it also holds whole
+ * (`lq.whole`) is one more. By year reads a question at a time: these put the rows back
+ * together by their tag, with nothing the list does not already say.
+ */
+
+/** Whether an entry or item is a question the bank holds whole (`lqw:DSE2021/P2/Q12`), not a topic's excerpt. */
+export const isWholeQuestion = (entry: { topicId: string }) => entry.topicId.startsWith(LQ_WHOLE_PREFIX);
+
+/** The year's rows: the whole questions, and the excerpts of every other one (`parts`: of the whole ones too, after them). */
+export function longByYear<T extends { source: Pick<SourceInfo, 'tag'> }>(excerpts: readonly T[], whole: readonly T[], parts = false): T[] {
+  const held = new Set(whole.map((row) => row.source.tag));
+  return [...whole, ...(parts ? excerpts : excerpts.filter((row) => !held.has(row.source.tag)))];
+}
+
+/** One row for each question, the first of its tag: what a year's counts count. */
+export function onePerQuestion<T extends { source: Pick<SourceInfo, 'tag'> }>(rows: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return rows.filter((row) => !seen.has(row.source.tag) && seen.add(row.source.tag));
+}
+
+/** Entries in question order, cut where the question changes: each question's cards together. */
+export function questionRuns<T extends { tag: string }>(entries: readonly T[]): T[][] {
+  const runs: T[][] = [];
+  for (const entry of entries) {
+    const last = runs.at(-1);
+    if (last && last[0].tag === entry.tag) last.push(entry);
+    else runs.push([entry]);
+  }
+  return runs;
 }
 
 /** A row of the by-year list a keyboard walks: a year, or (under the open year) one of its papers. */
