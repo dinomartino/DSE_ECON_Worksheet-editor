@@ -12,6 +12,87 @@ a version heading is edited afterwards.
 
 ## Unreleased
 
+### Added
+
+- **Take a whole DRQ, or only some of its parts, from 題庫 and from a new DRQ's card, in preview.** As in the past
+  paper bank: one button takes the whole question, and the letters beside it take only the parts you want, with the
+  Sources those parts need. In preview builds only for now.
+  <!-- zh: **從題庫及新擬 DRQ 題目卡加入整條 DRQ，或只加入部分分題（預覽）。** 與歷屆試題庫一樣：可一按加入整條題目，或在旁邊選取所需分題，並連同這些分題所需的資料一併加入。暫時只在預覽版提供。 -->
+
+- **Write a DRQ with no paper, in preview.** In the studio's DRQ tab, "Put it in" now starts on "No paper: write it
+  here". The plan, the DRQ and every change stay in that tab and are saved with the topic, so you can close the app and
+  go on later. Each topic in the list says how far it is, and whether its DRQ is in your 題庫. When it is ready, keep it
+  in 題庫 or add it to a paper. With no article, describe the DRQ you want instead. In preview builds only for now.
+  <!-- zh: **毋須試卷也可擬寫資料回應題（預覽）。** 在擬題工作室的 DRQ 分頁，「放入」現預設為「不放入試卷：在此擬寫」。計劃、題目及每次修改都留在該分頁，並隨題材儲存，關閉程式後可繼續。題材清單會顯示每個題材的進度，以及其 DRQ 是否已存入題庫。完成後可存入題庫或加入試卷。沒有報道時，可直接說明想要的 DRQ。暫時只在預覽版提供。 -->
+
+- **Keep an AI-written DRQ in your 題庫, in preview.** A finished DRQ's card now has "Keep in my 題庫": the whole
+  question, its Sources, answers and marking scheme are saved in your question bank without going into a paper. Undo is
+  on the notice. If you change the DRQ and keep it again, the saved copy is updated, unless you edited that copy
+  yourself: then the new version goes in beside it. In preview builds only for now.
+  <!-- zh: **把 AI 擬寫的資料回應題存入題庫（預覽）。** 完成的資料回應題卡現有「存入我的題庫」：整條題目連同資料、答案及評卷參考會直接存入題庫，毋須放入試卷，並可在通知中復原。修改後再次存入會更新題庫內的副本；如你曾自行修改該副本，新版本會另存一份。暫時只在預覽版提供。 -->
+
+- **Several DRQs in progress, in preview.** What happened is now saved by itself as a topic. "Topics" in the
+  tab's header opens, renames or deletes one, with Undo, and "New topic" starts another. Up to 30 are kept on this
+  computer; at 30 the app asks which to delete and never drops one by itself. An article's text, headline and link are
+  never saved, so reading a topic again, or using a new figure, asks for the article's text once more. In preview
+  builds only for now.
+  <!-- zh: **可同時處理多個 DRQ（預覽）。** 「事件經過」現會自動儲存為題材。在分頁頂部的「題材」可開啟、重新命名或刪除題材（可復原），按「新題材」則可另開一個。這部電腦最多保留 30 個；滿 30 個時，程式會請你選擇刪除哪一個，不會自行刪除。報道的文字、標題及連結不會儲存，因此重新整理題材或加入新數字時，需要再次加入報道文字。暫時只在預覽版提供。 -->
+
+- **Use my notes for a DRQ, in preview.** If your DSEcon Mentor account offers "Use my notes", the switch now covers a
+  whole DRQ: its plan, its writing and every change you ask for, and it also stands beside "Plan the DRQ" on the DRQ
+  page. The reply says how many passages were used, and the credits shown include them. Notes guide the
+  questions, answers and marking scheme only: the AI is told never to take a Source, a figure or a view from them, and
+  the card warns you if a Source is credited to notes. In preview builds only for now.
+  <!-- zh: **擬寫資料回應題亦可參考你的筆記（預覽）。** 如你的 DSEcon Mentor 帳戶提供「使用我的筆記」，這個開關現適用於整條資料回應題：題目大綱、撰寫，以及你要求的每次修改；「DRQ」分頁的「計劃 DRQ」按鈕旁亦有同一開關。回覆會註明參考了多少段筆記，顯示的點數亦已計算在內。筆記只用於題目、答案及評卷參考：AI 已獲指示不得從筆記取用資料、數字或意見；如有資料把筆記列為出處，題目卡會提醒你。暫時只限預覽版。 -->
+
+- **Change any part of an AI-written DRQ by typing, on the paper too, in preview.** The DRQ's card now says how, with
+  examples from that DRQ: "Make (c) harder", "Give (b) 5 marks", "Turn Source B into a line chart". It works after you
+  accept the DRQ and after you open the paper again: ask in ✦ Write, or press Modify on the question. The new version
+  waits on the card until you press Put it in; then only what changed goes into the question, your own edits elsewhere
+  stay, and one ⌘Z takes it out. If it would write over something you typed, the card says where first. When you change
+  the figures of a DRQ from the news, the Source's printed credit says "(figures changed for this exercise)". When a
+  part's marks change, its marking scheme is asked to match. In preview builds only for now.
+  <!-- zh: **用文字修改 AI 擬寫的資料回應題任何部分，放入試卷後亦可（預覽）。** 題目卡現會說明做法，並按該題舉例：「把(c)改難一點」、「把(b)改為 5 分」、「把資料B改為折線圖」。接受題目後，以及重新開啟試卷後均可使用：在 ✦ 擬寫中提出，或在該題按「修改」。新版本會先留在題目卡上，按「放入第 n 題」後才放入，而且只放入改動的部分；你在其他地方的修改會保留，按一次 ⌘Z 即可取消。如會覆蓋你自行輸入的內容，題目卡會先指出位置。修改根據新聞擬寫的 DRQ 的數字後，該資料列印的來源會註明「（數字經改動）」。更改分題分數時，會同時要求評卷參考配合。暫時只限預覽版。 -->
+
+- **DRQ, a preview.** In the Question studio, the DRQ tab starts from a real event: paste a link to
+  an article (the desktop app reads that one page from your own computer), paste its text, or add a screenshot, and a
+  second article or a table if you have one. What happened then sums it up in new words, lists the facts with where
+  each comes from and whether it is clear, and suggests one to three syllabus concepts. Beside each fact you see the
+  sentence its figures stand in, so a right number on the wrong fact is easy to spot. You can correct all of it, and a
+  figure that no source states can't be used. Then press Plan the DRQ: a new worksheet, or a paper you choose, opens
+  with the plan in its AI chat, made only from the facts you left as usable. Check it, press Write the DRQ, and accept
+  it when you are happy. Articles are never sent for this step or saved; while the app stays open, the finished DRQ is
+  checked against them for copied sentences. A plain fact in standard wording ("the unemployment rate rose to 3.9%")
+  is not taken for copying. Views the AI made up say "Views written for this exercise" and never name the news
+  outlet, and credits print a plain name and date. In preview builds only for now.
+  <!-- zh: **DRQ（預覽）。** 擬題工作室新增「DRQ」分頁，由真實事件開始：貼上報道連結（桌面版會在你的電腦上讀取該網頁）、貼上報道文字，或加入截圖；如有第二篇報道或數據表，也可加入。「整理事件」會以新的文字概述事件，列出各項事實、出處及是否清楚，並建議一至三個課程概念。每項事實旁會顯示數字在原文的句子，讓你容易發現數字正確但配錯事實的情況。全部內容都可由你更正；資料來源沒有的數字不可使用。然後按「計劃 DRQ」：新工作紙或你選擇的試卷會開啟，AI 對話中會有只根據可用事實而作的計劃。檢查後按「擬寫題目」，滿意便可接受。這一步不會傳送報道原文，亦不會儲存；程式開啟期間，完成的 DRQ 會與報道核對有否抄錄句子。以慣常寫法陳述的事實（「失業率上升至3.9%」）不當作抄錄。AI 擬寫的意見會註明「意見為本練習而擬寫」，不會列出新聞機構；資料來源只印名稱及日期。暫時只在預覽版本提供。 -->
+
+- **Twin set 變式題, a preview of new questions on the concepts of past-paper questions you went through in class.**
+  In the Question studio, the Twin set tab lets you pick several MC questions from the Past paper bank or your own
+  papers, shows what each one teaches (its key point, its concept and the trap behind each wrong option) so you can
+  correct it or add what you said in class, then writes one new question for each: a new context and new numbers,
+  the same concept, with its answer and explanation. You see each original beside its new question with the
+  studio's checks (one too close to the original is never offered as finished), accept the ones you want, and build
+  a new worksheet from them in your order. In preview builds only for now.
+  <!-- zh: **變式題（預覽）：按你在課堂講解過的歷屆試題，擬寫考同一概念的新題目。** 在擬題工作室的「變式題」分頁，你可以從歷屆試題庫或自己的試卷選取多條 MC；系統會先列出每題考的內容（課題要點、概念及每個錯誤選項背後的誤解），讓你修改或補上你在課堂講過的重點，然後為每題擬寫一條新題目：新情境、新數字、同一概念，附答案及解釋。你可以把原題和新題並排比較，查看擬題工作室的檢查結果（與原題太相似的題目不會當作完成），接受想要的題目，再按你的次序建立新工作紙。暫時只在預覽版本提供。 -->
+
+- **A whole data-response question from the ✦ Write chat, in preview.** On a long-question paper, ask for a DRQ in
+  the chat ("Write a DRQ on a ferry fare rise"), or just describe one ("four sources on ferry fares and an essay on
+  two policies"). The AI first plans it: the sources, the parts, the key point and marks
+  of each. Change anything in the plan, then press Write the DRQ. You get the sources as they will print, the parts with their
+  marks, the marking scheme, and a Sources & facts tab that says which figures came from you and which are made up.
+  Anything that needs your eye stays on the card. Accept puts it on your paper as one step you can undo, with the AI-made label; Try again
+  writes another from the same plan. Say what to change in your own words ("Make (c) plainer"): only that is written
+  again, the rest stays word for word, and the chat tells you if anything else had to move with it. In preview builds only for now.
+  <!-- zh: **在 ✦ 擬寫對話擬寫整條資料回應題（預覽）。** 在長題目試卷的對話中要求一條 DRQ（例如「出一條 DRQ，關於渡輪加價」），或直接描述（例如「用四項資料出一條題，最後比較兩項策略」），AI 會先列出計劃：資料、分題，以及每個分題的課題要點和分數。你可以修改計劃的任何部分，然後按「擬寫題目」。完成後可查看按列印樣式顯示的資料、附分數的分題、評卷參考，以及「資料與事實」分頁，列明哪些數字由你提供、哪些屬虛構。需要你留意的地方會一直顯示在卡片上。按「接受」便會一次過加入試卷（可一步復原），並附 AI 製作標籤；「再試一次」會按同一計劃重新擬寫。你也可以用自己的說法提出修改（例如「把(c)寫得淺白一點」）：AI 只會重寫該部分，其餘逐字不變；如有其他部分須一併改動，對話會逐一列明。暫時只在預覽版本提供。 -->
+
+### Fixed
+
+- **A whole DRQ picked as the reference, with nothing typed, plans a DRQ, in preview.** In ✦ Write it used to plan an
+  ordinary long question. The plan still waits for Go, and MC, LQ or DRQ can be changed on it. In preview builds only
+  for now.
+  <!-- zh: **以整條資料回應題作參考而沒有輸入文字時，會計劃一條資料回應題（預覽）。** 在 ✦ 擬題中，以往會計劃成普通長題目。計劃仍會等你按「開始」，亦可在計劃卡上改選 MC、LQ 或資料回應題。暫時只在預覽版提供。 -->
+
 ## 1.0.2 — 2026-12-24
 
 ### Added
