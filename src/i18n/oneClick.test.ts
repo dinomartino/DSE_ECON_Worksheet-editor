@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -18,12 +19,24 @@ import { registeredCatalogues, type MessageEntry } from './catalogue';
 const DOUBLE_CLICK = /double[\s\-‐‑]*click|雙擊|双击|按兩下/i;
 
 /**
- * Only a file whose raw text could hold a match is parsed (k-0611: the parse of every file
- * was this guard's 3 s and its timeouts). The same detection: a literal's text differs from
- * its source only through an escape (`\u`, `\x`, octal) or a line continuation, and a file
- * holding any of those is parsed too; otherwise a match in the text is a match in the source.
+ * Only a file that could hold a match is parsed: parsing is this guard's cost and its timeouts
+ * (k-0611, k-1077). A literal's text differs from its source only through an escape (`\u`, `\x`,
+ * `\ `) or a line continuation, so a match is either in the raw source or in the source with those
+ * decoded. A legacy octal escape is not decoded here: a file holding one is always parsed.
  */
-const MAY_MATCH = /double|雙擊|双击|按兩下|\\u|\\x|\\[0-7]|\\\r?\n/i;
+const ESCAPE = /\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|x([\da-fA-F]{2})|(\r\n|[\n\r\u2028\u2029])|([\s\S]))/g;
+const CONTROL: Record<string, string> = { n: '\n', t: '\t', r: '\r', v: '\v', f: '\f', b: '\b' };
+const OCTAL = /\\[0-7]/;
+
+function unescaped(source: string): string {
+  return source.replace(ESCAPE, (_, braced, four, two, continuation, char) => {
+    if (continuation) return '';
+    if (char) return CONTROL[char] ?? char;
+    return String.fromCodePoint(Math.min(parseInt(braced ?? four ?? two, 16), 0x10ffff));
+  });
+}
+
+const mayMatch = (source: string) => DOUBLE_CLICK.test(source) || OCTAL.test(source) || DOUBLE_CLICK.test(unescaped(source));
 
 /** `catalogue file:key` → why that action still takes a double-click. */
 const STILL_DOUBLE_CLICK: Record<string, string> = {
@@ -66,6 +79,18 @@ function walk(dir: string): string[] {
 
 const files = walk(SRC);
 
+/**
+ * Each file's source, in order, read 64 at a time: one after another, 1,200 files took seconds
+ * of this guard's limit on a busy machine (k-1077). The batch bounds the open files.
+ */
+async function sourcesOf(paths: string[]): Promise<[string, string][]> {
+  const out: [string, string][] = [];
+  for (let i = 0; i < paths.length; i += 64) {
+    out.push(...(await Promise.all(paths.slice(i, i + 64).map(async (f) => [f, await readFile(f, 'utf8')] as [string, string]))));
+  }
+  return out;
+}
+
 /** Every text an entry can show: a function entry is called with sample arguments. */
 function textsOf(entry: MessageEntry): string[] {
   return (['en', 'zh'] as const).flatMap((side) => {
@@ -99,7 +124,9 @@ for (const file of files.filter((f) => CATALOGUE.test(path.basename(f)))) {
 
 /** String literals, template text and JSX text that mention a double-click — never comments. */
 export function hardCodedIn(source: string, fileName = 'x.tsx'): { line: number; text: string }[] {
-  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  // No doc comments and no parent links: this reads neither, and they were a third of the parse.
+  const options = { languageVersion: ts.ScriptTarget.Latest, jsDocParsingMode: ts.JSDocParsingMode.ParseNone };
+  const sf = ts.createSourceFile(fileName, source, options, false, ts.ScriptKind.TSX);
   const found: { line: number; text: string }[] = [];
   const visit = (node: ts.Node) => {
     if (
@@ -111,7 +138,7 @@ export function hardCodedIn(source: string, fileName = 'x.tsx'): { line: number;
       ts.isJsxText(node)
     ) {
       if (DOUBLE_CLICK.test(node.text)) {
-        found.push({ line: sf.getLineAndCharacterOfPosition(node.getStart()).line + 1, text: node.text.trim() });
+        found.push({ line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, text: node.text.trim() });
       }
     }
     ts.forEachChild(node, visit);
@@ -134,13 +161,11 @@ describe('one click types: no interface text asks for a double-click', () => {
     expect(Object.keys(STILL_DOUBLE_CLICK).filter((id) => !mentions.has(id))).toEqual([]);
   });
 
-  it('no hard-coded string or JSX text says double-click', () => {
-    const wrong = files
-      .filter((f) => !CATALOGUE.test(path.basename(f)) && !NOT_READ.has(rel(f)))
-      .flatMap((f) => {
-        const source = readFileSync(f, 'utf8');
-        return MAY_MATCH.test(source) ? hardCodedIn(source, f).map((hit) => `${rel(f)}:${hit.line} ${hit.text}`) : [];
-      });
+  it('no hard-coded string or JSX text says double-click', async () => {
+    const read = files.filter((f) => !CATALOGUE.test(path.basename(f)) && !NOT_READ.has(rel(f)));
+    const wrong = (await sourcesOf(read)).flatMap(([f, source]) =>
+      mayMatch(source) ? hardCodedIn(source, f).map((hit) => `${rel(f)}:${hit.line} ${hit.text}`) : [],
+    );
     expect(wrong, 'interface text belongs in a messages.ts catalogue, and one click types').toEqual([]);
   });
 });
@@ -152,6 +177,26 @@ describe('the guard itself', () => {
     }
     for (const text of ['Click to type', '按一下即可輸入', 'Click twice? No.']) {
       expect(DOUBLE_CLICK.test(text), text).toBe(false);
+    }
+  });
+
+  it('parses every file whose text could match, however it is escaped', () => {
+    for (const literal of [
+      "'double click'",
+      "'double\\u00a0click'",
+      "'double\\u{20}click'",
+      "'double\\x2dclick'",
+      "'double\\ click'",
+      "'double\\tclick'",
+      "'dou\\ble click'.concat('d\\ouble click')",
+      "'dou\\\nble click'",
+      "'dou\\\r\nble click'",
+      "'double\\40click'",
+      "'\\u96d9\\u64ca'",
+    ]) {
+      const source = `const a = ${literal};`;
+      expect(hardCodedIn(source).length, literal).toBeGreaterThan(0);
+      expect(mayMatch(source), literal).toBe(true);
     }
   });
 
