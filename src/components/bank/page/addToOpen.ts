@@ -1,4 +1,5 @@
 import { rootOf } from '@/library/tagWrites';
+import { drqHeldBy } from '@/model/drqParts';
 import type { Worksheet } from '@/model/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { commitBankCopies } from '../bankSession';
@@ -11,7 +12,8 @@ import type { PickedQuestion } from './fromSelection';
 /**
  * "Already in this paper" is by question, not by copy: a pick is in the paper when the
  * paper holds any copy of the same question (same `lineage.rootId`, an original counting
- * as its own root), edited or not. That covers the question's original, an earlier copy
+ * as its own root), edited or not; a pick of some parts of a DRQ is when every one of them is
+ * there, in the whole DRQ or on its own (`drqHeldBy`). That covers the question's original, an earlier copy
  * of it, and the paper's own question picked back. The 題庫 tab marks the same rows
  * "In this paper" (`src/library/tabFilters.ts:paperRoots`).
  */
@@ -33,9 +35,10 @@ export function splitAlreadyInPaper(
   picks: readonly PickedQuestion[],
 ): { fresh: PickedQuestion[]; skipped: PickedQuestion[] } {
   const held = new Set(paper.questions.map(rootOf));
+  const partsHeld = drqHeldBy(paper.questions);
   const fresh: PickedQuestion[] = [];
   const skipped: PickedQuestion[] = [];
-  for (const pick of uniquePicks(picks)) (held.has(rootOf(pick.question)) ? skipped : fresh).push(pick);
+  for (const pick of uniquePicks(picks)) (held.has(rootOf(pick.question)) || partsHeld(pick.question) ? skipped : fresh).push(pick);
   return { fresh, skipped };
 }
 

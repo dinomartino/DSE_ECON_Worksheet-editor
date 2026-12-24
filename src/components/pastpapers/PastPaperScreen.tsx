@@ -28,8 +28,10 @@ import { PastPaperSheet } from './PastPaperSheet';
 import { PastPaperTopicPicker } from './PastPaperTopicPicker';
 import { PastPaperYearPicker, ViewSwitch } from './PastPaperYearPicker';
 import { answerLetter, schemeFacts } from './pastPaperPreview';
-import { DrqTag, LqCardNotes, PartChips, SchemeButton } from './PastPaperLqCard';
-import { takeParts, togglePart, wholeParts } from '@/pastpapers/whole';
+import { DrqTag, LqCardNotes, SchemeButton } from './PastPaperLqCard';
+import { lettersOfKeys, PartsToTake } from '@/components/drq/PartsToTake';
+import { drqPartsOf } from '@/model/drqParts';
+import { takeParts } from '@/pastpapers/whole';
 import { isWholeQuestion, questionRuns } from '@/pastpapers/years';
 import { NO_FILTERS, pickKey, usePastPaperBrowse, type BrowseEntry, type Pick } from './usePastPaperBrowse';
 
@@ -101,17 +103,14 @@ export function PastPaperScreen({
     setPicks((now) => (now.some((p) => pickKey(p) === key) ? now.filter((p) => pickKey(p) !== key) : [...now, { topicId: item.topicId, questionId: item.question.id }]));
   };
 
-  /** One part of a whole question on or off: the first tick picks it alone, the last one off drops the pick. */
-  const toggleItemPart = (item: PastPaperItem, letter: string) => {
+  /** A whole question by the parts ticked: the first tick picks it, the last one off drops the pick. */
+  const setItemParts = (item: PastPaperItem, letters: readonly string[]) => {
     const pick: Pick = { topicId: item.topicId, questionId: item.question.id };
     const key = pickKey(pick);
-    const all = wholeParts(item).map((part) => part.letter);
+    const next: Pick = letters.length === drqPartsOf(item.question).length ? pick : { ...pick, parts: [...letters] };
     setPicks((now) => {
-      const at = now.findIndex((p) => pickKey(p) === key);
-      const parts = togglePart(all, at < 0 ? [] : now[at].parts, letter);
-      if (parts?.length === 0) return now.filter((p) => pickKey(p) !== key);
-      const next: Pick = parts ? { ...pick, parts } : pick;
-      return at < 0 ? [...now, next] : now.map((p, i) => (i === at ? next : p));
+      if (letters.length === 0) return now.filter((p) => pickKey(p) !== key);
+      return now.some((p) => pickKey(p) === key) ? now.map((p) => (pickKey(p) === key ? next : p)) : [...now, next];
     });
   };
 
@@ -303,7 +302,8 @@ export function PastPaperScreen({
     const key = pickKey({ topicId: item.topicId, questionId: item.question.id });
     const picked = pickedKeys.has(key);
     // A whole question (By year → LQ) is taken whole, or by the parts ticked under its bar.
-    const parts = wholeOne ? wholeParts(item) : [];
+    const parts = wholeOne ? drqPartsOf(item.question) : [];
+    const takenLetters = picks.find((p) => pickKey(p) === key)?.parts;
     const source = packName(item.provenance, language);
     const letter = answerLetter(item);
     const mcq = item.question.type === 'mcq' ? item.question : undefined;
@@ -353,11 +353,11 @@ export function PastPaperScreen({
           )}
           {facts && <SchemeButton open={schemeOpen} facts={facts} onToggle={() => toggleScheme(key)} />}
           {parts.length > 1 && (
-            <PartChips
+            <PartsToTake
               parts={parts}
-              taken={picks.find((p) => pickKey(p) === key)?.parts}
-              none={!picked}
-              onToggle={(letter) => toggleItemPart(item, letter)}
+              taken={picked ? parts.filter((part) => takenLetters?.includes(part.letter) ?? true).map((part) => part.key) : []}
+              question={item.question}
+              onTaken={(keys) => setItemParts(item, lettersOfKeys(parts, keys))}
               className="w-full pl-[26px]"
             />
           )}

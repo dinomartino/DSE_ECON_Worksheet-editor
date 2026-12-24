@@ -43,21 +43,19 @@ export function SchemeButton({ open, facts, onToggle }: { open: boolean; facts: 
 
 /**
  * A whole question's parts, each a switch (k-0830): take the question whole, or only the parts
- * ticked ("Q12(a), (c)"); its Sources always come along. `taken` undefined = every part.
+ * ticked ("Q12(a), (c)") with the Sources they need.
  */
-export function PartChips({ parts, taken, none = false, onToggle, title, className = '' }: {
+export function PartChips({ parts, taken, held = [], onToggle, className = '' }: {
   parts: readonly WholePart[];
-  taken: readonly string[] | undefined;
-  /** Nothing is picked yet: every switch reads off. */
-  none?: boolean;
+  taken: readonly string[];
+  /** Letters of the parts the paper has: they can't be ticked. */
+  held?: readonly string[];
   onToggle: (letter: string) => void;
-  /** What a tick does, where the Sources don't all come along. */
-  title?: string;
   className?: string;
 }) {
   const m = useMessages(PAST_PAPER_MESSAGES);
   if (parts.length < 2) return null;
-  const on = (letter: string) => !none && (taken === undefined || taken.includes(letter));
+  const on = (letter: string) => taken.includes(letter);
   const count = parts.filter((part) => on(part.letter)).length;
   return (
     <div role="group" aria-label={m.takeParts} className={`flex flex-wrap items-center gap-1 text-[11.5px] ${className}`} data-pastpaper-part-chips>
@@ -68,10 +66,11 @@ export function PartChips({ parts, taken, none = false, onToggle, title, classNa
           type="button"
           aria-pressed={on(part.letter)}
           aria-label={m.takePart(part.letter, part.marks)}
-          title={title ?? m.takePartTitle}
+          title={held.includes(part.letter) ? m.inPaper : m.takePartTitle}
+          disabled={held.includes(part.letter)}
           onClick={() => onToggle(part.letter)}
           data-pastpaper-part={part.letter}
-          className={`cursor-pointer rounded-md border px-1.5 py-0.5 tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${
+          className={`cursor-pointer rounded-md border px-1.5 py-0.5 tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11 disabled:cursor-default disabled:opacity-45 ${
             on(part.letter) ? 'border-accent bg-accent/10 font-medium text-ink' : 'border-line text-ink-muted hover:border-line-strong hover:text-ink'
           }`}
         >

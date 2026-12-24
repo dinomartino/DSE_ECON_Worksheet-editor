@@ -1,6 +1,7 @@
 import { drqBuild, drqQuestion, partLetters, type DrqBuildOptions, type DrqDraft } from '@/drqDraft';
 import { keepDraftInBank, type BankIO, type DraftKept } from '@/library/bankDocs';
 import { contentKey } from '@/library/contentKey';
+import { takeDrqParts } from '@/model/drqParts';
 import { lookupCode } from '@/syllabus';
 import type { Question, StructuredQuestion } from '@/model/types';
 import type { QuestionBuild } from '@/store/worksheetStore';
@@ -14,12 +15,21 @@ import { drqShown, type DrqChatDraft } from '../chat/chatTypes';
 /** What a DRQ's copies are known by, in the bank and in the paper it is accepted into. */
 export const drqRoot = (d: Pick<DrqChatDraft, 'id'>): string => `drq-${d.id}`;
 
-/** The version shown for a paper, known by its draft: the copy there and the one kept in 題庫 are one question in 題庫. */
-export function drqForPaper(d: DrqChatDraft, opts: DrqBuildOptions): QuestionBuild | undefined {
+/**
+ * The version shown for a paper, known by its draft: the copy there and the one kept in 題庫 are one
+ * question in 題庫. `parts` (their keys) takes those alone, with the Sources they need (u-055m).
+ */
+export function drqForPaper(d: DrqChatDraft, opts: DrqBuildOptions, parts?: readonly string[]): QuestionBuild | undefined {
   const shown = drqShown(d);
   if (!shown) return undefined;
   const build = drqBuild(shown.draft, opts);
-  return { ...build, fill: (fresh) => known(d, build.fill(fresh) as StructuredQuestion) };
+  return { ...build, fill: (fresh) => takeDrqParts(known(d, build.fill(fresh) as StructuredQuestion), parts) };
+}
+
+/** The version shown as the question it becomes, its parts under the keys a paper and 題庫 know them by. */
+export function drqAsQuestion(d: DrqChatDraft, opts: DrqBuildOptions): Question | undefined {
+  const shown = drqShown(d);
+  return shown && known(d, drqQuestion(shown.draft, opts));
 }
 
 /**

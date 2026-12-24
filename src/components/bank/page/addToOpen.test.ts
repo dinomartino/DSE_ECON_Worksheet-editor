@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { choiceQuestion, docWith, partsQuestion } from '@/library/testKit';
 import { flowOf } from '@/model/flow';
+import { drqQuestion } from '@/drqDraft';
+import { drqPartsOf, takeDrqParts } from '@/model/drqParts';
 import { copyQuestion } from '@/model/lineage';
 import { createWorksheetFrom } from '@/model/newWorksheet';
 import { bi } from '@/model/text';
 import { createParagraphBlock } from '@/model/factories';
 import { useWorksheetStore } from '@/store/worksheetStore';
+import { ferryDraft } from '@/test/drqFixture';
 import { useBankSession } from '../bankSession';
-import { paperForPicks } from './fromSelection';
+import { paperForPicks, readPicks } from './fromSelection';
 import { addedSummary, addPicksToOpenDocument, nothingAddedText, splitAlreadyInPaper, uniquePicks } from './addToOpen';
 
 const store = () => useWorksheetStore.getState();
@@ -183,5 +186,33 @@ describe('already in this paper', () => {
     expect(nothingAddedText(1, 'Mock 2026 Paper 1')).toBe('That question is already in “Mock 2026 Paper 1”. Nothing was added.');
     expect(nothingAddedText(2, 'Mock 2026 Paper 1')).toBe('Both questions are already in “Mock 2026 Paper 1”. Nothing was added.');
     expect(nothingAddedText(3, 'Mock 2026 Paper 1')).toBe('All 3 questions are already in “Mock 2026 Paper 1”. Nothing was added.');
+  });
+});
+
+describe('some parts of a DRQ (u-055m)', () => {
+  const drq = drqQuestion(ferryDraft(), { answerSpace: false });
+  const [a, b, c] = drqPartsOf(drq).map((part) => part.key);
+  const pick = (...parts: string[]) => ({ question: takeDrqParts(drq, parts), fromDocId: 'bank' });
+
+  it('are read from the document as the pick says, whole without one', async () => {
+    const load = async () => docWith([drq]);
+    const row = { docId: 'bank', questionId: drq.id, tags: [] };
+    const read = await readPicks({ load }, [{ ...row, parts: [c] }, row]);
+    expect(read.map((p) => drqPartsOf(p.question).length)).toEqual([0, 5]);
+    expect(read[0].question).toMatchObject({ parts: [{ marks: 4 }] });
+  });
+
+  it('a part the paper has, alone or in the whole, is not added twice; another part is', () => {
+    const { fresh, skipped } = splitAlreadyInPaper({ questions: [copyQuestion(pick(c).question, 'bank')] }, [pick(c), pick(a), pick(b, c)]);
+    expect(skipped).toEqual([pick(c)]);
+    expect(fresh).toEqual([pick(a), pick(b, c)]);
+    expect(splitAlreadyInPaper({ questions: [copyQuestion(drq, 'bank')] }, [pick(a)]).fresh).toEqual([]);
+  });
+
+  it('the whole goes in after a part of it, and not once every part is there', () => {
+    const whole = { question: drq, fromDocId: 'bank' };
+    expect(splitAlreadyInPaper({ questions: [copyQuestion(pick(c).question, 'bank')] }, [whole]).fresh).toEqual([whole]);
+    const each = drqPartsOf(drq).map((part) => copyQuestion(pick(part.key).question, 'bank'));
+    expect(splitAlreadyInPaper({ questions: each }, [whole]).fresh).toEqual([]);
   });
 });

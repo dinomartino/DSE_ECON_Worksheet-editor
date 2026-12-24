@@ -4,6 +4,9 @@ import { withSharedTags } from '@/library/sharedTags';
 import { choiceQuestion, docWith, partsQuestion, row } from '@/library/testKit';
 import { createWorksheetFrom } from '@/model/newWorksheet';
 import { copyQuestion } from '@/model/lineage';
+import { drqQuestion } from '@/drqDraft';
+import { drqPartsOf } from '@/model/drqParts';
+import { ferryDraft } from '@/test/drqFixture';
 import type { Worksheet } from '@/model/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { insertFromBank, useBankSession } from './bankSession';
@@ -196,4 +199,19 @@ describe('a type the paper does not normally take', () => {
     const sheet = docWith([choiceQuestion('Q1')]);
     expect(outsidePaperNote(sheet, [partsQuestion('x').type, choiceQuestion('y').type])).toBeUndefined();
   });
+});
+
+it('a DRQ goes in by the parts ticked, one after another, each with the Sources it needs (u-055m)', async () => {
+  const drq = drqQuestion(ferryDraft(), { answerSpace: false });
+  const from = { load: async () => ({ ...docWith([drq]), id: 'doc-d' }) };
+  store().replaceWorksheet(docWith([]));
+  const keys = drqPartsOf(drq).map((part) => part.key);
+  const insert = (parts?: string[]) => insertFromBank([rowOf('doc-d', drq.id)], undefined, from, { parts });
+  await insert([keys[2]]);
+  await insert([keys[0], keys[1]]);
+  await insert();
+  const seen = store().worksheet.questions.map((q) => ('parts' in q ? [(q as typeof drq).parts.map((p) => p.marks), (q as typeof drq).blocks.filter((x) => x.kind === 'source').length] : []));
+  expect(seen).toEqual([[[4], 1], [[2, 4], 2], [[2, 4, 4, 4, 14], 4]]);
+  expect(store().worksheet.questions.map((q) => q.lineage?.fromDocId)).toEqual(['doc-d', 'doc-d', 'doc-d']);
+  expect(new Set(store().worksheet.questions.map((q) => q.lineage?.rootId)).size).toBe(3);
 });

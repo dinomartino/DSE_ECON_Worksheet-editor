@@ -9,6 +9,8 @@ import {
   isSortedByType,
   listClearedNotice,
   movePick,
+  pickedRow,
+  pickParts,
   parseCart,
   prunePicks,
   readCart,
@@ -255,5 +257,59 @@ describe('the cart store', () => {
     expect(cart.getState().prune((key) => key !== rowKey(r('gone')))).toBe(1);
     expect(keys(createBankCart(() => storage).getState().picks)).toEqual(['b', 'a']);
     expect(cart.getState().prune(() => true)).toBe(0);
+  });
+});
+
+describe('a DRQ picked by its parts (u-055m)', () => {
+  const drqRow = (docId = 'bank') =>
+    row({
+      docId,
+      questionId: 'drq',
+      rootId: 'root',
+      typeId: LQ,
+      marks: 10,
+      drqParts: 3,
+      partMarks: [2, 4, 4],
+      tags: ['C.ped', 'C.pes'],
+      slots: [
+        { key: 'a', path: '0', label: '(a)', leaf: true, tags: ['C.ped'] },
+        { key: 'b', path: '1', label: '(b)', leaf: false, tags: [] },
+        { key: 'b1', path: '1.0', label: '(b)(i)', parent: 'b', leaf: true, tags: ['C.pes'] },
+        { key: 'c', path: '2', label: '(c)', leaf: true, tags: ['C.ped'] },
+      ],
+    });
+  const rootOf = (key: string) => (key === rowKey(drqRow()) || key === rowKey(drqRow('other')) ? 'root' : undefined);
+
+  it('is one pick in one place: parts, other parts, the whole, off', () => {
+    const start = [p('d', '1'), p('d', '2')];
+    const c = pickParts(start, drqRow(), rootOf, ['c']);
+    expect(c).toEqual([...start, { docId: 'bank', questionId: 'drq', parts: ['c'] }]);
+    const moved = movePick(c, rowKey(drqRow()), rowKey(p('d', '1')));
+    expect(pickParts(moved, drqRow('other'), rootOf, ['b', 'c'])).toEqual([{ docId: 'other', questionId: 'drq', parts: ['b', 'c'] }, ...start]);
+    expect(pickParts(moved, drqRow(), rootOf, undefined)[0]).toEqual({ docId: 'bank', questionId: 'drq' });
+    expect(pickParts(moved, drqRow(), rootOf, [])).toEqual(start);
+  });
+
+  it('survives a reload; a parts list that is not one is the whole question', () => {
+    const picks = [{ docId: 'bank', questionId: 'drq', parts: ['b', 'c'] }, p('d', '1')];
+    expect(parseCart(serializeCart(picks))).toEqual(picks);
+    for (const parts of ['b', [], [1], null]) expect(parseCart(JSON.stringify({ picks: [{ docId: 'bank', questionId: 'drq', parts }] }))).toEqual([p('bank', 'drq')]);
+  });
+
+  it('counts only what is taken: its marks, its topics, its letters', () => {
+    expect(pickedRow(drqRow(), ['b'])).toMatchObject({ row: { marks: 4, tags: ['C.pes'] }, letters: ['b'] });
+    expect(pickedRow(drqRow(), ['a', 'c'])).toMatchObject({ row: { marks: 6, tags: ['C.ped'] }, letters: ['a', 'c'] });
+    // All of it, or parts it no longer has: the whole question, as it will go in.
+    const whole = drqRow();
+    for (const keys of [undefined, ['a', 'b', 'c'], ['gone']]) expect(pickedRow(whole, keys)).toEqual({ row: whole });
+  });
+
+  it('the last part taken off empties the list, with its Undo', () => {
+    const cart = createBankCart(() => memory());
+    cart.getState().setParts(drqRow(), rootOf, ['c']);
+    cart.getState().setParts(drqRow(), rootOf, []);
+    expect(cart.getState().picks).toEqual([]);
+    cart.getState().undoClear();
+    expect(cart.getState().picks).toMatchObject([{ parts: ['c'] }]);
   });
 });

@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { drqQuestion, type DrqDraft } from '@/drqDraft';
 import { copyQuestion, rootIdOf } from '@/model/lineage';
+import { derivedTags } from '@/model/tagSlots';
 import { contentKey } from '@/library/contentKey';
 import { installLocalStorage } from '@/library/bankTestKit';
 import { bi } from '@/model/text';
 import { createParagraphBlock } from '@/model/factories';
-import type { Question, Worksheet } from '@/model/types';
+import type { Question, StructuredQuestion, Worksheet } from '@/model/types';
 import { LocalStorageWorksheetStore } from '@/storage';
 import { ferryDraft, ferryPlan } from '@/test/drqFixture';
 import type { DrqChatDraft } from '../chat/chatTypes';
-import { drqRoot, keepDrq } from './keepDrq';
+import { drqPartsOf } from '@/model/drqParts';
+import { drqAsQuestion, drqForPaper, drqRoot, keepDrq } from './keepDrq';
 
 /** Keep in my 題庫 on a DRQ's card, on a real browser store; the DRQ is the made-up ferry one. */
 
@@ -129,5 +131,54 @@ describe('Undo', () => {
     await editKept((q) => (rootIdOf(q) === drqRoot({ id: 'd1' }) ? ({ ...q, tags: ['A.scarcity'] } as Question) : q));
     expect(await done!.undo!()).toBe(false);
     expect(await held()).toHaveLength(2);
+  });
+});
+
+describe('its parts, by where each began', () => {
+  const root = drqRoot({ id: 'd1' });
+  const keys = (d: DrqChatDraft) => drqPartsOf(drqAsQuestion(d, OPTS)!).map((p) => p.key.slice(root.length + 1));
+  const madeOf = (d: DrqChatDraft, parts?: string[]) => {
+    const build = drqForPaper(d, OPTS, parts?.map((l) => `${root}/${l}`))!;
+    return build.fill({ ...drqQuestion(ferryDraft(), OPTS), id: 'fresh' } as Question) as StructuredQuestion;
+  };
+
+  it('the copy in 題庫, the one in a paper and a part of either know a part alike', async () => {
+    const d = drq(ferryDraft());
+    await keepDrq(d, OPTS, io());
+    const kept = (await held())[0] as StructuredQuestion;
+    const want = ['a', 'b', 'c', 'd', 'e'].map((l) => `${root}/${l}`);
+    expect(kept.parts.map((p) => p.rootId)).toEqual(want);
+    expect(madeOf(d).parts.map((p) => p.rootId)).toEqual(want);
+    const one = madeOf(d, ['c']);
+    expect(one.parts.map((p) => p.rootId)).toEqual([`${root}/c`]);
+    expect(rootIdOf(one)).toBe(`${root}/c`);
+  });
+
+  it('a part alone is under its own topic, not the rest of the DRQ\'s', () => {
+    const d = ferryDraft();
+    const two = drq({ ...d, parts: d.parts.map((p, i) => ({ ...p, keyPoint: i === 2 ? 'C.pes' : p.keyPoint })) });
+    expect(derivedTags(madeOf(two))).toEqual(expect.arrayContaining(['C.ped', 'C.pes']));
+    expect(derivedTags(madeOf(two, ['c']))).toEqual(['C.pes']);
+    expect(derivedTags(madeOf(two, ['a']))).toEqual(['C.ped']);
+  });
+
+  it('a part keeps its name when an earlier one is left out and its letter moves', () => {
+    const d = ferryDraft();
+    expect(keys(drq(d, { ...d, parts: d.parts.slice(1) }))).toEqual(['b', 'c', 'd', 'e']);
+    const harder = { ...d, parts: d.parts.map((p, i) => (i === 2 ? { ...p, text: { en: 'Explain, with a diagram.', zh: '以圖解釋。' } } : p)) };
+    expect(keys(drq(d, harder))).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(keys(drq(d, harder, { ...harder, parts: harder.parts.slice(1) }))).toEqual(['b', 'c', 'd', 'e']);
+  });
+
+  it('a part a change added is not the one whose letter it took', () => {
+    const d = ferryDraft();
+    const added: DrqDraft = { ...d, parts: [{ ...d.parts[0], text: { en: 'State one cost.', zh: '寫出一項成本。' } }, ...d.parts] };
+    expect(keys(drq(d, added))).toEqual(['a1', 'a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('a saved list whose versions point at themselves is still read', () => {
+    const d = drq(ferryDraft(), changed());
+    d.versions[1].from = 1;
+    expect(keys(d)).toEqual(['a', 'b', 'c', 'd', 'e']);
   });
 });

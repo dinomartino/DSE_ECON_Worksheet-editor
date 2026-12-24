@@ -21,7 +21,7 @@ import { TOPICS_MESSAGES } from './topics.messages';
 /** Where a DRQ of the tab can go: into a paper of the teacher's ('' = a new one), or to its row in 題庫. */
 export interface DrqWaysOut {
   papers: DrqDesk['papers'];
-  addTo(drq: DrqChatDraft, language: LanguageMode, paper: string): void;
+  addTo(drq: DrqChatDraft, language: LanguageMode, paper: string, parts?: readonly string[]): void;
   showInBank?(docId: string, questionId: string): void;
 }
 
@@ -143,7 +143,7 @@ export function DrqPane({ store, ways }: { store: TopicChatStore; ways: DrqWaysO
                 desk={{
                   store,
                   papers: ways.papers,
-                  addTo: (paper) => ways.addTo(x, language, paper),
+                  addTo: (paper, parts) => ways.addTo(x, language, paper, parts),
                   ...(row ? { show: () => ways.showInBank?.(row.docId, row.questionId) } : {}),
                 }}
               />

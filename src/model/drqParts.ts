@@ -23,7 +23,21 @@ const letterAt = (i: number): string => String.fromCharCode(97 + i);
 /** The parts of a DRQ with something to choose: two or more. Empty for any other question. */
 export function drqPartsOf(question: Question): DrqPart[] {
   const parts = partsOf(question);
-  return parts.length > 1 && (question as StructuredQuestion).blocks.some((block) => block.kind === 'source') ? parts : [];
+  return parts.length > 1 && hasSource(question) ? parts : [];
+}
+
+const hasSource = (question: Question): boolean => question.type === 'structured' && (question as StructuredQuestion).blocks.some((block) => block.kind === 'source');
+
+/** The parts `questions` hold, by their keys: a part in a paper is not put in twice. */
+export const partKeysIn = (questions: readonly Question[]): Set<string> => new Set(questions.flatMap((question) => partsOf(question).map((part) => part.key)));
+
+/** Whether `questions` hold every part of a DRQ, or of some parts of one: in the whole, or each on its own. */
+export function drqHeldBy(questions: readonly Question[]): (question: Question) => boolean {
+  const keys = partKeysIn(questions);
+  return (question) => {
+    const parts = hasSource(question) ? partsOf(question) : [];
+    return parts.length > 0 && parts.every((part) => keys.has(part.key));
+  };
 }
 
 function partsOf(question: Question): DrqPart[] {

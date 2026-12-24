@@ -104,7 +104,7 @@ describe('a whole question', () => {
     expect(a.tags ?? []).toEqual([]);
   });
 
-  it('taken by parts, is an excerpt of those parts with every Source', () => {
+  it('taken by parts, is an excerpt of those parts with the Sources they need', () => {
     const item = drq();
     const some = takeParts(item, ['c', 'a']);
     expect(some.question.id).toBe('pp-DSE2091_P2_Q12_a_c');
@@ -116,6 +116,9 @@ describe('a whole question', () => {
     // Every part, none, or an unknown letter: the item itself.
     for (const letters of [undefined, ['a', 'b', 'c'], [], ['z']]) expect(takeParts(item, letters)).toBe(item);
     expect(partsOf(item)).toHaveLength(3);
+    // Only the essay needs every Source (k-1078 step 5, u-055m); each keeps its letter, the question its identity.
+    expect(['a', 'b', 'c'].map((letter) => drqSources(takeParts(item, [letter])).join(''))).toEqual(['A', 'C', 'ABC']);
+    expect(takeParts(item, ['a']).question.lineage).toEqual(item.question.lineage);
   });
 
   it('a lead-in printed above a part left out moves to the next part taken', () => {
