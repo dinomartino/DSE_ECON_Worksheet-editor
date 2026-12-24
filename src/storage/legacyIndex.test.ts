@@ -158,6 +158,25 @@ describe('a damaged index does not read as "all your work is gone"', () => {
     expect(ids).toContain('legacy-doc');
     expect(ids).toContain('second');
   });
+
+  it.each([5, null, true, { at: 1 }, undefined])('does not lose every row to one whose date is %j', async (updatedAt) => {
+    // Comparing a date that is not text threw inside the sort, so the list read as empty and
+    // the next save wrote an index holding that one paper.
+    storage.setItem(
+      INDEX_KEY,
+      JSON.stringify([LEGACY_ENTRY, { ...LEGACY_ENTRY, id: 'odd', updatedAt }, { ...LEGACY_ENTRY, id: 'second' }]),
+    );
+    storage.setItem(PREFIX + 'legacy-doc', JSON.stringify(LEGACY_DOC));
+
+    const listed = await store().list();
+    expect(listed.map((entry) => entry.id)).toEqual(['legacy-doc', 'second', 'odd']);
+    // Every screen that lists papers sorts them again by date, so none is given a row without one.
+    expect(listed.every((entry) => typeof entry.updatedAt === 'string')).toBe(true);
+
+    const fresh = await store().load('legacy-doc');
+    await store().save({ ...fresh!, id: 'new-doc', updatedAt: '2026-02-01T00:00:00.000Z' });
+    expect((await store().list()).map((entry) => entry.id)).toEqual(['new-doc', 'legacy-doc', 'second', 'odd']);
+  });
 });
 
 /**

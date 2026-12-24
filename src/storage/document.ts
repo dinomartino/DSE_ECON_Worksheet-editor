@@ -6,7 +6,7 @@ import type { Worksheet } from '@/model/types';
 import type { UiLanguage } from '@/settings/language';
 import { sha256 } from '@/sync/hash';
 import type { AdoptExpect, WorksheetSummary } from './types';
-import { INDEX_ROW_REV, rowFacts } from './summaries';
+import { dateText, INDEX_ROW_REV, rowFacts } from './summaries';
 
 /** Reading, writing and naming a document — the parts no store implementation owns. */
 
@@ -83,7 +83,7 @@ export function summarize(worksheet: Worksheet): WorksheetSummary {
   return {
     id: worksheet.id,
     title: worksheetTitle(worksheet),
-    updatedAt: worksheet.updatedAt,
+    updatedAt: dateText(worksheet.updatedAt),
     questionCount: worksheet.questions.length,
     hasCover: Boolean(worksheet.cover),
     ...totalMarksOf(worksheet),
