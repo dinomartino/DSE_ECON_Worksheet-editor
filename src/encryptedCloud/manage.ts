@@ -1,7 +1,7 @@
 import { toHex } from '@/vault/bytes';
 import { VaultError } from '@/vault/errors';
 import { sha256 } from '@/vault/kdf';
-import { VaultApiError, type ConfirmAction, type VaultApi, type VaultTries } from './api';
+import { VaultApiError, VaultNetworkError, type ConfirmAction, type VaultApi, type VaultTries } from './api';
 import { fromBase64, type UnlockInfo, type VaultCore } from './core';
 import type { EncryptedCloudSource, RekeyOutcome } from './source';
 
@@ -39,6 +39,11 @@ export interface VaultMemo {
   off: boolean;
   /** The key change this computer made: the first revision of that generation (who has moved since). */
   rekey: { generation: number; revision: number } | null;
+  /**
+   * SHA-256 of a record this computer gave Mentor that no index names yet: the line went between the
+   * two steps (k-1109). `checkRecords` finishes it, once Mentor's record is seen to be this one.
+   */
+  owed?: { passwordWrap?: string; codeWrap?: string };
 }
 
 export interface RememberStore {
@@ -52,6 +57,10 @@ function readMemo(raw: unknown): VaultMemo {
   if (!raw || typeof raw !== 'object') return { ...EMPTY_MEMO };
   const r = raw as Record<string, unknown>;
   const rekey = r.rekey as Record<string, unknown> | null | undefined;
+  const owed = r.owed as Record<string, unknown> | null | undefined;
+  const sha = (value: unknown) => (typeof value === 'string' && /^[0-9a-f]{64}$/.test(value) ? value : undefined);
+  const passwordWrap = sha(owed?.passwordWrap);
+  const codeWrap = sha(owed?.codeWrap);
   return {
     checkedAt: typeof r.checkedAt === 'number' && Number.isFinite(r.checkedAt) ? r.checkedAt : null,
     off: r.off === true,
@@ -59,6 +68,7 @@ function readMemo(raw: unknown): VaultMemo {
       rekey && Number.isSafeInteger(rekey.generation) && Number.isSafeInteger(rekey.revision)
         ? { generation: rekey.generation as number, revision: rekey.revision as number }
         : null,
+    ...(passwordWrap || codeWrap ? { owed: { ...(passwordWrap ? { passwordWrap } : {}), ...(codeWrap ? { codeWrap } : {}) } } : {}),
   };
 }
 
@@ -154,7 +164,7 @@ export async function overview(d: ManageDeps): Promise<CloudOverview> {
 
 // ── Password ────────────────────────────────────────────────────────────────────────
 
-export type PasswordOutcome = { status: 'changed' } | { status: 'same' } | { status: 'wrong_current' } | { status: 'cancelled' };
+export type PasswordOutcome = { status: 'changed' } | { status: 'same' } | { status: 'wrong_current' } | { status: 'cancelled' } | { status: 'unknown' };
 
 /** esv1 § 11.1 "Change": the same key, a new record. The current password is checked before anything leaves. */
 export async function changePassword(d: ManageDeps, input: { current: string; next: string }): Promise<PasswordOutcome> {
@@ -163,7 +173,10 @@ export async function changePassword(d: ManageDeps, input: { current: string; ne
     const made = await d.core.newPasswordWrap({ password: input.next, current: input.current, info });
     if (made.status !== 'ok') return made;
     try {
-      await d.api.setPassword({ passwordWrap: made.passwordWrap, passwordProof: made.passwordProof, currentProof: made.currentProof });
+      const sent = await sendRecord(d, 'passwordWrap', made.sha256, () =>
+        d.api.setPassword({ passwordWrap: made.passwordWrap, passwordProof: made.passwordProof, currentProof: made.currentProof }),
+      );
+      if (sent === 'unknown') return { status: 'unknown' };
     } catch (error) {
       if (error instanceof VaultApiError && error.code === 'wrong_proof') return { status: 'wrong_current' };
       throw error;
@@ -184,17 +197,64 @@ export async function forgotPassword(d: ManageDeps, input: { next: string }): Pr
     if (made.status !== 'ok') return made;
     const token = await d.confirm('forgot_password');
     if (!token) return { status: 'cancelled' };
-    await d.api.setPassword({ passwordWrap: made.passwordWrap, passwordProof: made.passwordProof }, token);
+    const sent = await sendRecord(d, 'passwordWrap', made.sha256, () =>
+      d.api.setPassword({ passwordWrap: made.passwordWrap, passwordProof: made.passwordProof }, token),
+    );
+    if (sent === 'unknown') return { status: 'unknown' };
     await finishPassword(d, made.sha256);
     return { status: 'changed' };
   });
+}
+
+type RecordKind = 'passwordWrap' | 'codeWrap';
+
+const owe = (d: ManageDeps, kind: RecordKind, sha256: string) =>
+  updateMemo(d, (m) => ({ ...m, owed: { ...m.owed, [kind]: sha256 } }));
+
+const settle = (d: ManageDeps, kind: RecordKind) =>
+  updateMemo(d, ({ owed, ...m }) => {
+    const { [kind]: _done, ...left } = owed ?? {};
+    return Object.keys(left).length ? { ...m, owed: left } : m;
+  });
+
+const recordHash = async (record: string | null) => (record ? toHex(await sha256(fromBase64(record))) : null);
+
+/**
+ * Gives Mentor a new record. A lost answer is no failure yet: Mentor is asked which record it holds
+ * (k-1109). 'unknown' only when it can't be asked either; then the next records check finds out.
+ */
+async function sendRecord(d: ManageDeps, kind: RecordKind, sha: string, send: () => Promise<void>): Promise<'sent' | 'unknown'> {
+  try {
+    await send();
+    return 'sent';
+  } catch (error) {
+    if (!(error instanceof VaultNetworkError)) throw error;
+    const now = await d.api.records().catch(() => null);
+    if (!now) {
+      await owe(d, kind, sha);
+      return 'unknown';
+    }
+    if ((await recordHash(now[kind])) !== sha) throw error; // It never arrived: nothing was changed.
+    return 'sent';
+  }
+}
+
+/** The index names the record Mentor already took. If the line goes here the change still stands: finished later. */
+async function nameRecord(d: ManageDeps, kind: RecordKind, sha: string): Promise<void> {
+  await owe(d, kind, sha);
+  try {
+    await d.source().commitChange(kind === 'passwordWrap' ? { passwordWrap: sha } : { codeWrap: { sha256: sha } });
+  } catch {
+    return; // Still owed.
+  }
+  await settle(d, kind);
 }
 
 async function finishPassword(d: ManageDeps, sha256: string): Promise<void> {
   // Mentor holds the new record from here: this computer's copy follows at once, then the index
   // names it (esv1 § 8.2) so every computer's records check agrees.
   await d.core.adoptPasswordWrap();
-  await d.source().commitChange({ passwordWrap: sha256 });
+  await nameRecord(d, 'passwordWrap', sha256);
   await updateMemo(d, (m) => ({ ...m, checkedAt: (d.now ?? Date.now)() }));
 }
 
@@ -206,7 +266,7 @@ export interface PendingCode {
   /** The two groups the teacher must type back (0-based), before the code is saved anywhere. */
   askGroups: [number, number];
   /** Saves it: Mentor gets the record, the index names it. Only after the type-back matched. */
-  save(typed: [string, string]): Promise<'saved' | 'mismatch'>;
+  save(typed: [string, string]): Promise<'saved' | 'mismatch' | 'unknown'>;
 }
 
 /** Groups are compared as typed in a hurry: case, spaces and dashes don't matter; O/I/L are 0/1/1. */
@@ -225,11 +285,12 @@ export async function newBackupCode(d: ManageDeps, pick: () => [number, number] 
     askGroups,
     async save(typed) {
       if (!sameGroup(typed[0], groups[askGroups[0]] ?? '') || !sameGroup(typed[1], groups[askGroups[1]] ?? '')) return 'mismatch';
-      await d.hold(async () => {
-        await d.api.setCode({ codeWrap: made.codeWrap, codeProof: made.codeProof });
-        await d.source().commitChange({ codeWrap: { sha256: made.sha256 } });
+      return d.hold(async () => {
+        const sent = await sendRecord(d, 'codeWrap', made.sha256, () => d.api.setCode({ codeWrap: made.codeWrap, codeProof: made.codeProof }));
+        if (sent === 'unknown') return 'unknown';
+        await nameRecord(d, 'codeWrap', made.sha256);
+        return 'saved';
       });
-      return 'saved';
     },
   };
 }
@@ -377,18 +438,29 @@ export async function startOver(
   deps: Pick<ManageDeps, 'api' | 'confirm'>,
   input: { withProof: boolean; forgetHere: () => Promise<void> },
 ): Promise<'deleted' | 'cancelled'> {
-  const token = await deps.confirm('delete');
-  if (!token) return 'cancelled';
+  // Gone already (an earlier try whose answer was lost): what is left is to forget it here.
+  const gone = (error: unknown) => error instanceof VaultApiError && error.code === 'no_vault';
   try {
-    await deps.api.deleteVault(token, input.withProof);
+    const token = await deps.confirm('delete');
+    if (!token) return 'cancelled';
+    await deleteIt(deps.api, token, input.withProof);
   } catch (error) {
-    // Mentor lost the key that opens the proof key (its docs/VAULT.md § 13): Start over works without the proof,
-    // and the confirmation is spent only on success, so the same one is used again.
-    if (!(input.withProof && error instanceof VaultApiError && error.code === 'records_unreadable')) throw error;
-    await deps.api.deleteVault(token, false);
+    const lost = error instanceof VaultNetworkError && (await deps.api.getVault().then(() => false, gone));
+    if (!gone(error) && !lost) throw error;
   }
   await input.forgetHere();
   return 'deleted';
+}
+
+async function deleteIt(api: VaultApi, token: string, withProof: boolean): Promise<void> {
+  try {
+    await api.deleteVault(token, withProof);
+  } catch (error) {
+    // Mentor lost the key that opens the proof key (its docs/VAULT.md § 13): Start over works without the proof,
+    // and the confirmation is spent only on success, so the same one is used again.
+    if (!(withProof && error instanceof VaultApiError && error.code === 'records_unreadable')) throw error;
+    await api.deleteVault(token, false);
+  }
 }
 
 // ── Records check ───────────────────────────────────────────────────────────────────
@@ -409,6 +481,14 @@ export async function checkRecords(d: ManageDeps): Promise<RecordsCheck> {
   return d.hold(async () => {
     await d.source().accepted();
     const records = await d.api.records();
+    const { owed } = d.remember.load(await vaultIdOf(d.core));
+    for (const kind of ['passwordWrap', 'codeWrap'] as const) {
+      const sha = owed?.[kind];
+      if (!sha) continue;
+      // Only the record made here and held there now; one replaced since is somebody else's to name.
+      if ((await recordHash(records[kind])) === sha) await nameRecord(d, kind, sha);
+      else await settle(d, kind);
+    }
     return d.core.adoptRecords(records);
   });
 }

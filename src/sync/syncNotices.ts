@@ -9,11 +9,11 @@ import type { SyncStatus } from './scheduler';
 /**
  * Sync's notices (`library-folder.md` § 1.4), each under a stable id so a later one replaces it:
  * conflict copies made (warning, every copy of the session listed), an empty remote refilled
- * (info), and the folder unreachable: one warning per outage, never one per backoff, taken
+ * (info), and the folder unreachable: one warning per outage and per kind of reason, never one per backoff, taken
  * down by the first good run. A missing folder at launch is that same warning, not a screen.
  */
 
-export const NOTICE_IDS = { conflicts: 'sync-conflicts', refilled: 'sync-refilled', unreachable: 'sync-unreachable' } as const;
+export const NOTICE_IDS = { conflicts: 'sync-conflicts', refilled: 'sync-refilled', unreachable: 'sync-unreachable', keyUnread: 'sync-key-unread' } as const;
 
 type SyncMessages = Messages<typeof SYNC_MESSAGES>;
 
@@ -51,14 +51,22 @@ export function reasonText(m: SyncMessages, reason: string | undefined): string 
       return m.cloudRelock;
     case 'reseal':
       return m.cloudReseal;
+    case 'removed':
+      return m.cloudRemoved;
     default:
       return m.reasonError;
   }
 }
 
 /** Encrypted cloud's reasons (`encryptedCloud/source.ts`); a folder's never use these words. */
-const CLOUD_REASONS: ReadonlySet<string> = new Set(['offline', 'signed_out', 'off', 'no_vault', 'server', 'busy', 'quota', 'untrusted', 'relock', 'reseal']);
+const CLOUD_REASONS: ReadonlySet<string> = new Set(['offline', 'signed_out', 'off', 'no_vault', 'server', 'busy', 'quota', 'untrusted', 'relock', 'reseal', 'removed']);
 export const isCloudReason = (reason: string | undefined): boolean => reason !== undefined && CLOUD_REASONS.has(reason);
+
+/** Reasons that pass by themselves: one outage, whichever of them it is at the moment. */
+const PASSING: ReadonlySet<string> = new Set(['offline', 'server', 'busy']);
+/** Reasons that wait for the teacher: "uploaded when it is back" would be a promise nothing keeps. */
+const STOPPED: ReadonlySet<string> = new Set(['no_vault', 'quota', 'untrusted', 'relock', 'reseal', 'removed']);
+const outageOf = (reason: string | undefined): string => (reason !== undefined && PASSING.has(reason) ? 'passing' : (reason ?? 'error'));
 
 export interface SyncNotices {
   onStatus(status: SyncStatus): void;
@@ -69,25 +77,28 @@ export interface SyncNotices {
 }
 
 export function syncNotices(openReview: () => void = () => useAppDialogs.getState().openSettings({ section: 'storage' })): SyncNotices {
-  let outage = false;
+  /** The outage on screen: a different one (offline, then signed out) replaces its notice. */
+  let outage: string | undefined;
   const m = () => resolveMessages(SYNC_MESSAGES, uiLanguage());
   return {
     onStatus(status) {
       if (status.state === 'unavailable') {
-        if (outage) return;
-        outage = true;
+        const now = outageOf(status.reason);
+        if (outage === now) return;
+        outage = now;
         const text = m();
-        const body = isCloudReason(status.reason) ? text.unreachableCloud : text.unreachable;
+        const waits = status.reason !== undefined && STOPPED.has(status.reason);
+        const body = waits ? text.stoppedCloud : isCloudReason(status.reason) ? text.unreachableCloud : text.unreachable;
         notify({
           id: NOTICE_IDS.unreachable,
           tone: 'warning',
           body,
           details: [reasonText(text, status.reason)],
           // A key changed elsewhere (k-0858) is fixed in Settings → Storage: take the teacher there.
-          ...(status.reason === 'relock' || status.reason === 'reseal' ? { actions: [{ label: text.openCloudStorage, run: openReview, primary: true }] } : {}),
+          ...(status.reason === 'relock' || status.reason === 'reseal' || status.reason === 'removed' ? { actions: [{ label: text.openCloudStorage, run: openReview, primary: true }] } : {}),
         });
-      } else if (status.state === 'idle' && status.lastReport?.status === 'ok' && outage) {
-        outage = false;
+      } else if (status.state === 'idle' && status.lastReport?.status === 'ok' && outage !== undefined) {
+        outage = undefined;
         dismiss(NOTICE_IDS.unreachable);
       }
     },
@@ -105,7 +116,7 @@ export function syncNotices(openReview: () => void = () => useAppDialogs.getStat
       }
     },
     reset() {
-      outage = false;
+      outage = undefined;
       dismiss(NOTICE_IDS.unreachable);
     },
   };

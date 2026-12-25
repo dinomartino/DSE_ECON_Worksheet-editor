@@ -160,6 +160,17 @@ export interface VaultApiOptions {
 
 const encoder = new TextEncoder();
 
+/**
+ * How long a request may take before it counts as a dropped line (k-1109). A Wi-Fi that goes without
+ * closing the connection never answers, and sync, the computers list and Turn off would wait for ever.
+ * Mentor's own answers are small; a sealed object gets time by its size, enough for a very slow line.
+ */
+export const ANSWER_MS = 60_000;
+const SLOWEST_BYTES_PER_MS = 32;
+export const blobMs = (size: number): number => ANSWER_MS + Math.ceil(size / SLOWEST_BYTES_PER_MS);
+/** For a download whose size isn't known: the largest object there is (25 MiB). */
+const UNKNOWN_SIZE = 25 * 1024 * 1024;
+
 export interface VaultApi {
   getVault(): Promise<VaultInfo>;
   createVault(body: Record<string, unknown>, confirm: string): Promise<VaultInfo>;
@@ -210,7 +221,7 @@ export interface VaultApi {
   /** PUT sealed bytes to a presigned URL with the grant's headers. */
   putBlob(grant: UploadGrant, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
   /** GET a presigned URL; null for 404 (withheld or gone). */
-  getBlob(url: string): Promise<Uint8Array<ArrayBuffer> | null>;
+  getBlob(url: string, size?: number): Promise<Uint8Array<ArrayBuffer> | null>;
   /** Forget the held nonce (tests; a new sign-in). */
   reset(): void;
 }
@@ -228,14 +239,30 @@ export function createVaultApi(options: VaultApiOptions): VaultApi {
     }
   };
 
+  /** `work`, or a network failure once `ms` have passed: the request is dropped, answered or not. */
+  const inTime = <T>(work: () => Promise<T>, ms: number, line: AbortController): Promise<T> =>
+    online(
+      () =>
+        new Promise<T>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            reject(new Error('timed out'));
+            line.abort();
+          }, ms);
+          work()
+            .then(resolve, reject)
+            .finally(() => clearTimeout(timer));
+        }),
+    );
+
   /** The line can go while the body arrives too, after a good status: the same failure (k-1089). */
-  const send = async (url: string, init: Parameters<NetFetch>[1]): Promise<NetResponse> => {
-    const res = await online(() => options.send(url, init));
+  const send = async (url: string, init: Parameters<NetFetch>[1], ms = ANSWER_MS): Promise<NetResponse> => {
+    const line = new AbortController();
+    const res = await inTime(() => options.send(url, { ...init, signal: line.signal }), ms, line);
     return {
       status: res.status,
       header: (name) => res.header(name),
-      text: () => online(() => res.text()),
-      bytes: () => online(() => res.bytes()),
+      text: () => inTime(() => res.text(), ms, line),
+      bytes: () => inTime(() => res.bytes(), ms, line),
     };
   };
 
@@ -434,14 +461,14 @@ export function createVaultApi(options: VaultApiOptions): VaultApi {
       return readPairing(await call('POST', `/vault/pair/${pairId}/done`, { body: {}, proof: true }));
     },
     async putBlob(grant, bytes) {
-      const res = await send(grant.url, { method: 'PUT', headers: grant.headers, body: bytes });
+      const res = await send(grant.url, { method: 'PUT', headers: grant.headers, body: bytes }, blobMs(bytes.length));
       // 412: something is already at this revision's key. Only this grant can write it (write-once,
       // Mentor docs/VAULT.md § 6), so it is an earlier try of this same PUT whose answer was lost.
       if (res.status === 412) return;
       if (res.status < 200 || res.status >= 300) throw new VaultApiError(res.status, `upload_${res.status}`);
     },
-    async getBlob(url) {
-      const res = await send(url, { method: 'GET', headers: {} });
+    async getBlob(url, size = UNKNOWN_SIZE) {
+      const res = await send(url, { method: 'GET', headers: {} }, blobMs(size));
       if (res.status === 404) return null;
       if (res.status < 200 || res.status >= 300) throw new VaultApiError(res.status, `download_${res.status}`);
       return res.bytes();

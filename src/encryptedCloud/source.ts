@@ -52,7 +52,9 @@ export type CloudUnavailableReason =
   | 'untrusted'
   | 'relock'
   /** Mentor can't open the records it keeps (a lost `VAULT_SEAL_KEY`, Mentor docs/VAULT.md § 13): restore from Settings. */
-  | 'reseal';
+  | 'reseal'
+  /** Another computer removed this one from the vault: it stops here, though its key still opens it. */
+  | 'removed';
 
 export interface EncryptedCloudOptions {
   api: VaultApi;
@@ -64,7 +66,15 @@ export interface EncryptedCloudOptions {
   deviceName?: () => string;
   /** What this computer's library holds at a key, to prove a forgotten commit its own (`ownForgottenCommit`). */
   heldHere?: (key: string) => Promise<HeldHere>;
+  /**
+   * This computer took a new device id: its base goes on under it, and this is where its index state
+   * goes from now on. Both are kept by that id, so left under the old one the next start would find
+   * neither, take another id and do a first sync, at every start (k-1109).
+   */
+  moveTo?: (deviceId: string) => VaultStateStore;
   now?: () => number;
+  /** Between the tries to learn how a key change ended (tests: 0). */
+  pauseMs?: number;
 }
 
 export interface CloudSnapshot {
@@ -93,7 +103,9 @@ export type RekeyOutcome =
   /** The new password opens the current record: refused, esv1 § 11.3 step 4 wants a new one (manage.ts). */
   | { status: 'same' }
   /** Other computers kept committing; try again later. Nothing changed. */
-  | { status: 'busy' };
+  | { status: 'busy' }
+  /** The line went as Mentor switched over, and stayed down: it may have changed, or not. */
+  | { status: 'unknown' };
 
 export interface RekeyRun {
   password: string;
@@ -114,6 +126,9 @@ export interface EncryptedCloudSource extends SyncSource {
   /** esv1 § 11.3: every paper and name re-sealed under a new VK, one switch-over on Mentor. */
   rekey(run: RekeyRun): Promise<RekeyOutcome>;
 }
+
+/** Mentor's word for an object's size, when it is one: it only sets how long the download may take. */
+const sizeOf = (size: unknown) => (typeof size === 'number' && size >= 0 ? size : undefined);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_COMMIT_TRIES = 5;
@@ -153,6 +168,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
   const { api, core } = options;
   const now = options.now ?? (() => Date.now());
 
+  let stateStore = options.state;
   let kept: KeptState | null = null;
   let entries: Map<string, PlainEntry> | null = null;
   let devices = 0;
@@ -173,14 +189,14 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       if (!status.unlocked || !status.deviceId || !status.generation) throw new Stop('relock');
       generation = status.generation;
       deviceId = status.deviceId;
-      const loaded = await options.state.load();
+      const loaded = await stateStore.load();
       if (loaded && loaded.state.deviceId === status.deviceId) {
         kept = loaded;
       } else {
         // No state (or another device id's: a copied app folder, § 8.7): first sync, no base.
         await options.base.clear();
         kept = { state: emptyIndexState(status.deviceId, status.minGeneration ?? 1), acceptedAt: null };
-        await options.state.save(kept);
+        await stateStore.save(kept);
       }
     })().catch((error) => {
       starting = null;
@@ -195,7 +211,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       acceptedAt: accepted ? now() : (kept?.acceptedAt ?? null),
       ...(unanswered.length ? { unanswered } : {}),
     };
-    await options.state.save(kept);
+    await stateStore.save(kept);
   };
 
   /** Every commit this computer sealed that no accepted index has settled yet, newest first. */
@@ -218,6 +234,8 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
 
   /** An accepted index: it settles every commit at or below its revision (its `devices[me]` says which landed). */
   const took = async (out: AcceptOutput) => {
+    // The papers of the index before: if the state can't be saved, the next step reads the index again.
+    entries = null;
     await saveUnsettled(out.state, true, unsettled().filter((c) => c.revision > out.state.revision));
     entries = new Map(out.entries.map((e) => [e.key, e]));
     devices = Object.values(out.devices).filter((d) => !d.removed).length;
@@ -225,22 +243,22 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
     lastRefusal = null;
   };
 
-  const download = async (url: string): Promise<Uint8Array<ArrayBuffer>> => {
-    const bytes = await api.getBlob(url);
+  const download = async ({ url, size }: { url: string; size?: number }): Promise<Uint8Array<ArrayBuffer>> => {
+    const bytes = await api.getBlob(url, sizeOf(size));
     if (!bytes) throw new Stop('server');
     return bytes;
   };
 
   /** The index object at one revision of Mentor's history, base64; null when Mentor doesn't have it. */
   async function indexAt(revision: number): Promise<string | null> {
-    let at: { revision: number; url: string } | undefined;
+    let at: { revision: number; size?: number; url: string } | undefined;
     try {
       at = (await api.index({ revision })).revisions.find((r) => r.revision === revision);
     } catch (error) {
       if (error instanceof VaultApiError && error.status === 404) return null;
       throw error;
     }
-    const bytes = at ? await api.getBlob(at.url) : null;
+    const bytes = at ? await api.getBlob(at.url, sizeOf(at.size)) : null;
     return bytes ? toBase64(bytes) : null;
   }
 
@@ -338,7 +356,8 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       entries = new Map();
       return;
     }
-    const bytes = await download(link.url);
+    const bytes = await download(link);
+    if (state() !== s) return refresh();
     // A newer generation's index (a key change made on another computer, esv1 § 11.3 step 6): § 6.5
     // checks its new object id before its generation, so the core would say `wrong_object`. The
     // header's generation byte, unauthenticated, only decides that this computer asks for the new
@@ -353,7 +372,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       const history = await api.index({ after: s.revision });
       const between = history.revisions.filter((r) => r.revision > s.revision && r.revision < link.revision);
       if (!history.complete) intermediates = null;
-      else intermediates = await Promise.all(between.map(async (r) => toBase64(await download(r.url))));
+      else intermediates = await Promise.all(between.map(async (r) => toBase64(await download(r))));
     }
     let pendingObject: string | null = null;
     let claim = s;
@@ -373,6 +392,10 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       intermediates,
       daysSinceLastAccept: kept?.acceptedAt ? (now() - kept.acceptedAt) / DAY_MS : 0,
     };
+    // Another job on this source (Settings → Storage) accepted or sealed an index while this one waited
+    // for the network: what was read here belongs to the state before it, and saving that would take
+    // this computer back past its own commit (k-1109). Read again.
+    if (state() !== s) return refresh();
     try {
       let out: AcceptOutput;
       try {
@@ -383,8 +406,10 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
         if (!own) throw error;
         out = await core.acceptIndex({ state: { ...s, pending: own.commit }, ...served, pendingObject: own.object });
       }
+      if (state() !== s) return refresh();
       await took(out);
     } catch (error) {
+      if (error instanceof VaultError && state() !== s) return refresh();
       if (error instanceof VaultError && error.code === 'index_foreign_writer' && s.revision === 0 && !s.pending && !renewed) {
         // This computer kept its key but lost its index state (app data cleared or restored):
         // its device id already has commits it can't vouch for. Like a missing keychain item
@@ -394,6 +419,10 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
         await api.registerDevice(fresh.deviceId, fresh.deviceRecord);
         deviceId = fresh.deviceId;
         await options.base.clear();
+        if (options.moveTo) {
+          await stateStore.clear().catch(() => undefined);
+          stateStore = options.moveTo(fresh.deviceId);
+        }
         await saveState(emptyIndexState(fresh.deviceId, s.minGeneration), false);
         return refresh();
       }
@@ -446,7 +475,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       if (error instanceof VaultApiError && error.status === 404) return null;
       throw error;
     }
-    const bytes = await api.getBlob(url);
+    const bytes = await api.getBlob(url, entry.size);
     if (!bytes) return null;
     return toHex(await sha256(bytes)) === entry.sha256 ? bytes : null;
   }
@@ -458,6 +487,12 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
   async function commit(change: NextIndexInput, objects: { objectId: string; revision: number }[]): Promise<'ok' | 'lost'> {
     const s = state();
     const next = await core.sealNextIndex(change);
+    // The core seals on the index it opened last. If that isn't this state's, Mentor would still take
+    // the result, and every computer would refuse it from then on: read again and seal anew.
+    if (next.revision !== s.revision + 1) {
+      await refresh();
+      return 'lost';
+    }
     const grant = await api.uploadGrant(await core.indexObjectId(), next.size, generation);
     await api.putBlob(grant, fromBase64(next.bytes));
     await aboutToCommit(next);
@@ -545,6 +580,10 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
           return { key: e.key, sha256: d.sha256, size: d.size };
         });
         const index = await core.rekeySealIndex({ papers });
+        if (index.revision !== state().revision + 1) {
+          await refresh(); // As in `commit`: never an index sealed on another one than this state's.
+          continue;
+        }
         const indexGrant = await api.uploadGrant(index.objectId, index.size, start.generation);
         await api.putBlob(indexGrant, fromBase64(index.bytes));
         const s = state();
@@ -587,8 +626,14 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
           }
           // Outcome unknown (the answer was lost). If Mentor's head is exactly the index this computer
           // sealed, the switch-over happened: take it, or the new backup code would never be shown.
-          const head = await api.index().catch(() => null);
-          const top = head?.revisions[head.revisions.length - 1];
+          let head = await api.index().catch(() => null);
+          for (let ask = 0; !head && ask < 2; ask++) {
+            await new Promise((resolve) => setTimeout(resolve, options.pauseMs ?? 2000));
+            head = await api.index().catch(() => null);
+          }
+          // Saying "nothing was changed" here would leave the teacher with a dead password and code.
+          if (!head) return { status: 'unknown' };
+          const top = head.revisions[head.revisions.length - 1];
           const got = top ? await api.getBlob(top.url).catch(() => null) : null;
           if (!top || !got || toHex(await sha256(got)) !== index.sha256) throw error; // The pending commit stays.
           landed = { generation: start.generation, indexRevision: top.revision };
@@ -635,6 +680,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
     async list(): Promise<ListResult> {
       return guard(async () => {
         await refresh();
+        if (lastAccepted?.devices[deviceId]?.removed) throw new Stop('removed');
         const list = [...(entries ?? new Map<string, PlainEntry>()).values()]
           .filter((e) => !e.deleted)
           .map((e) => ({ key: e.key, revision: e.sha256, size: e.size }));

@@ -32,6 +32,12 @@ export type ReadResult =
   | { status: 'unreadable' }
   | Unavailable;
 
+/**
+ * The `reason` of a source with no room for more (Encrypted cloud's quota). Unlike the others it is
+ * no outage: papers still come down, so the run goes on without what needs room and says so at the end.
+ */
+export const SOURCE_FULL = 'quota';
+
 /** `conflict`: the entry's revision is not the one expected; nothing was written. */
 export type WriteResult = { status: 'ok'; revision: string } | { status: 'conflict' } | Unavailable;
 

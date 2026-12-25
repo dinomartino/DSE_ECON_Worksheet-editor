@@ -27,6 +27,24 @@ export function createBaseStore(sourceId: string): PersistentBaseStore {
   return store;
 }
 
+/**
+ * The base of a source whose id can change while it runs (Encrypted cloud, when this computer takes a
+ * new device id): `follow` moves it on, and the engine keeps the one store it was given.
+ */
+export function followingBaseStore(sourceId: string): PersistentBaseStore & { follow(sourceId: string): void } {
+  let store = createBaseStore(sourceId);
+  return {
+    follow(next) {
+      store = createBaseStore(next);
+    },
+    load: () => store.load(),
+    put: (entry) => store.put(entry),
+    remove: (id) => store.remove(id),
+    clear: () => store.clear(),
+    flush: () => store.flush(),
+  };
+}
+
 const copy = (entries: Map<string, BaseEntry>) => new Map([...entries].map(([id, entry]) => [id, { ...entry }]));
 
 // ── Web: IndexedDB ────────────────────────────────────────────────────────────────

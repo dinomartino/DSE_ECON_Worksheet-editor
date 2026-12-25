@@ -3,8 +3,8 @@ import type { AdoptExpect } from '@/storage/types';
 import { contentOf, contentOfText, type Content } from './content';
 import { documentKey } from './keys';
 import { planDocument, planSync, sameProviderCopy, type Copy, type HoldReason, type KeyRevision, type PlanContext, type Seen, type SyncAction } from './plan';
-import { readLocal, readLocalDoc, readRemote, readRemoteDoc } from './snapshot';
-import { DocumentTooLarge, type BaseEntry, type BaseStore, type CopyNamer, type HashCache, type Place, type SyncSource, type SyncStore } from './types';
+import { fetchedTexts, readLocal, readLocalDoc, readRemote, readRemoteDoc, type FetchedTexts } from './snapshot';
+import { DocumentTooLarge, SOURCE_FULL, type BaseEntry, type BaseStore, type CopyNamer, type HashCache, type Place, type SyncSource, type SyncStore } from './types';
 
 /**
  * The executor: one run = list both sides, plan, apply. Every remote write is a
@@ -57,6 +57,12 @@ type Count =
   | 'purgedRemote'
   | 'held';
 
+/** Documents deleted forever on this computer whose deletion has not reached the source yet. */
+export interface PurgedIds {
+  has(id: string): boolean;
+  forget(id: string): void;
+}
+
 export interface RunOptions {
   store: SyncStore;
   source: SyncSource;
@@ -70,6 +76,9 @@ export interface RunOptions {
    * when every write to `store` forgets (`forgetOnWrite`). Absent: every document is loaded.
    */
   hashCache?: HashCache;
+  /** What earlier runs read and did not get to use (`fetchedTexts`). */
+  fetched?: FetchedTexts;
+  purged?: PurgedIds;
   /**
    * A document open with unsaved edits. Nothing is done to it while this says so (held
    * `busy`): its edits are based on what is stored, so they are saved first and the next
@@ -123,7 +132,8 @@ function emptyReport(): SyncReport {
 export const LOCAL_UNREADABLE = 'local-unreadable';
 
 export async function runSync(options: RunOptions): Promise<SyncReport> {
-  const { store, source, base } = options;
+  const { store, source, base, purged } = options;
+  const fetched = options.fetched ?? fetchedTexts();
   const report = emptyReport();
   const stop = options.shouldStop ?? (() => false);
   const listing = await source.list();
@@ -137,15 +147,19 @@ export async function runSync(options: RunOptions): Promise<SyncReport> {
   // emptied (a folder wiped by hand): the base goes and this run is a first sync, so every
   // document comes back from the source, Trash too (never read as deleted forever).
   if (!local) return unavailable(report, LOCAL_UNREADABLE);
-  if (hadLive && local.size === 0) {
+  // One paper binned and deleted forever is a library emptied on purpose, not one that did not list.
+  const lost = [...baseEntries.values()].some((entry) => entry.place === 'live' && !purged?.has(entry.id));
+  if (lost && local.size === 0) {
     if (!(await confirmedEmpty(store, baseEntries))) return unavailable(report, LOCAL_UNREADABLE);
     for (const id of baseEntries.keys()) await base.remove(id);
     baseEntries.clear();
     report.localWasEmpty = true;
   }
   if (stop()) return { ...report, interrupted: true };
-  const remote = await readRemote(source, listing.entries, baseEntries);
-  if ('status' in remote) return unavailable(report, remote.reason);
+  const remote = await readRemote(source, listing.entries, baseEntries, { fetched, stop });
+  if ('status' in remote) {
+    return remote.status === 'stopped' ? { ...report, interrupted: true } : unavailable(report, remote.reason);
+  }
   if (stop()) return { ...report, interrupted: true };
 
   if (hadLive && remote.docs.size === 0 && remote.strays.length === 0) {
@@ -154,13 +168,19 @@ export async function runSync(options: RunOptions): Promise<SyncReport> {
     report.remoteWasEmpty = true;
   }
 
-  const ctx: PlanContext = { namer: options.namer, now: (options.now ?? (() => new Date()))() };
-  const executor = new Executor(options, ctx, report);
+  const ctx: PlanContext = { namer: options.namer, now: (options.now ?? (() => new Date()))(), ...(purged ? { purged: purged.has } : {}) };
+  const executor = new Executor({ ...options, fetched }, ctx, report);
+  let full = false;
   for (const action of planSync(local, remote, baseEntries, ctx)) {
     if (stop()) return { ...report, interrupted: true };
+    if (full && NEEDS_ROOM.has(action.kind)) continue;
     try {
       await executor.apply(action, 1);
     } catch (error) {
+      if (error instanceof SourceUnavailable && error.reason === SOURCE_FULL) {
+        full = true;
+        continue;
+      }
       if (error instanceof SourceUnavailable) return unavailable(report, error.reason);
       report.errors.push({
         key: keyOf(action),
@@ -169,8 +189,13 @@ export async function runSync(options: RunOptions): Promise<SyncReport> {
       });
     }
   }
+  if (full) return unavailable(report, SOURCE_FULL);
+  fetched.clear();
   return report;
 }
+
+/** Steps that store more in the source: not tried again in a run once it said it is full. */
+const NEEDS_ROOM: ReadonlySet<SyncAction['kind']> = new Set(['upload', 'moveRemote']);
 
 /** Every document the base knows is absent here by id too: no load finds it, and none fails. */
 async function confirmedEmpty(store: SyncStore, base: Map<string, BaseEntry>): Promise<boolean> {
@@ -275,7 +300,9 @@ class Executor {
       case 'link':
         return base.put(action.entry);
       case 'forget':
-        return base.remove(action.id);
+        await base.remove(action.id);
+        this.options.purged?.forget(action.id);
+        return;
       case 'hold':
         this.report.held.push({ ...(action.id ? { id: action.id } : {}), ...(action.key ? { key: action.key } : {}), reason: action.reason });
         return;
@@ -325,7 +352,9 @@ class Executor {
         const removed = await source.remove(action.from.key, { expectRevision: action.from.revision });
         if (removed.status === 'unavailable') throw new SourceUnavailable(removed.reason);
         if (removed.status === 'conflict') throw new Stale();
-        return base.remove(action.id);
+        await base.remove(action.id);
+        this.options.purged?.forget(action.id);
+        return;
       }
       case 'providerCopy': {
         await this.placeCopy(action.copy);
@@ -378,6 +407,8 @@ class Executor {
   }
 
   private async readExact(from: KeyRevision): Promise<string> {
+    const before = this.options.fetched?.get(from.key, from.revision);
+    if (before !== undefined) return before;
     const read = await this.options.source.read(from.key);
     if (read.status === 'unavailable') throw new SourceUnavailable(read.reason);
     // Gone, changed or unreadable since it was planned: plan it again (an unreadable one is held).

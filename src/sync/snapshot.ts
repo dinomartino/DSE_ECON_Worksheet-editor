@@ -2,7 +2,7 @@ import type { Worksheet } from '@/model/types';
 import { contentOf, contentOfText, type Content } from './content';
 import { classifyKey, documentKey } from './keys';
 import type { WorksheetSummary } from '@/storage/types';
-import type { BaseEntry, HashCache, Place, SourceEntry, SyncSource, SyncStore, Unavailable } from './types';
+import type { BaseEntry, HashCache, Place, ReadResult, SourceEntry, SyncSource, SyncStore, Unavailable } from './types';
 
 /**
  * The two sides as the planner sees them. Reading is here; deciding is in `plan.ts`.
@@ -130,11 +130,51 @@ function remoteContent(text: string): Content | 'unreadable' {
   }
 }
 
+/**
+ * Texts read for planning, for the step that then writes them here: one download instead of two. A
+ * scheduler keeps it between runs, so a first sync cut short (Settings opened, the line dropped, too
+ * many requests) goes on from there instead of from nothing (k-1109). Bounded; past the bound a
+ * document is read again as before. A text is only ever used for the exact revision it was read at.
+ */
+export interface FetchedTexts {
+  get(key: string, revision: string): string | undefined;
+  set(key: string, revision: string, text: string): void;
+  clear(): void;
+}
+
+export const MAX_FETCHED_CHARS = 64 * 1024 * 1024;
+
+export function fetchedTexts(maxChars = MAX_FETCHED_CHARS): FetchedTexts {
+  const texts = new Map<string, { revision: string; text: string }>();
+  let held = 0;
+  const drop = (key: string) => {
+    held -= texts.get(key)?.text.length ?? 0;
+    texts.delete(key);
+  };
+  return {
+    get(key, revision) {
+      const found = texts.get(key);
+      return found?.revision === revision ? found.text : undefined;
+    },
+    set(key, revision, text) {
+      drop(key);
+      if (held + text.length > maxChars) return;
+      texts.set(key, { revision, text });
+      held += text.length;
+    },
+    clear() {
+      texts.clear();
+      held = 0;
+    },
+  };
+}
+
 export async function readRemote(
   source: SyncSource,
   entries: SourceEntry[],
   base: Map<string, BaseEntry>,
-): Promise<RemoteSnapshot | Unavailable> {
+  options: { fetched?: FetchedTexts; stop?: () => boolean } = {},
+): Promise<RemoteSnapshot | Unavailable | { status: 'stopped' }> {
   const docs = new Map<string, RemoteDoc>();
   const strays: RemoteFile[] = [];
   const place = (id: string, file: RemoteFile) => {
@@ -150,8 +190,11 @@ export async function readRemote(
       place(known.id, { key: entry.key, revision: entry.revision, place: kind.place });
       continue;
     }
-    const read = await source.read(entry.key);
+    if (options.stop?.()) return { status: 'stopped' };
+    const before = options.fetched?.get(entry.key, entry.revision);
+    const read: ReadResult = before === undefined ? await source.read(entry.key) : { status: 'ok', text: before, revision: entry.revision };
     if (read.status === 'unavailable') return read;
+    if (read.status === 'ok' && before === undefined) options.fetched?.set(entry.key, read.revision, read.text);
     if (read.status === 'missing') continue; // Gone since the listing: the next run sees it.
     // Will not read now: held under the listing's revision, never read as deleted.
     const content = read.status === 'ok' ? remoteContent(read.text) : 'unreadable';

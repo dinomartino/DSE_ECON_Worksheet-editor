@@ -235,8 +235,8 @@ export const CLOUD_MESSAGES = defineMessages({
   removeComputer: { en: 'Remove this computer', zh: '移除這部電腦' },
   removeComputerTitle: { en: 'Remove this computer from Encrypted cloud?', zh: '從「加密雲端」移除這部電腦？' },
   removeComputerBody: {
-    en: 'It can no longer sign in to your Encrypted cloud. It still holds the papers it already had and the old key, so a full key change is offered next.',
-    zh: '它將無法再登入你的「加密雲端」。它仍保存著原有的試卷和舊金鑰，所以接著會建議你進行完整的金鑰更換。',
+    en: 'It is signed out of your Encrypted cloud and stops syncing. It still holds the papers it already had and the old key, so a full key change is offered next.',
+    zh: '它會登出你的「加密雲端」並停止同步。它仍保存著原有的試卷和舊金鑰，所以接著會建議你進行完整的金鑰更換。',
   },
   removeComputerConfirm: { en: 'Remove', zh: '移除' },
   removeComputerFailed: { en: "Couldn't remove it. Try again.", zh: '未能移除，請再試。' },
@@ -251,6 +251,15 @@ export const CLOUD_MESSAGES = defineMessages({
   forgotPassword: { en: 'Forgot your cloud storage password?', zh: '忘記雲端儲存密碼？' },
   leakedPassword: { en: 'My cloud storage password may have leaked', zh: '我的雲端儲存密碼可能已外洩' },
   changeCurrentTitle: { en: 'Type your current cloud storage password', zh: '輸入目前的雲端儲存密碼' },
+  /** The line went as the password was changed, and Mentor couldn't be asked. */
+  passwordUnknown: {
+    en: "The connection dropped, so we can't tell if your password was changed. Keep both for now: next time you are asked, try the new one first, then the old one.",
+    zh: '連線中斷，未能確定密碼是否已更改。請暫時記住兩個密碼：下次需要輸入時，先試新密碼，再試舊密碼。',
+  },
+  keyChangeUnknown: {
+    en: "The connection dropped at the last step, so we can't tell if the key was changed. If this computer asks for a password, type the new one. Then print a new backup code, because your old one may no longer work.",
+    zh: '連線在最後一步中斷，未能確定金鑰是否已更換。如這部電腦要求輸入密碼，請輸入新密碼，然後列印新的備用復原碼，因為舊的可能已經失效。',
+  },
   passwordChanged: {
     en: 'Your cloud storage password was changed. Your other computers keep working without asking.',
     zh: '雲端儲存密碼已更改。你的其他電腦無需重新輸入，可繼續使用。',
@@ -358,6 +367,11 @@ export const CLOUD_MESSAGES = defineMessages({
     zh: '如果你的備用復原碼可能已被看到，請使用這項。在你輸入新復原碼的其中兩組核對之前，舊的復原碼仍然有效；核對完成後，舊的復原碼才會失效。',
   },
   backupSeen: { en: 'My backup code may have been seen', zh: '我的備用復原碼可能已被看到' },
+  /** The line went as the new code was saved, and Mentor couldn't be asked. */
+  backupUnknown: {
+    en: "The connection dropped, so we can't tell if this new code was saved. Try again. Until it works, keep this sheet and your old one.",
+    zh: '連線中斷，未能確定新的備用復原碼是否已儲存。請再試；成功之前，請同時保留這張紙和舊的那張。',
+  },
   backupFailed: { en: "Couldn't do that. Nothing was changed. Try again.", zh: '未能完成，沒有任何改動。請再試。' },
   sheetTitle: { en: 'Your backup code', zh: '你的備用復原碼' },
   sheetWhat: {

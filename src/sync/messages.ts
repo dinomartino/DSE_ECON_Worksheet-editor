@@ -75,6 +75,22 @@ export const SYNC_MESSAGES = defineMessages({
     en: "Can't reach Encrypted cloud. Your edits are kept on this computer and will be uploaded when it is back.",
     zh: '無法連接「加密雲端」。你的修改已保留在這部電腦，恢復連接後會自動上載。',
   },
+  /** Nothing more goes up until the teacher does something (full, a new key, a failed check). */
+  stoppedCloud: {
+    en: 'Encrypted cloud is not saving new changes. Your edits are kept on this computer.',
+    zh: '「加密雲端」現在未能儲存新的修改。你的修改已保留在這部電腦。',
+  },
+  cloudRemoved: {
+    en: 'This computer was removed from Encrypted cloud on another computer. To use it again, turn it off in Settings → Storage, then set it up again.',
+    zh: '這部電腦已在另一部電腦上從「加密雲端」移除。如要再次使用，請在「設定 → 儲存位置」關閉，然後重新設定。',
+  },
+  /** The computer's own password store (Keychain, Credential Manager) would not give the key at launch. */
+  cloudKeyUnread: {
+    en: 'Encrypted cloud could not start, because this computer’s keychain did not give its key. Your papers here are safe, but they are not being synced.',
+    zh: '「加密雲端」未能啟動，因為這部電腦的鑰匙圈未有提供金鑰。這裏的試卷安全無恙，但暫時沒有同步。',
+  },
+  cloudKeyRetry: { en: 'Try again', zh: '再試一次' },
+  sendingLast: { en: 'Sending your last changes…', zh: '正在傳送最後的修改…' },
   cloudOffline: { en: 'This computer is offline, or DSEcon Mentor can’t be reached.', zh: '這部電腦未連接網絡，或無法連接 DSEcon Mentor。' },
   cloudSignedOut: {
     en: 'Your DSEcon Mentor sign-in for Encrypted cloud has ended. Sign in again in Settings → Storage. Your cloud storage password is not needed.',

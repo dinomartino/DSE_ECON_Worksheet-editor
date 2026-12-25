@@ -1,5 +1,6 @@
 import type { StoreChange } from '@/library/types';
 import type { Worksheet } from '@/model/types';
+import { purgedPapers } from './purged';
 import type { WorksheetStore } from './types';
 
 /**
@@ -48,6 +49,15 @@ export function withChangeFeed(
       // The call succeeded; a listener's failure must not turn it into an error.
     }
   };
+  /** Never an id that is a live paper too: only its old Trash row went. Unsure is not remembered. */
+  const rememberPurged = async (ids: string[]) => {
+    try {
+      const live = new Set((await store.list({ strict: true })).map((row) => row.id));
+      purgedPapers.add(ids.filter((id) => !live.has(id)));
+    } catch {
+      // The purge itself worked; the paper may come back once from the shared copy.
+    }
+  };
   return {
     list: (options) => store.list(options),
     load: (id) => store.load(id),
@@ -57,10 +67,12 @@ export function withChangeFeed(
     writeFolders: (state) => store.writeFolders(state),
     async save(worksheet) {
       await store.save(worksheet);
+      purgedPapers.forget(worksheet.id);
       announce({ docId: worksheet.id, kind: 'saved' }, worksheet);
     },
     async adopt(worksheet, expect) {
       if ((await store.adopt(worksheet, expect)) === 'changed') return 'changed';
+      purgedPapers.forget(worksheet.id);
       announce({ docId: worksheet.id, kind: 'saved', origin: 'sync' }, worksheet);
     },
     async rename(id, name) {
@@ -82,14 +94,18 @@ export function withChangeFeed(
     },
     async purge(id) {
       await store.purge(id);
+      await rememberPurged([id]);
       announce({ kind: 'removed' });
     },
     async emptyTrash() {
+      const ids = (await store.listTrash().catch(() => [])).map((row) => row.id);
       await store.emptyTrash();
+      await rememberPurged(ids);
       announce({ kind: 'removed' });
     },
     async clear() {
       await store.clear();
+      purgedPapers.clear();
       announce({ kind: 'cleared' });
     },
   };

@@ -2,9 +2,14 @@ import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { documentName } from '@/model/text';
 import type { Worksheet } from '@/model/types';
+import { resolveMessages } from '@/i18n/catalogue';
+import { uiLanguage } from '@/i18n/language';
 import { isDesktop } from '@/platform';
+import { dismiss, notify } from '@/store/notices';
 import { useUnsavedPapers } from '@/store/unsavedPapers';
 import { useWorksheetStore } from '@/store/worksheetStore';
+import { SYNC_MESSAGES } from '@/sync/messages';
+import { subscribeSyncView, syncView } from '@/sync/syncView';
 
 /**
  * Save before closing, desktop (k-0831, user u-bq08: "make it like Word"). Closing the window
@@ -94,21 +99,53 @@ export function closingStore(isEditorOpen: () => boolean): GuardStore {
   };
 }
 
-let active: { bridge: CloseBridge; store: GuardStore } | undefined;
+/** The longest closing waits for the last changes to reach the shared copy. They are saved here either way. */
+export const SEND_CAP_MS = 4000;
+
+/** Sync's side of closing: whether something saved here still waits to be sent, and sending it. */
+export interface PendingSync {
+  waiting(): boolean;
+  subscribe(listener: () => void): () => void;
+  send(): Promise<void>;
+}
+
+/** The app's: `syncView.unsent`; the controller is loaded already whenever that is true. */
+export function appPendingSync(): PendingSync {
+  return {
+    waiting: () => syncView().unsent === true,
+    subscribe: subscribeSyncView,
+    async send() {
+      const text = resolveMessages(SYNC_MESSAGES, uiLanguage());
+      const note = setTimeout(() => notify({ id: 'sync-sending-last', tone: 'info', body: text.sendingLast }), 300);
+      try {
+        await (await import('@/sync/librarySync')).sendPendingSync(SEND_CAP_MS);
+      } finally {
+        clearTimeout(note);
+        dismiss('sync-sending-last');
+      }
+    },
+  };
+}
+
+const NOTHING_PENDING: PendingSync = { waiting: () => false, subscribe: () => () => undefined, send: async () => undefined };
+
+let active: { bridge: CloseBridge; store: GuardStore; sync: PendingSync } | undefined;
 
 const unsaved = (state: GuardState) => state.dirty && !state.readOnly;
 
 /** Follow the store and answer Rust until the returned function is called. */
-export function startCloseGuard(bridge: CloseBridge, store: GuardStore = useWorksheetStore): () => void {
-  active = { bridge, store };
-  let told = unsaved(store.getState());
+export function startCloseGuard(bridge: CloseBridge, store: GuardStore = useWorksheetStore, sync: PendingSync = NOTHING_PENDING): () => void {
+  active = { bridge, store, sync };
+  // Rust holds a close for either: edits not saved, or saved ones on their way to the shared copy.
+  let told = unsaved(store.getState()) || sync.waiting();
   void bridge.setUnsaved(told).catch(() => undefined);
-  const unsubscribe = store.subscribe((state) => {
-    const now = unsaved(state);
+  const tell = () => {
+    const now = unsaved(store.getState()) || sync.waiting();
     if (now === told) return;
     told = now;
     void bridge.setUnsaved(now).catch(() => undefined);
-  });
+  };
+  const stops = [store.subscribe(tell), sync.subscribe(tell)];
 
   let stopListening: (() => void) | undefined;
   let stopped = false;
@@ -116,7 +153,7 @@ export function startCloseGuard(bridge: CloseBridge, store: GuardStore = useWork
     .onRequest(() => {
       void bridge.ack().catch(() => undefined);
       if (!unsaved(store.getState())) {
-        void bridge.answer(true).catch(() => undefined);
+        void sendLast(sync).then(() => bridge.answer(true)).catch(() => undefined);
         return;
       }
       // A second ⌘Q while the dialog is open: it is already asking.
@@ -131,7 +168,7 @@ export function startCloseGuard(bridge: CloseBridge, store: GuardStore = useWork
 
   return () => {
     stopped = true;
-    unsubscribe();
+    stops.forEach((stop) => stop());
     stopListening?.();
     if (active?.bridge === bridge) active = undefined;
     useCloseDialog.setState({ step: 'closed', name: undefined });
@@ -155,6 +192,12 @@ function withCap<T>(work: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+/** What is saved goes to the shared copy first, for a few seconds at most; closing never depends on it. */
+async function sendLast(sync: PendingSync): Promise<void> {
+  if (!sync.waiting()) return;
+  await withCap(sync.send(), SEND_CAP_MS + 500).catch(() => undefined);
+}
+
 /** Save: write the paper (waiting, capped), then close. A failed or slow write stays open. */
 export async function saveAndClose(flush: () => Promise<void>, capMs = SAVE_CAP_MS): Promise<void> {
   const current = active;
@@ -166,6 +209,7 @@ export async function saveAndClose(flush: () => Promise<void>, capMs = SAVE_CAP_
     useCloseDialog.setState({ step: 'failed' });
     return;
   }
+  await sendLast(current.sync);
   await current.bridge.answer(true).catch(() => useCloseDialog.setState({ step: 'failed' }));
 }
 
@@ -195,7 +239,7 @@ export function useCloseGuard(isEditorOpen: () => boolean): void {
     let left = false;
     void tauriCloseBridge()
       .then((bridge) => {
-        if (!left) stop = startCloseGuard(bridge, closingStore(() => isOpen.current()));
+        if (!left) stop = startCloseGuard(bridge, closingStore(() => isOpen.current()), appPendingSync());
       })
       .catch(() => undefined);
     return () => {
