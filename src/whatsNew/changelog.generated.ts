@@ -14,6 +14,12 @@ a version heading is edited afterwards.
 
 ## Unreleased
 
+### Fixed
+
+- **Word files of data-response questions open again.** A Word file with a framed Source in it was written with a fault
+  that can stop Word from opening it. Export the paper again to get a good file. PDFs and your saved papers were never affected.
+  <!-- zh: **資料回應題的 Word 檔案可正常開啟。** 以往含有加框資料的 Word 檔案有錯誤，可能令 Word 無法開啟。請重新匯出試卷，即可取得正常的檔案。PDF 及已儲存的試卷不受影響。 -->
+
 ## 1.0.2 — 2026-12-24
 
 ### Added
