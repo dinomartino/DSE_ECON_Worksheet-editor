@@ -290,8 +290,8 @@ In preview builds, the Question studio's DRQ tab opens the one web page whose li
 computer and without cookies or a login; the site sees your address as in a browser. The
 article is not saved. Screenshots are read on the computer; only the text goes to the AI.
 
-**AI features run only when you click them, and they do send text.** Depending on what you
-set up in **Settings → AI**:
+**AI features run only when you click them, and they do send text, and some send pictures.**
+Depending on what you set up in **Settings → AI**:
 
 - **Your own key** (Gemini, DeepSeek, Qwen, OpenRouter, OpenAI, Anthropic or a custom
   OpenAI-compatible endpoint): the text goes straight from the app to that provider, under
@@ -301,10 +301,10 @@ set up in **Settings → AI**:
 - **Ollama:** the text stays on your computer.
 - **Your DSEcon Mentor account** (no key): the text goes to DSEcon Mentor's server (Vercel,
   Tokyo), which passes it to Google Gemini on Google's paid service, under which Google does
-  not use it to improve its products. Questions you ask it to tag by topic, and your question
-  studio messages with short summaries of the drafts on screen, also go to TypeSafe (in the
-  US), which doesn't train on them. Mentor keeps a usage record (when, which feature, cost)
-  and your credit balance and purchases, never the text. This is a server of ours in between,
+  not use it to improve its products. Questions you ask it to tag by topic, and your AI chat
+  messages, with the first words of some questions and drafts on your paper, also go to
+  TypeSafe (in the US), which doesn't train on them. Mentor keeps a usage record (when,
+  which feature, cost) and your credit balance and purchases, never the text. This is a server of ours in between,
   and the text is readable there while it is processed: it is not end-to-end encrypted. New
   accounts get free trial credits; more credits are bought on dseconmentor.com in your
   browser, never inside this app. Mentor's privacy page on dseconmentor.com has the details.
@@ -312,10 +312,13 @@ set up in **Settings → AI**:
   connect (Claude Desktop, Antigravity or Codex) can read and edit your papers while the switch
   is on, and sends what it reads to its own AI provider, under that app's terms.
 
-What is sent is the text the feature needs: for a translation, the texts you chose plus
-already-translated lines from the same question; for the question studio, your message and
-the drafts; for a check, the paper or the question. A translation of a paper, a question or
-a larger figure states its counts before anything is sent. Please leave out students' names.
+What is sent is what the feature needs: for a translation, the texts you chose plus
+already-translated lines from the same question; for the question studio, your message, the
+drafts and any example questions with their pictures; for a check, the paper or the question.
+"Recreate as diagram" and "Make diagrams" send the picture and its question. If the picture
+came from a file you imported, they can also send a small image of the whole page it was on.
+A translation of a paper, a question or a larger figure states its counts before anything is
+sent. Please leave out students' names.
 
 **Keys and sign-ins stay on the device:** in the browser's storage or the desktop's system
 keychain. A key is never written into a worksheet, a backup, an export or the saved

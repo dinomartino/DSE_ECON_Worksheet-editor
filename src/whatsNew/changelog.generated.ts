@@ -88,6 +88,13 @@ a version heading is edited afterwards.
   again, the rest stays word for word, and the chat tells you if anything else had to move with it. In preview builds only for now.
   <!-- zh: **在 ✦ 擬寫對話擬寫整條資料回應題（預覽）。** 在長題目試卷的對話中要求一條 DRQ（例如「出一條 DRQ，關於渡輪加價」），或直接描述（例如「用四項資料出一條題，最後比較兩項策略」），AI 會先列出計劃：資料、分題，以及每個分題的課題要點和分數。你可以修改計劃的任何部分，然後按「擬寫題目」。完成後可查看按列印樣式顯示的資料、附分數的分題、評卷參考，以及「資料與事實」分頁，列明哪些數字由你提供、哪些屬虛構。需要你留意的地方會一直顯示在卡片上。按「接受」便會一次過加入試卷（可一步復原），並附 AI 製作標籤；「再試一次」會按同一計劃重新擬寫。你也可以用自己的說法提出修改（例如「把(c)寫得淺白一點」）：AI 只會重寫該部分，其餘逐字不變；如有其他部分須一併改動，對話會逐一列明。暫時只在預覽版本提供。 -->
 
+### Changed
+
+- **Settings → AI says more fully what is sent to AI services.** It now names pictures as well as text, covers every AI
+  feature and not only translation, and says that DSEcon Mentor credits also send some text to TypeSafe when you tag
+  topics or use the AI chat. What the app sends has not changed, only the words that describe it.
+  <!-- zh: **「設定」→「AI」更完整說明會傳送甚麼內容到 AI 服務。** 現會註明除文字外亦可能傳送圖片，並涵蓋所有 AI 功能，不再只提及翻譯；亦說明使用 DSEcon Mentor 點數標記課題或使用 AI 對話時，部分文字會傳送到 TypeSafe。程式傳送的內容沒有改變，只是說明更清楚。 -->
+
 ### Fixed
 
 - **A paper that can't be saved is never lost when you leave it.** If saving failed (the disk was full, or a folder

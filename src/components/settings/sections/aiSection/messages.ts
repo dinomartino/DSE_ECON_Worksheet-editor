@@ -122,13 +122,13 @@ export const AI_SECTION_MESSAGES = defineMessages({
   mentorUse: { en: 'Use my DSEcon Mentor account', zh: '改用 DSEcon Mentor 帳戶' },
   /** One line in the account card; the whole paragraph is under "What is sent" (k-0765). */
   mentorPrivacyShort: {
-    en: 'Your text goes through DSEcon Mentor to Google Gemini and is never used for training. Mentor keeps only a usage record, never your text.',
-    zh: '你的文字會經 DSEcon Mentor 傳送到 Google Gemini，不會用作訓練模型。Mentor 只保留使用紀錄，不會保留你的文字。',
+    en: 'Your text, and pictures for some features, go through DSEcon Mentor to Google Gemini. When you tag topics or use the AI chat, some text also goes to TypeSafe in the US. Neither uses it for training. Mentor keeps only a usage record, never your text or pictures.',
+    zh: '你的文字（部分功能亦包括圖片）會經 DSEcon Mentor 傳送到 Google Gemini。標記課題或使用 AI 對話時，部分文字亦會傳送到美國的 TypeSafe。兩者都不會用這些內容訓練模型。Mentor 只保留使用紀錄，不會保留你的文字或圖片。',
   },
   mentorPrivacyHeading: { en: 'DSEcon Mentor credits', zh: 'DSEcon Mentor 點數' },
   mentorPrivacy: {
-    en: "Your text goes to DSEcon Mentor's server and on to Google Gemini; questions you ask it to tag by topic, and your studio messages with short summaries of the drafts on screen, also go to TypeSafe (in the US) to choose the topics and tell what you're asking for. Neither uses them for training. Mentor keeps only a usage record (when, which feature, cost), never your text.",
-    zh: '你的文字會傳送到 DSEcon Mentor 的伺服器，再轉交 Google Gemini；你要求標記課題的題目，以及你在題目工作室輸入的訊息和畫面上草稿的簡短摘要，亦會傳送到 TypeSafe（位於美國），以選出課題和理解你的要求。兩者都不會用這些內容訓練模型。Mentor 只保留使用紀錄（時間、功能、費用），不會保留你的文字。',
+    en: "Your text goes to DSEcon Mentor's server and on to Google Gemini; questions you ask it to tag by topic, and your AI chat messages, with the first words of some questions and drafts on your paper, also go to TypeSafe (in the US) to choose the topics and tell what you're asking for. Neither uses them for training. Mentor keeps only a usage record (when, which feature, cost), never your text.",
+    zh: '你的文字會傳送到 DSEcon Mentor 的伺服器，再轉交 Google Gemini；你要求標記課題的題目、你在 AI 對話輸入的訊息，以及試卷上部分題目和草稿的開首文字，亦會傳送到 TypeSafe（位於美國），以選出課題和理解你的要求。兩者都不會用這些內容訓練模型。Mentor 只保留使用紀錄（時間、功能、費用），不會保留你的文字。',
   },
   mentorNegative: {
     en: 'Your credit balance is below zero after a refund or dispute. Buy credits to continue.',
@@ -272,9 +272,9 @@ export const AI_SECTION_MESSAGES = defineMessages({
   whatIsSent: { en: 'With your own key', zh: '用自己的 API key 時' },
   sentBody: {
     en: (desktop: boolean, provider: string, privacy: string) =>
-      `When you translate, the texts you choose (and nearby translated lines from the same question, for context) go straight from this ${desktop ? 'computer' : 'browser'} to ${provider} with your key. Nothing is sent until you press Translate, Fill, Test, Save & test or List my models. ${privacy}`,
+      `When you use an AI feature, the text it needs, and pictures for some features, go straight from this ${desktop ? 'computer' : 'browser'} to ${provider} with your key. Nothing is sent until you press a button that uses AI or send a message in an AI chat. A translation also sends nearby translated lines from the same question. Testing a key or listing models sends nothing from your papers. ${privacy}`,
     zh: (desktop: boolean, provider: string, privacy: string) =>
-      `翻譯時，你選擇的文字（以及同一題目中附近已翻譯的句子，作為上下文）會連同你的 API key，由這部${desktop ? '電腦' : '瀏覽器'}直接傳送到 ${provider}。在你按下「翻譯」、「填寫」、「測試」、「儲存並測試」或「列出我的模型」之前，不會傳送任何內容。${privacy}`,
+      `使用 AI 功能時，所需的文字（部分功能亦包括圖片）會連同你的 API key，由${desktop ? '這部電腦' : '這個瀏覽器'}直接傳送到 ${provider}。在你按下使用 AI 的按鈕，或在 AI 對話中傳送訊息之前，不會傳送任何內容。翻譯時，亦會傳送同一題目中附近已翻譯的句子。測試 API key 或列出模型時，不會傳送試卷內容。${privacy}`,
   },
   terminology: { en: 'Terminology', zh: '用詞' },
   termsBody: {
