@@ -166,6 +166,10 @@ export const AI_SECTION_MESSAGES = defineMessages({
   savedCount: { en: (n: number) => `${n} saved`, zh: (n: number) => `已儲存 ${n} 個` },
   forgetAllAsk: { en: 'Forget every AI key saved here?', zh: '要移除這裏儲存的所有 AI key 嗎？' },
   forgetAll: { en: 'Forget all', zh: '全部移除' },
+  forgetRefused: {
+    en: "The keychain did not let go of the key, so it is still saved on this computer. Try Forget again.",
+    zh: '鑰匙圈未能移除該 API key，所以它仍儲存在這部電腦。請再按「移除」。',
+  },
   forgetOneAsk: { en: 'Forget this key?', zh: '要移除這個 API key 嗎？' },
   forget: { en: 'Forget', zh: '移除' },
   cancel: { en: 'Cancel', zh: '取消' },

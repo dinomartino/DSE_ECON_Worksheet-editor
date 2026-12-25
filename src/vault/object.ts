@@ -154,7 +154,8 @@ export interface OpenedObject {
 
 /** The generation a header names, without any check; null when the bytes are too short. For § 8.5's walk. */
 export function peekGeneration(bytes: Uint8Array): number | null {
-  return bytes.length >= 60 ? readU32(bytes, 56) : null;
+  // Not an esv1 object at all (an error page answered as one) has no generation to read.
+  return bytes.length >= 60 && MAGIC.every((byte, i) => bytes[i] === byte) ? readU32(bytes, 56) : null;
 }
 
 /** § 6.5, steps 1 to 14, in that order. Returns the document bytes or throws a VaultError. */

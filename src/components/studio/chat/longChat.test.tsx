@@ -1198,3 +1198,15 @@ describe('A draft close to a real question (k-1088)', () => {
     expect(cardWith(nearCopyDetail(42), 'en')).not.toContain('data-similar-open');
   });
 });
+
+describe('another paper opened while planned LQs are being written', () => {
+  it('stops after the one being written: none is written, or charged, in the other paper’s chat', async () => {
+    let writes = 0;
+    const draft = () => ((writes += 1), DRAFT());
+    const other = createWorksheetFrom({ documentType: 'lqMock' });
+    const { ws } = setup([PICK, () => (usePaperChat.getState().openPaper(other.id), draft()), PICK, draft, PICK, draft]);
+    await store().runPlanned({ kind: 'new', qtype: 'lq', count: 3 }, 'Gains from trade', { quiet: true });
+    const drafts = (paper: string) => store().chats.filter((c) => c.paper === paper).flatMap((c) => c.longDrafts ?? []).length;
+    expect({ writes, here: drafts(ws.id), there: drafts(other.id) }).toEqual({ writes: 1, here: 1, there: 0 });
+  });
+});

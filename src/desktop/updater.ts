@@ -16,8 +16,12 @@ export interface AvailableUpdate {
   notes?: string;
   /** Fetch the package in the background; nothing changes until `installAndRestart`. */
   download: () => Promise<void>;
-  /** Install the downloaded package and relaunch into it. Call after `download`. */
-  installAndRestart: () => Promise<void>;
+  /**
+   * Install the downloaded package and relaunch into it. Call after `download`. `beforeRelaunch`
+   * runs between the two (macOS): the install takes seconds, and the page can be typed into. If
+   * it fails there is no relaunch; called again, the install is not repeated.
+   */
+  installAndRestart: (beforeRelaunch?: () => Promise<void>) => Promise<void>;
 }
 
 /**
@@ -37,6 +41,7 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
     const { check } = await import('@tauri-apps/plugin-updater');
     const update = await check();
     if (!update) return { kind: 'none' };
+    let installed = false;
 
     return {
       kind: 'available',
@@ -44,9 +49,11 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
         version: update.version,
         notes: update.body,
         download: () => update.download(),
-        installAndRestart: async () => {
+        installAndRestart: async (beforeRelaunch) => {
           // Windows exits here to run its installer; macOS needs the explicit relaunch.
-          await update.install();
+          if (!installed) await update.install();
+          installed = true;
+          await beforeRelaunch?.();
           const { relaunch } = await import('@tauri-apps/plugin-process');
           await relaunch();
         },

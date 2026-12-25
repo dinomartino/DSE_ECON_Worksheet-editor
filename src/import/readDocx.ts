@@ -4,6 +4,7 @@
  * read as page chrome (`docxChrome.ts`), and the masthead is taken off the top of the
  * lines; footnotes and comments are never read.
  */
+import { checkZipSize } from '@/storage/zipSize';
 import JSZip from 'jszip';
 import { BodyReader, settleCellImages, type PendingImage, type Rel } from './docxBody';
 import { docxMasthead, readHeadersFooters, sectionsOf } from './docxChrome';
@@ -61,7 +62,9 @@ async function loadZip(bytes: Uint8Array): Promise<JSZip> {
   if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) throw new DocxReadError(oleKind(bytes));
   if (!startsWith(bytes, [0x50, 0x4b])) throw new DocxReadError('notDocx');
   try {
-    return await JSZip.loadAsync(bytes);
+    const zip = await JSZip.loadAsync(bytes);
+    checkZipSize(zip);
+    return zip;
   } catch {
     throw new DocxReadError('unreadable');
   }

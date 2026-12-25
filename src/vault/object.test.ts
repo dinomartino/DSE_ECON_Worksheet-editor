@@ -193,3 +193,10 @@ describe('objects: other rules', () => {
     expect(Array.from(opened.document)).toEqual([1, 2, 3]);
   });
 });
+
+describe('peekGeneration', () => {
+  it('reads nothing from bytes that are not an esv1 object', () => {
+    expect(peekGeneration(new TextEncoder().encode(`<!doctype html>${' '.repeat(200)}`))).toBeNull();
+    expect(peekGeneration(new Uint8Array(59))).toBeNull();
+  });
+});

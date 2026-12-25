@@ -9,7 +9,7 @@ import { forgetOnWrite, memoryHashCache } from './hashCache';
 import { createLocalGate } from './localGate';
 import type { MemoryCloud } from './memorySource';
 import { plainNamer } from './names';
-import { runSync } from './run';
+import { runSync, type RunOptions } from './run';
 import type { SyncSource, SyncStore } from './types';
 
 /** Test-only: simulated computers, each with its own store and base, on one cloud. */
@@ -65,8 +65,9 @@ export function computer(
     hooks,
     /** The open editor, if any (`openEditor`). */
     editor: undefined as Editor | undefined,
-    sync: () =>
+    sync: (more: Pick<RunOptions, 'fetched' | 'purged' | 'shouldStop'> = {}) =>
       runSync({
+        ...more,
         store: engineStore,
         source,
         base,

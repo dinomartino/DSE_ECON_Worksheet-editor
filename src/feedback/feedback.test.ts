@@ -54,6 +54,11 @@ describe('buildReport', () => {
     expect(buildReport(input()).body).not.toContain('Reply to');
   });
 
+  it('keeps the reply address out of the public GitHub issue', () => {
+    const url = githubIssueUrl(buildReport(input({ email: 'teacher@example.com' }))).url;
+    expect(decodeURIComponent(url)).not.toMatch(/teacher@example\.com|Reply to/);
+  });
+
   it('labels by kind with labels that exist on the repo', () => {
     expect(buildReport(input({ kind: 'bug' })).labels).toEqual(['bug']);
     expect(buildReport(input({ kind: 'idea' })).labels).toEqual(['enhancement']);

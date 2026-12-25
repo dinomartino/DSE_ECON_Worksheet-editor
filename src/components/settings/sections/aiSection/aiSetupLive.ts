@@ -2,6 +2,7 @@ import { createClient, testConnection } from '@/ai/client';
 import { deleteSecret, peekSecret, readSecret, writeSecret } from '@/platform/secrets';
 import { AI_SETTINGS, resolveAiConfig } from '@/settings/aiSettings';
 import { appSettings } from '@/settings/store';
+import { notify } from '@/store/notices';
 import type { SettingsEnv } from '@/settings/types';
 import type { AiSetupDeps } from './aiSetupRunner';
 
@@ -14,6 +15,7 @@ export function liveDeps(env: SettingsEnv): AiSetupDeps {
     readSecret,
     writeSecret,
     deleteSecret,
+    warn: (text) => void notify({ id: 'ai-forget-refused', tone: 'warning', body: text }),
     peekSecret,
     resolveConfig: resolveAiConfig,
     readSettings: () => appSettings.read(AI_SETTINGS),

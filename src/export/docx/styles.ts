@@ -1,3 +1,4 @@
+import { plainValue } from '@/model/safeValues';
 import type { FontPair } from '@/model/types';
 import { JUSTIFIED_BODY_STYLES, type NodeStyle } from '@/render/ir';
 import { DEFAULT_CELL_PADDING } from '@/model/table';
@@ -255,7 +256,7 @@ function paragraphProperties(spec: StyleSpec): string {
       }/>`,
     );
   }
-  if (spec.align) parts.push(`<w:jc w:val="${spec.align}"/>`);
+  if (spec.align) parts.push(`<w:jc w:val="${plainValue(spec.align)}"/>`);
   if (spec.outlineLevel !== undefined) {
     parts.push(`<w:outlineLvl w:val="${spec.outlineLevel}"/>`);
   }
@@ -266,8 +267,8 @@ function runProperties(spec: StyleSpec, fonts: FontPair): string {
   const parts = [rFonts(fonts)];
   if (spec.bold) parts.push('<w:b/>', '<w:bCs/>');
   if (spec.italic) parts.push('<w:i/>', '<w:iCs/>');
-  if (spec.color) parts.push(`<w:color w:val="${spec.color}"/>`);
-  if (spec.underline) parts.push(`<w:u w:val="${spec.underline}"/>`);
+  if (spec.color) parts.push(`<w:color w:val="${plainValue(spec.color)}"/>`);
+  if (spec.underline) parts.push(`<w:u w:val="${plainValue(spec.underline)}"/>`);
   if (spec.size) parts.push(`<w:sz w:val="${spec.size}"/>`, `<w:szCs w:val="${spec.size}"/>`);
   return `<w:rPr>${parts.join('')}</w:rPr>`;
 }

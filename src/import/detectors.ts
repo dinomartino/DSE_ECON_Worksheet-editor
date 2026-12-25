@@ -173,7 +173,8 @@ export const DETECTORS: readonly Detector[] = [
   },
   function flattenedRow(line, ctx) {
     if (ctx.lineMode !== 'visual' || line.labelInfo || line.cells) return null;
-    return /(?:^|\s)[\d$%.,\u00A0 ]*\d[%]?\s+[$]?\d[\d,.\u00A0 ]*%?$/.test(line.text) && line.text.length < 90 ? { role: 'table', weight: 0.5 } : null;
+    // Length first: on a very long line of numbers the pattern alone runs for minutes.
+    return line.text.length < 90 && /(?:^|\s)[\d$%.,\u00A0 ]*\d[%]?\s+[$]?\d[\d,.\u00A0 ]*%?$/.test(line.text) ? { role: 'table', weight: 0.5 } : null;
   },
   function label(line, ctx) {
     if (!line.labelInfo && !line.clump) return null;

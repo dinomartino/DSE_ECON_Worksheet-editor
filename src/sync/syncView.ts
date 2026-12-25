@@ -8,7 +8,7 @@ import type { SyncStatus } from './scheduler';
  * desktop); this module is tiny and Tauri-free, so any screen may read it.
  */
 
-export type AttentionKind = 'conflict' | 'unreadable' | 'unreadable-local' | 'newer-build' | 'error';
+export type AttentionKind = 'conflict' | 'unreadable' | 'unreadable-local' | 'newer-build' | 'too-large' | 'error';
 
 export interface AttentionItem {
   kind: AttentionKind;
@@ -24,6 +24,8 @@ export interface SyncView {
   status: SyncStatus;
   /** An action under way: the folder picker is open, or this computer is stopping. */
   pending?: 'choose' | 'stop';
+  /** A save is waiting for its sync: closing the app sends it first (`desktop/closeGuard.ts`). */
+  unsent?: boolean;
   /** Conflict copies made this session, then what the last run held or failed on. */
   attention: readonly AttentionItem[];
 }

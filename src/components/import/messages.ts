@@ -454,6 +454,7 @@ export const IMPORT_MESSAGES = defineMessages({
     en: 'The shared stimulus stays out of the bank; save as a paper to keep it.',
     zh: '共用資料不會加入題庫；如要保留，請儲存為試卷。',
   },
+  couldNotOpenPaper: { en: 'Could not open that paper.', zh: '無法開啟這份試卷。' },
   saveFailed: { en: 'Nothing was saved: the new paper could not be made. Try again.', zh: '沒有儲存任何內容：無法建立新試卷，請再試一次。' },
   bankFailed: { en: 'Could not save the question bank.', zh: '無法儲存題庫。' },
 });

@@ -351,6 +351,7 @@ export class FileWorksheetStore implements WorksheetStore {
   private fsModule: Promise<Fs> | undefined;
   private readonly now: () => number;
   private tail: Promise<unknown> = Promise.resolve();
+  private checkedUnlisted = false;
 
   constructor(now: () => number = Date.now) {
     this.now = now;
@@ -441,8 +442,40 @@ export class FileWorksheetStore implements WorksheetStore {
   /** Rejects when the index cannot be read: a rewrite from `[]` would drop every row. */
   private async listNow(): Promise<WorksheetSummary[]> {
     const index = await this.readIndex();
-    if (index) return this.repairKinds(index);
+    if (index) return this.repairKinds(await this.withUnlisted(index));
     return this.rebuildIndex();
+  }
+
+  /**
+   * Once per start: a paper whose file is here but whose row is not (the app ended between the two
+   * writes, two copies ran at once, a file put back by hand) could not be reached from any screen.
+   */
+  private async withUnlisted(rows: WorksheetSummary[]): Promise<WorksheetSummary[]> {
+    if (this.checkedUnlisted) return rows;
+    this.checkedUnlisted = true;
+    try {
+      const fs = await this.fs();
+      const opts = await this.base();
+      const listed = new Set(rows.map((row) => row.id));
+      const found: WorksheetSummary[] = [];
+      for (const entry of await fs.readDir(DIR, opts)) {
+        const id = entry.name?.endsWith(SUFFIX) ? entry.name.slice(0, -SUFFIX.length) : undefined;
+        if (!id || listed.has(id)) continue;
+        try {
+          const worksheet = parseWorksheet(await fs.readTextFile(`${DIR}/${entry.name}`, opts));
+          // Another paper's file under this name is not this row's: left alone, as before.
+          if (worksheet.id === id) found.push(summarize(worksheet));
+        } catch {
+          // Will not read: stays on disk, out of the list, as in a rebuild.
+        }
+      }
+      if (found.length === 0) return rows;
+      const all = usableSummaries([...rows, ...found]);
+      await this.writeIndex(all);
+      return all;
+    } catch {
+      return rows;
+    }
   }
 
   /**
@@ -465,15 +498,20 @@ export class FileWorksheetStore implements WorksheetStore {
     }
   }
 
-  async load(id: string): Promise<Worksheet | undefined> {
+  load(id: string): Promise<Worksheet | undefined> {
+    return this.readDocument(docPath(id));
+  }
+
+  /**
+   * `undefined` only when no file is there. One that would not read or parse rejects, as on the
+   * web: answered as missing, the start screen dropped its row and deleted the file (`openSaved`),
+   * and sync took it for a paper deleted here (`run.ts:confirmGone`).
+   */
+  private async readDocument(path: string): Promise<Worksheet | undefined> {
     const fs = await this.fs();
     const opts = await this.base();
-    try {
-      if (!(await fs.exists(docPath(id), opts))) return undefined;
-      return parseWorksheet(await fs.readTextFile(docPath(id), opts));
-    } catch {
-      return undefined;
-    }
+    if (!(await fs.exists(path, opts))) return undefined;
+    return parseWorksheet(await fs.readTextFile(path, opts));
   }
 
   save(worksheet: Worksheet): Promise<void> {
@@ -481,15 +519,8 @@ export class FileWorksheetStore implements WorksheetStore {
   }
 
   /** The trashed file, which `load` never reads (it is a separate file here). */
-  async loadTrashed(id: string): Promise<Worksheet | undefined> {
-    const fs = await this.fs();
-    const opts = await this.base();
-    try {
-      if (!(await fs.exists(trashPath(id), opts))) return undefined;
-      return parseWorksheet(await fs.readTextFile(trashPath(id), opts));
-    } catch {
-      return undefined;
-    }
+  loadTrashed(id: string): Promise<Worksheet | undefined> {
+    return this.readDocument(trashPath(id));
   }
 
   /**
@@ -583,13 +614,14 @@ export class FileWorksheetStore implements WorksheetStore {
     if (!(await fs.exists(trashPath(id), opts).catch(() => false))) await this.forgetFolders([id]);
   }
 
-  async readFolders(): Promise<FolderState> {
+  async readFolders({ strict = false }: { strict?: boolean } = {}): Promise<FolderState> {
     try {
       const fs = await this.fs();
       const opts = await this.base();
       if (!(await fs.exists(FOLDERS, opts))) return parseFolders(undefined);
       return parseFolders(await fs.readTextFile(FOLDERS, opts));
-    } catch {
+    } catch (error) {
+      if (strict) throw error;
       return parseFolders(undefined);
     }
   }
@@ -612,7 +644,7 @@ export class FileWorksheetStore implements WorksheetStore {
   /** Change the folders file only if it holds something to change. Best effort. */
   private async editFolders(recipe: (state: FolderState) => FolderState): Promise<void> {
     try {
-      const state = await this.readFolders();
+      const state = await this.readFolders({ strict: true });
       const next = recipe(state);
       if (next !== state) await this.writeFoldersNow(next);
     } catch {
@@ -690,13 +722,17 @@ export class FileWorksheetStore implements WorksheetStore {
     const fs = await this.fs();
     const opts = await this.base();
     if (!(await fs.exists(docPath(id), opts))) {
-      await this.removeNow(id);
+      // No file to move, or none that can be seen just now: only its row goes. Never a delete here, or a
+      // folder back between two looks (a network home) would lose the paper instead of binning it.
+      const rows = await this.listNow();
+      await this.writeIndex(rows.filter((entry) => entry.id !== id));
       return;
     }
     const live = await this.listNow();
     const summary =
       live.find((entry) => entry.id === id) ??
-      (await this.load(id).then((worksheet) => worksheet && summarize(worksheet))) ??
+      // One that will not read can still be trashed: the file moves as it is.
+      (await this.load(id).then((worksheet) => worksheet && summarize(worksheet), () => undefined)) ??
       { id, title: 'Untitled', updatedAt: new Date(this.now()).toISOString() };
     const row: TrashedSummary = { ...summary, deletedAt: new Date(this.now()).toISOString() };
     await this.writeTrashIndex([row, ...(await this.trashRows()).filter((r) => r.id !== id)]);

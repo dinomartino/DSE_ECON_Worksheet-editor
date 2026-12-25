@@ -80,6 +80,10 @@ with the same content.
   per device. A purge here removes the remote Trash file (into the source's own trash).
 - **A live document missing locally** with the remote unchanged is downloaded back: nothing in the
   app removes a live document without Trash, so its absence is a loss (eviction, a dangling row).
+  The exception (k-1109): a paper trashed **and** deleted forever between two syncs is recorded in
+  `src/storage/purged.ts`, and only such a recorded id is trashed on the remote.
+- **One download per document** (k-1109): the text read for the plan is the one applied, unless a
+  conflict makes it read again. Suspended jobs run one after another, never beside each other.
 - **Newer build** (`isNewerThanBuild`): downloads are allowed (it opens read-only, as today); an
   upload over a newer build's file is never planned (a local edit becomes a copy); a newer document
   held here is written only where nothing is, and never given an older schema (held instead).

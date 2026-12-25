@@ -203,7 +203,9 @@ fn write(file: &Path, old: Option<&str>, text: &str) -> Result<(), Refusal> {
   let perms = fs::metadata(&target).ok().map(|m| m.permissions());
   if let Some(old) = old {
     let bak = backup_path(&target);
-    fs::write(&bak, old).map_err(io)?;
+    // Gone first, so the copy is made readable by this user only: these files can hold tokens.
+    let _ = fs::remove_file(&bak);
+    write_private(&bak, old).map_err(io)?;
     if let Some(p) = &perms {
       fs::set_permissions(&bak, p.clone()).map_err(io)?;
     }
@@ -212,15 +214,10 @@ fn write(file: &Path, old: Option<&str>, text: &str) -> Result<(), Refusal> {
   tmp_name.push(".econ-studio.tmp");
   let tmp = target.with_file_name(tmp_name);
   let result = (|| {
-    {
-      use std::io::Write;
-      let mut f = fs::File::create(&tmp)?;
-      f.write_all(text.as_bytes())?;
-      f.sync_all()?;
-    }
-    match &perms {
-      Some(p) => fs::set_permissions(&tmp, p.clone())?,
-      None => private(&tmp)?,
+    let _ = fs::remove_file(&tmp);
+    write_private(&tmp, text)?;
+    if let Some(p) = &perms {
+      fs::set_permissions(&tmp, p.clone())?;
     }
     fs::rename(&tmp, &target)
   })();
@@ -230,16 +227,19 @@ fn write(file: &Path, old: Option<&str>, text: &str) -> Result<(), Refusal> {
   result.map_err(io)
 }
 
-/// A file we create: only this user can read it (a client may later put tokens in it).
-#[cfg(unix)]
-fn private(path: &Path) -> std::io::Result<()> {
-  use std::os::unix::fs::PermissionsExt;
-  fs::set_permissions(path, fs::Permissions::from_mode(0o600))
-}
-
-#[cfg(not(unix))]
-fn private(_path: &Path) -> std::io::Result<()> {
-  Ok(())
+/// A new file only this user can read from its first byte (a client may put tokens in it).
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+  use std::io::Write;
+  let mut options = fs::OpenOptions::new();
+  options.write(true).create_new(true);
+  #[cfg(unix)]
+  {
+    use std::os::unix::fs::OpenOptionsExt;
+    options.mode(0o600);
+  }
+  let mut file = options.open(path)?;
+  file.write_all(text.as_bytes())?;
+  file.sync_all()
 }
 
 /// Make the entry launch `binary --mcp`. Unchanged file when it already does.

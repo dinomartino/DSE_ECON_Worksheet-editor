@@ -54,10 +54,13 @@ function curveOf(spec: DiagramSpec, compiled: Compiled, diagram: Diagram, id: st
 /** A base curve's id, and its last shift's (the "after" curve); the same id when it never moves. */
 function chain(spec: DiagramSpec, baseId: string): { before: string; after: string } {
   let after = baseId;
+  // A reply can name a shift after its own curve, or two after each other: a curve is followed once.
+  const seen = new Set([baseId]);
   for (;;) {
     const next = spec.shifts.find((s) => s.of === after);
-    if (!next) break;
+    if (!next || seen.has(next.id)) break;
     after = next.id;
+    seen.add(after);
   }
   return { before: baseId, after };
 }

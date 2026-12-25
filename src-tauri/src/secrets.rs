@@ -21,6 +21,15 @@ fn entry(account: &str) -> Result<keyring::Entry, String> {
   keyring::Entry::new(SERVICE, account).map_err(|e| e.to_string())
 }
 
+/// Whether a read after a delete shows the key is gone.
+fn gone(read: Result<String, keyring::Error>) -> Result<(), String> {
+  match read {
+    Err(keyring::Error::NoEntry) => Ok(()),
+    Ok(_) => Err("the key could not be deleted".into()),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
 #[tauri::command]
 pub async fn secret_get(account: String) -> Result<Option<String>, String> {
   tauri::async_runtime::spawn_blocking(move || match entry(&account)?.get_password() {
@@ -47,7 +56,9 @@ pub async fn secret_set(account: String, secret: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn secret_delete(account: String) -> Result<(), String> {
   tauri::async_runtime::spawn_blocking(move || match entry(&account)?.delete_credential() {
-    Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+    // Read back: macOS's answer to the delete never reaches `keyring`.
+    Ok(()) => gone(entry(&account)?.get_password()),
+    Err(keyring::Error::NoEntry) => Ok(()),
     Err(e) => Err(e.to_string()),
   })
   .await
@@ -56,7 +67,15 @@ pub async fn secret_delete(account: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-  use super::valid_account;
+  use super::{gone, valid_account};
+
+  #[test]
+  fn a_key_still_there_after_a_delete_is_an_error() {
+    assert_eq!(gone(Err(keyring::Error::NoEntry)), Ok(()));
+    let err = gone(Ok("sk-still-here".into())).unwrap_err();
+    assert!(!err.contains("sk-still-here"));
+    assert!(gone(Err(keyring::Error::BadEncoding(b"sk".to_vec()))).is_err());
+  }
 
   #[test]
   fn account_validation() {

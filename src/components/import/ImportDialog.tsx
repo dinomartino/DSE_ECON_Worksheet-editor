@@ -394,9 +394,13 @@ export default function ImportDialog({ files: chosen, onClose, onChooseAnother, 
         docs.map((d) => ({ name: d.name, kind: kindText(d.documentType, lang).title, questions: d.questions })),
         (k) => {
           const d = docs[k];
-          void worksheetStore.load(d.id).then((worksheet) => {
-            if (worksheet) onOpenDocument(worksheet, d.language);
-          });
+          void worksheetStore.load(d.id).then(
+            (worksheet) => {
+              if (worksheet) onOpenDocument(worksheet, d.language);
+              else notify({ id: 'import-open', tone: 'error', body: m.couldNotOpenPaper });
+            },
+            () => notify({ id: 'import-open', tone: 'error', body: m.couldNotOpenPaper }),
+          );
         },
       ),
     );

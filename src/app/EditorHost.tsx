@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useRef, useState, useSyncExternalStore, type UIEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type UIEvent } from 'react';
 import { UpdateBanner } from '@/components/editor/UpdateBanner';
 import { AppSettingsHost } from '@/components/settings/AppSettingsHost';
 import { NoticeLayer } from '@/components/ui/NoticeLayer';
@@ -21,6 +21,18 @@ import { setSyncPause, whileLeaving, whileSyncPaused } from '@/sync/syncPause';
 import { ENCRYPTED_CLOUD_ENABLED } from '@/encryptedCloud/flag';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { MCP_ENABLED } from '@/mcp/flag';
+import { settleAiRun } from '@/assist/runStore';
+import { PaperCrashBoundary } from '@/components/editor/PaperCrashScreen';
+import { resolveMessages } from '@/i18n/catalogue';
+import { uiLanguage, useMessages } from '@/i18n/language';
+import { newId } from '@/model/factories';
+import { documentName } from '@/model/text';
+import { dismiss, notify } from '@/store/notices';
+import { keepUnsaved, takeUnsaved, useUnsavedPapers, writeUnsavedPapers } from '@/store/unsavedPapers';
+import { HOST_MESSAGES } from './messages';
+
+const HELD_NOTICE = 'paper-not-saved';
+const STAY_NOTICE = 'paper-stays-open';
 
 /**
  * Client-only host for the editor.
@@ -62,6 +74,22 @@ export async function flushBeforeLeaving(save = (w: Worksheet) => worksheetStore
   }
 }
 
+/**
+ * Leaving a paper that can't be shown. An edit may be what stopped the page, so unsaved edits never go
+ * over the stored version, the last good one: they are saved as a paper of their own, or held when
+ * that fails. Returns the paper's name when it made a copy.
+ */
+export async function leaveCrashed(save = (w: Worksheet) => worksheetStore.save(w)): Promise<string | undefined> {
+  const { dirty, readOnly, worksheet, forSave } = useWorksheetStore.getState();
+  if (!dirty || readOnly) return undefined;
+  const m = resolveMessages(HOST_MESSAGES, uiLanguage());
+  const name = documentName(worksheet) ?? m.keptUntitled;
+  const copy = { ...forSave(worksheet), id: newId(), name: m.keptAsCopy(name) };
+  useWorksheetStore.setState({ dirty: false });
+  await save(copy).catch(() => keepUnsaved(copy));
+  return name;
+}
+
 /** The store's `clear`; on desktop through sync, which forgets the folder's base first. */
 async function clearStore(): Promise<void> {
   if (!isDesktop()) return worksheetStore.clear();
@@ -100,7 +128,13 @@ export async function saveOnOpen(
 ): Promise<void> {
   return whileSyncPaused(async () => {
     let failed: { error: unknown } | undefined;
-    if (outgoing) await store.save(outgoing).catch((error: unknown) => void (failed = { error }));
+    if (outgoing) {
+      await store.save(outgoing).catch((error: unknown) => {
+        failed = { error };
+        // It is out of the editor already: held, and said, until it can be written.
+        keepUnsaved(outgoing);
+      });
+    }
     const stored = await store.load(incoming.id).catch(() => undefined);
     const shown = useWorksheetStore.getState().worksheet;
     const current =
@@ -109,7 +143,10 @@ export async function saveOnOpen(
     if (current) {
       await store.save(incoming).catch((error: unknown) => {
         // A newer build's document already stored is shown read-only, never rewritten.
-        if (!(error instanceof NewerDocumentError)) throw error;
+        if (error instanceof NewerDocumentError) return;
+        // Still on screen and stored nowhere: unsaved, so autosave tries again and closing asks.
+        if (useWorksheetStore.getState().worksheet === incoming) useWorksheetStore.setState({ dirty: true });
+        throw error;
       });
     }
     if (failed) throw failed.error;
@@ -132,6 +169,13 @@ export function openDocument(
   const swap = () => {
     markOpen();
     outgoing.replaceWorksheet(worksheet);
+    // Its last edits never reached the disk: they are what opens (`unsavedPapers.ts`).
+    const held = takeUnsaved(worksheet.id);
+    if (held) {
+      outgoing.replaceWorksheet(held);
+      useWorksheetStore.setState({ dirty: true });
+      return saveOnOpen(held, unsaved, store);
+    }
     return saveOnOpen(worksheet, unsaved, store);
   };
   // Its edits are out of the editor before they are written: sync still leaves that paper alone.
@@ -247,8 +291,9 @@ export function EditorHost() {
       // Read and opened with sync held, as the home page's own open (`StartScreen.openSaved`).
       open: (id) =>
         whileSyncPaused(async () => {
-          const loaded = await worksheetStore.load(id);
+          const loaded = await worksheetStore.load(id).catch(() => 'unreadable' as const);
           if (!loaded) return 'missing' as const;
+          if (loaded === 'unreadable') return loaded;
           await openRef.current(loaded);
           return 'opened' as const;
         }),
@@ -274,32 +319,105 @@ export function EditorHost() {
     };
   }, []);
 
+  // Everything closing or restarting would lose. A paper no longer in the editor is not written
+  // again: what is stored may be newer than the copy the store still holds.
+  const saveEverything = useCallback(async () => {
+    if (editorOpen.current) await flushBeforeLeaving();
+    await writeUnsavedPapers((paper) => worksheetStore.save(paper));
+  }, []);
+
   // Desktop: closing or quitting with unsaved edits asks Save / Don't Save / Cancel (k-0831).
-  useCloseGuard();
+  useCloseGuard(() => editorOpen.current);
 
   // Restarting into an update kills the autosave debounce; write pending edits first.
   useEffect(
     () =>
-      setBeforeRestart(async () => {
-        const { worksheet, dirty, markSaved, forSave } = useWorksheetStore.getState();
-        if (!dirty) return;
-        await worksheetStore.save(forSave(worksheet));
-        markSaved();
+      // As leaving does: what is typed during the write is written too, never marked saved unwritten.
+      setBeforeRestart(() => saveEverything()),
+    [saveEverything],
+  );
+
+  // A paper opened over one whose save failed: say so, with the way back to it.
+  const m = useMessages(HOST_MESSAGES);
+  const held = useUnsavedPapers((s) => s.papers);
+  useEffect(() => {
+    if (held.length === 0) {
+      dismiss(HELD_NOTICE);
+      return;
+    }
+    const paper = held[held.length - 1];
+    const name = documentName(paper) ?? m.keptUntitled;
+    notify({
+      id: HELD_NOTICE,
+      tone: 'error',
+      body: m.keptUnsaved(name),
+      dismissible: false,
+      actions: [
+        {
+          label: m.keptRetry,
+          primary: true,
+          keepOpen: true,
+          run: () =>
+            void writeUnsavedPapers((w) => worksheetStore.save(w)).then(
+              () => notify({ tone: 'success', body: m.keptSaved(name) }),
+              () => undefined,
+            ),
+        },
+        { label: m.keptOpen, keepOpen: true, run: () => void openRef.current(paper).catch(() => undefined) },
+      ],
+    });
+  }, [held, m]);
+  // "It stays open" is over once the paper is saved, or another one is on screen.
+  useEffect(
+    () =>
+      useWorksheetStore.subscribe((now, before) => {
+        if (before.dirty && !now.dirty) dismiss(STAY_NOTICE);
       }),
     [],
   );
+  // Web: closing the tab would lose it (the desktop app asks through the close guard).
+  useEffect(() => {
+    if (held.length === 0 || isDesktop()) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [held]);
+
   const setMode = useWorksheetStore((s) => s.setMode);
+  const openPaperId = useWorksheetStore((s) => s.worksheet.id);
 
   const cameFromBank = useBankReturn((s) => s.saved !== null);
+  /** Before the editor goes: an AI run hands in what it has, then the paper is saved. False, and said, when it can't be: it stays open. */
+  const leavePaper = async (): Promise<boolean> => {
+    await settleAiRun();
+    try {
+      await flushBeforeLeaving();
+      return true;
+    } catch {
+      const name = documentName(useWorksheetStore.getState().worksheet) ?? m.keptUntitled;
+      notify({ id: STAY_NOTICE, tone: 'error', body: m.staysOpen(name) });
+      return false;
+    }
+  };
   const leave = async () => {
-    await flushBeforeLeaving();
+    if (!(await leavePaper())) return;
     // Home the normal way forgets where the bank was.
+    useBankReturn.getState().clear();
+    setChosen(false);
+  };
+  const leaveCrashScreen = async () => {
+    await settleAiRun().catch(() => undefined);
+    const copied = await leaveCrashed();
+    if (copied) notify({ tone: 'info', body: m.crashedCopy(copied) });
     useBankReturn.getState().clear();
     setChosen(false);
   };
   // Back to the question bank: same flush, and the bank reads where it left off.
   const backToBank = async () => {
-    await flushBeforeLeaving();
+    if (!(await leavePaper())) return;
     setChosen(false);
   };
   // The one leave that must not flush: the document on screen was just deleted.
@@ -361,12 +479,14 @@ export function EditorHost() {
       {/* App Settings: the start screen and the editor both reach it. */}
       <AppSettingsHost />
       {/* Desktop: Save / Don't Save / Cancel on closing with unsaved edits; draws nothing otherwise. */}
-      <SaveBeforeClose flush={flushBeforeLeaving} />
+      <SaveBeforeClose flush={saveEverything} />
       <div className="min-h-0 flex-1">
         {!chosen ? (
           <StartScreen onOpen={open} />
         ) : (
-          <EditorApp onOpenFiles={() => void leave()} onBackToBank={cameFromBank ? () => void backToBank() : undefined} onClearAll={clearAndLeave} onOpenDocument={open} />
+          <PaperCrashBoundary paperId={openPaperId} onHome={() => void leaveCrashScreen()}>
+            <EditorApp onOpenFiles={() => void leave()} onBackToBank={cameFromBank ? () => void backToBank() : undefined} onClearAll={clearAndLeave} onOpenDocument={open} />
+          </PaperCrashBoundary>
         )}
       </div>
       {/* The one app notice stack: start screen, 題庫, Graphs and the editor all share it. */}

@@ -414,3 +414,91 @@ describe('Encrypted cloud: Mentor lost VAULT_SEAL_KEY (Mentor docs/VAULT.md § 1
   });
 });
 
+describe('Encrypted cloud: the line drops half way (k-1109)', () => {
+  /** A computer whose next request matching `at` acts on Mentor but whose answer, and `after` more requests, are lost. */
+  async function dropping(at: RegExp, after = 0) {
+    const seeded = await seededServer(vault);
+    const inner = seeded.server.fetchFor('token-A');
+    const plan = { armed: false, lost: 0 };
+    const api = createVaultApi({
+      api: seeded.server.api,
+      token: async () => 'token-A',
+      core: seeded.a.core,
+      send: async (url, req) => {
+        if (plan.lost > 0) {
+          plan.lost -= 1;
+          throw new TypeError('Failed to fetch');
+        }
+        const res = await inner(url, req);
+        if (!plan.armed || !at.test(`${req.method} ${new URL(url).pathname}`)) return res;
+        plan.armed = false;
+        plan.lost = after;
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const source = encryptedCloudSource({ api, core: seeded.a.core, state: seeded.a.state, base: { clear: async () => {} }, pauseMs: 0 });
+    const m = manager(seeded.server, seeded.a);
+    return { ...seeded, deps: { ...m.deps, api, source: () => source }, source, drop: () => void (plan.armed = true) };
+  }
+
+  it('the password was changed though the answer was lost: said so, and the records check stays quiet', async () => {
+    const d = await dropping(/PUT .*\/vault\/password$/);
+    d.drop();
+    expect(await changePassword(d.deps, { current: TEST_PASSWORD, next: NEW_PASSWORD })).toEqual({ status: 'changed' });
+    expect(await checkRecords(d.deps)).toEqual({ password: true, code: true });
+  }, 60_000);
+
+  it('changed at Mentor, then the line went: changed, and the next check finishes the index', async () => {
+    const d = await dropping(/PUT .*\/vault\/password$/);
+    const set = d.deps.api.setPassword.bind(d.deps.api);
+    const commit = d.source.commitChange;
+    d.source.commitChange = async () => Promise.reject(new Error('offline'));
+    expect(await changePassword({ ...d.deps, api: { ...d.deps.api, setPassword: set } }, { current: TEST_PASSWORD, next: NEW_PASSWORD })).toEqual({ status: 'changed' });
+    d.source.commitChange = commit;
+    expect(await checkRecords(d.deps)).toEqual({ password: true, code: true });
+  }, 60_000);
+
+  it('Mentor cannot be asked either: unknown, never "nothing was changed"', async () => {
+    const d = await dropping(/PUT .*\/vault\/password$/, 20);
+    d.drop();
+    expect(await changePassword(d.deps, { current: TEST_PASSWORD, next: NEW_PASSWORD })).toEqual({ status: 'unknown' });
+  }, 60_000);
+
+  it('a new backup code whose answer was lost is saved', async () => {
+    const d = await dropping(/PUT .*\/vault\/code$/);
+    const pending = await newBackupCode(d.deps, () => [0, 1]);
+    const [one, two] = pending.code.split('-');
+    d.drop();
+    expect(await pending.save([one, two])).toBe('saved');
+    expect(await checkRecords(d.deps)).toEqual({ password: true, code: true });
+  }, 60_000);
+
+  it('a key change whose end cannot be learned is unknown', async () => {
+    const d = await dropping(/POST .*\/vault\/rekey$/, 20);
+    d.drop();
+    expect(await changeKey(d.deps, { password: NEW_PASSWORD, withCode: false })).toEqual({ status: 'unknown' });
+  }, 60_000);
+
+  it('Start over whose answer was lost: a second try ends it here', async () => {
+    const d = await dropping(/DELETE .*\/vault$/, 20);
+    let forgotten = 0;
+    const forgetHere = async () => void (forgotten += 1);
+    d.drop();
+    await expect(startOver(d.deps, { withProof: true, forgetHere })).rejects.toThrow();
+    const plain = manager(d.server, d.a);
+    expect(await startOver(plain.deps, { withProof: true, forgetHere })).toBe('deleted');
+    expect(forgotten).toBe(1);
+  }, 60_000);
+
+  it('a website confirmation only ever opens a page of Mentor’s', async () => {
+    const at = (url: string) =>
+      createVaultApi({
+        api: 'https://mentor.test/api/app/v1',
+        token: async () => 't',
+        core: { requestProof: async () => 'x' },
+        send: async () => ({ status: 200, header: () => null, text: async () => JSON.stringify({ code: 'C', token: 'T', url }), bytes: async () => new Uint8Array() }),
+      }).confirmStart('delete');
+    expect((await at('https://mentor.test/vault/confirm')).url).toBe('https://mentor.test/vault/confirm');
+    await expect(at('https://other.example/vault/confirm')).rejects.toMatchObject({ code: 'bad_answer' });
+  });
+});

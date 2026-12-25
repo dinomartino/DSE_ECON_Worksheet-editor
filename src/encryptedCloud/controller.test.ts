@@ -1,9 +1,23 @@
-import { describe, expect, it } from 'vitest';
-import { TEST_KDF, TEST_PASSWORD } from '@/test/encryptedCloudFixture';
+import { describe, expect, it, vi } from 'vitest';
+import { TEST_KDF, TEST_PASSWORD, seededServer, testVault } from '@/test/encryptedCloudFixture';
 import { createVaultApi } from './api';
-import { cloudSourceId, checkVault, createAndTurnOn, keptCloudTarget, unlockAndTurnOn, type CloudDeps } from './controller';
+import { cloudSourceId, checkVault, createAndTurnOn, keptCloudTarget, targetFor, unlockAndTurnOn, type CloudDeps } from './controller';
 import { fakeVaultServer } from './fakeVaultServer';
 import { memoryShelf, tsVaultCore } from './tsCore';
+import type * as StateModule from './state';
+
+/** The state files of this "computer", by source id, so a test can see which one is in use. */
+const kept = vi.hoisted(() => new Map<string, ReturnType<typeof StateModule.memoryStateStore>>());
+vi.mock('./state', async (original) => {
+  const real = await original<typeof StateModule>();
+  return {
+    ...real,
+    createStateStore: (sourceId: string) => {
+      if (!kept.has(sourceId)) kept.set(sourceId, real.memoryStateStore());
+      return kept.get(sourceId)!;
+    },
+  };
+});
 
 /** Real Argon2id at the 64 MiB floor, ~1 s each idle and several times that under load (k-0884), as in setup.test.ts. */
 const KDF_TIMEOUT = 30_000;
@@ -22,6 +36,23 @@ function computer(server: ReturnType<typeof fakeVaultServer>, name: string): Clo
 }
 
 describe('controller', () => {
+  it('a sync source made after the computer got a new id goes on from the kept state', async () => {
+    kept.clear();
+    const { a } = await seededServer(await testVault());
+    const first = await a.core.status();
+    const deps: CloudDeps = { api: a.api, core: a.core, deviceName: () => 'Mac' };
+    const target = targetFor(deps, first.vaultId!, first.deviceId!);
+    expect((await target.source(target.base!()).list()).status).toBe('ok');
+    const moved = (await a.core.status()).deviceId!;
+    expect(moved).not.toBe(first.deviceId);
+
+    // The next run makes its own source: it must read and write the moved state, not the emptied one.
+    expect((await target.source(target.base!()).list()).status).toBe('ok');
+    expect((await a.core.status()).deviceId).toBe(moved);
+    expect(kept.get(cloudSourceId(first.vaultId!, moved))!.peek()!.state.deviceId).toBe(moved);
+    expect(kept.get(cloudSourceId(first.vaultId!, first.deviceId!))!.peek()).toBeNull();
+  });
+
   it('first computer: no vault yet → website confirm → making → made and kept; then the account has one', async () => {
     const server = fakeVaultServer();
     const a = computer(server, 'Mac');

@@ -259,7 +259,7 @@ export async function updateFolders(
   store: Pick<WorksheetStore, 'readFolders' | 'writeFolders'>,
   recipe: (state: FolderState) => FolderState,
 ): Promise<FolderState> {
-  const next = recipe(await store.readFolders());
+  const next = recipe(await store.readFolders({ strict: true }));
   await store.writeFolders(next);
   return next;
 }

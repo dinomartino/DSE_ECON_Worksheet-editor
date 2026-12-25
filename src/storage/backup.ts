@@ -1,10 +1,11 @@
+import { checkZipSize } from '@/storage/zipSize';
 import JSZip from 'jszip';
 import pkg from '../../package.json';
 import { newId } from '@/model/factories';
 import { serializeWorksheet } from '@/model/migrations';
 import type { Worksheet } from '@/model/types';
 import { parseGraph, serializeGraph, stringifyGraph, type SavedGraph } from '@/model/graph';
-import { parseWorksheet, stringifyWorksheet, summarize, worksheetTitle } from './document';
+import { isPaperId, parseWorksheet, stringifyWorksheet, summarize, worksheetTitle } from './document';
 import type { WorksheetStore } from './types';
 import {
   foldersForBackup,
@@ -147,6 +148,7 @@ export async function readBackup(data: Uint8Array | ArrayBuffer | Blob): Promise
   let zip: JSZip;
   try {
     zip = await JSZip.loadAsync(data);
+    checkZipSize(zip);
   } catch {
     throw new BackupError('That file is not a .zip backup.');
   }
@@ -211,7 +213,7 @@ export function worksheetEntry(name: string, text: string): BackupEntry {
   summarize(worksheet); // a JSON object that is not a worksheet fails here
   return {
     name,
-    worksheet: typeof worksheet.id === 'string' && worksheet.id ? worksheet : { ...worksheet, id: newId() },
+    worksheet: isPaperId(worksheet.id) ? worksheet : { ...worksheet, id: newId() },
   };
 }
 

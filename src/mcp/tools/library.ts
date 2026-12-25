@@ -116,7 +116,11 @@ export async function ensureOpen(id: string, ctx: ToolContext): Promise<ToolResu
   if (row && isBank(row)) {
     return failure('That is a question bank, not a paper. Use search_bank to read its questions.', '這是題庫，不是試卷。請用 search_bank 讀取其題目。');
   }
-  if (!row || (await ctx.library.open(id)) === 'missing') {
+  const opened = row ? await ctx.library.open(id) : 'missing';
+  if (opened === 'unreadable') {
+    return failure('That paper is saved but could not be read, so it was not opened. Its file was not changed.', '這份試卷已儲存但無法讀取，因此沒有開啟。其檔案沒有更改。');
+  }
+  if (!row || opened === 'missing') {
     return failure(`No saved paper has the id "${id}". Call list_worksheets for the ids.`, `沒有 id 為「${id}」的已儲存試卷。請使用 list_worksheets 查看 id。`);
   }
   ctx.onChange?.({ kind: 'opened', title: row.title }, ctx.state().worksheet);

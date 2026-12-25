@@ -28,7 +28,9 @@ export const BOM = '﻿';
 
 /** Quote a field only when it must be: a comma, quote, CR or LF inside. */
 export function csvField(value: string | number): string {
-  const text = String(value);
+  // A spreadsheet runs a cell that reads as a formula call (=HYPERLINK(…), =a|b!c); an apostrophe
+  // makes it text. Ordinary answers such as "+5%" or "= MR" are left as they are.
+  const text = typeof value === 'string' && /^\s*[=+\-@][A-Za-z.]*\s*[(|!]/.test(value) ? `'${value}` : String(value);
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

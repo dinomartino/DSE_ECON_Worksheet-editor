@@ -4440,16 +4440,17 @@ export function usePagination(
       const children = Array.from(probe.children) as HTMLElement[];
       const probeRect = probe.getBoundingClientRect();
       const probeEnd = probeRect.bottom;
+      measured.clear();
+      measured.set(probe, probeRect);
       // Computed margins are layout px; rects are screen px.
       const probeScale = probe.offsetWidth > 0 ? probeRect.width / probe.offsetWidth : 1;
       let prevBottom = probeRect.top;
       for (const [index, child] of children.entries()) {
         const key = child.dataset.blockKey;
         if (!key) continue;
-        const bottom =
-          index === children.length - 1
-            ? Math.max(probeEnd, child.getBoundingClientRect().bottom)
-            : child.getBoundingClientRect().bottom;
+        const rect = child.getBoundingClientRect();
+        measured.set(child, rect);
+        const bottom = index === children.length - 1 ? Math.max(probeEnd, rect.bottom) : rect.bottom;
         const height = Math.max(0, bottom - prevBottom);
         next.set(key, height);
         prevBottom = bottom;
@@ -4543,8 +4544,18 @@ export function usePagination(
       }
     };
 
+    /** Each observed box as `measure` last read it, on screen. */
+    const measured = new Map<Element, DOMRect>();
     measure();
-    const observer = new ResizeObserver(measure);
+    // An observer always reports once when it starts, so every key press measured the whole paper
+    // twice (k-1109). That report is dropped when every box still has the size just measured.
+    const observer = new ResizeObserver((entries) => {
+      // The laid-out width, not `offsetWidth`: that is rounded, and an A4 column is 601.69 px wide.
+      const width = parseFloat(getComputedStyle(probe).width);
+      const scale = width > 0 ? probe.getBoundingClientRect().width / width : 1;
+      if (entries.every((entry) => sameSize(measured.get(entry.target), entry, scale))) return;
+      measure();
+    });
     observer.observe(probe);
     for (const child of Array.from(probe.children)) observer.observe(child);
     return () => observer.disconnect();
@@ -5350,6 +5361,17 @@ function BlankPage({
       </p>
     </div>
   );
+}
+
+/** Whether an observer's report says the box is the size it was measured at (`was`, on screen). */
+export function sameSize(
+  was: Pick<DOMRect, 'width' | 'height'> | undefined,
+  { borderBoxSize }: Pick<ResizeObserverEntry, 'borderBoxSize'>,
+  scale: number,
+): boolean {
+  const now = borderBoxSize?.[0];
+  if (!was || !now) return false;
+  return Math.abs(was.height - now.blockSize * scale) < 0.02 && Math.abs(was.width - now.inlineSize * scale) < 0.02;
 }
 
 /** Band heights within a twip of each other: the same measurement. */

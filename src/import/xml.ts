@@ -52,7 +52,9 @@ function decode(text: string): string {
   });
 }
 
-const ATTR = /([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+// The value is optional so that a name without one is passed over whole: trying it again from
+// each of its letters took seconds on a long one.
+const ATTR = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
 
 function rename(name: string, prefixes: Prefixes): string {
   const at = name.indexOf(':');
@@ -125,6 +127,7 @@ export function parseXml(source: string): XmlElement {
       ATTR.lastIndex = 0;
       const text = inner.slice(space);
       for (let m = ATTR.exec(text); m; m = ATTR.exec(text)) {
+        if (m[2] === undefined && m[3] === undefined) continue;
         const key = m[1];
         const value = decode(m[2] ?? m[3] ?? '');
         if (key === 'xmlns' || key.startsWith('xmlns:')) {

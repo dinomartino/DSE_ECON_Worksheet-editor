@@ -92,8 +92,9 @@ export const useUpdateStore = create<UpdateState>((set, get) => {
       set({ status: 'installing' });
       try {
         await beforeRestart();
-        // Relaunches on success, so only the failure path returns here.
-        await pending.installAndRestart();
+        // Relaunches on success, so only the failure path returns here. What was typed while it
+        // installed is written before the relaunch.
+        await pending.installAndRestart(beforeRestart);
       } catch (error) {
         console.warn('Update install failed', error);
         set({ status: 'installFailed' });

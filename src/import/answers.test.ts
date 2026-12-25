@@ -541,3 +541,11 @@ function structuredStub(): StructuredQuestion {
 function schemeLines(scheme: MarkScheme | undefined) {
   return scheme?.routes[0].groups[0].points.map((p) => [text(p.text.en), p.marks]);
 }
+
+describe('a very long line', () => {
+  it('of numbers is read at once, not worked on for minutes', () => {
+    const start = performance.now();
+    analyseLines(plain(`1. Which is correct?\n${'1 '.repeat(1000)}x\nA. one\nB. two`));
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
+});

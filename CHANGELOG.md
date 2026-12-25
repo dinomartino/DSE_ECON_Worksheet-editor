@@ -88,6 +88,109 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **Word files of data-response questions open again.** A Word file with a framed Source in it was written with a fault
+  that can stop Word from opening it. Export the paper again to get a good file. PDFs and your saved papers were never affected.
+  <!-- zh: **資料回應題的 Word 檔案可正常開啟。** 以往含有加框資料的 Word 檔案有錯誤，可能令 Word 無法開啟。請重新匯出試卷，即可取得正常的檔案。PDF 及已儲存的試卷不受影響。 -->
+
+- **A paper that can't be saved is never lost when you leave it.** If saving failed (the disk was full, or a folder
+  was busy) and you opened another paper, those edits were gone. Econ Studio now keeps them, says so, and
+  offers "Try saving again" and "Go back to it"; closing the app asks first. It also tries again by itself while you
+  work. If the paper was changed some other way meanwhile, both versions are kept. Going home from a paper that can't be
+  saved now says why it stays open.
+  <!-- zh: **離開未能儲存的試卷，內容不會遺失。** 以往如儲存失敗（例如磁碟已滿或資料夾正被使用）而你開啟另一份試卷，該次修改便會遺失。現在 Econ Studio 會保留這些修改並提示你，可按「再試一次儲存」或「返回該試卷」；關閉程式前亦會先詢問。編輯期間程式亦會自動再試。如該試卷同時在其他地方有改動，兩個版本均會保留。如試卷未能儲存而你想返回主頁，程式現會說明試卷為何繼續開啟。 -->
+
+- **A paper that can't be shown no longer blanks the whole window.** You now get a short message with a way back to your
+  papers. The saved paper stays as it was, and edits not saved yet are kept as a separate copy.
+  <!-- zh: **無法顯示的試卷不會再令整個視窗變成空白。** 現在會顯示簡短訊息，可返回試卷列表；已儲存的試卷維持不變，未儲存的修改會另存為副本。 -->
+
+- **Worksheet files from someone else are checked as they open.** A damaged or badly made .json, backup or Word file
+  can no longer stop the app, stop your list of papers from showing, or fetch pictures from the internet. Words are never
+  changed; only values that can't be used are left out. Very large compressed files are refused with a message.
+  <!-- zh: **開啟他人提供的檔案時會先檢查。** 已損壞或格式不正確的 .json、備份檔或 Word 檔，不會再令程式停止、令試卷清單無法顯示，或從互聯網下載圖片。文字內容不會更改，只會略去無法使用的數值。解壓後過大的檔案會拒絕開啟並提示。 -->
+
+- **Undo on an AI change only undoes that change.** If you had edited the question since, Undo in the chat or on
+  "Rewrite" could take your own edit out too. Deleting a studio chat, or opening another one, now also stops the
+  request it was still making, so no more credits are used for it.
+  <!-- zh: **復原 AI 修改時，只會復原該次修改。** 以往如你其後曾修改該題，在對話或「改寫」按「復原」可能會一併移除你的修改。另外，刪除擬題工作室的對話或開啟另一個對話，現在會停止尚在進行的要求，不會再為此使用點數。 -->
+
+- **The answer key for spreadsheets opens safely.** An answer written like a spreadsheet formula is now shown as
+  text, never run.
+  <!-- zh: **以試算表開啟答案檔更安全。** 寫法與試算表公式相同的答案現會顯示為文字，不會執行。 -->
+
+- **Your folders on the start screen stay when their file can't be read for a moment.** The desktop app used to start
+  again with no folders. It now leaves the file alone and tries again.
+  <!-- zh: **開始畫面的資料夾檔案一時無法讀取時，資料夾不會消失。** 以往桌面版會當作沒有資料夾。現在會保留該檔案並稍後再試。 -->
+
+- **Encrypted cloud keeps going, and tells you what really happened.** It no longer waits for ever when Wi-Fi drops
+  without a word, and work in Settings → Storage can't get in the way of a sync. Your last changes are sent when you leave
+  the window or close the app, and a long spell of typing is saved to the cloud every few minutes. If the line drops
+  while you change your password, backup code or key, it finds out whether the change was made, instead of saying
+  "Nothing was changed". The notice now changes with the reason: full, signed out, or a new password needed.
+  <!-- zh: **加密雲端更可靠，並會如實說明情況。** Wi-Fi 突然中斷時，不會再無了期等候；在「設定 → 儲存位置」的操作亦不會影響同步。離開視窗或關閉程式時，會先傳送最後的修改；長時間不停輸入時，每隔數分鐘亦會儲存到雲端。更改密碼、備用復原碼或金鑰期間如斷線，會查明更改是否已完成，不會再誤稱「沒有任何改動」。提示亦會按原因更新，例如空間已滿、已登出或需要新密碼。 -->
+
+- **Adding a computer to Encrypted cloud is quicker and can be interrupted.** Each paper is downloaded once instead of
+  twice, and if the first sync is cut short it goes on from where it stopped while the app stays open. When your cloud
+  space is full, papers from your other computers still arrive.
+  <!-- zh: **加入新電腦到加密雲端更快，亦可中途停止。** 每份試卷只會下載一次，不再下載兩次；首次同步如中途停止，只要程式仍開啟，便會從停下之處繼續。雲端空間已滿時，仍可收到其他電腦的試卷。 -->
+
+- **A paper you delete forever stays deleted.** If you moved a paper to Trash and deleted it forever before the next sync,
+  it came back. Your other computers now move it to their Trash.
+  <!-- zh: **永久刪除的試卷不會再次出現。** 以往如把試卷移到垃圾桶並在下次同步前永久刪除，該試卷會重新出現。現在不會，其他電腦則會把它移到垃圾桶。 -->
+
+- **Encrypted cloud says so when it can't start.** If this computer's keychain refused the key when the app opened, syncing
+  stopped without a word until the next start. You now see why, with "Try again".
+  <!-- zh: **加密雲端未能啟動時會提示。** 以往如開啟程式時鑰匙圈拒絕提供金鑰，同步會停止而沒有任何提示。現在會說明原因，並可按「再試一次」。 -->
+
+- **A paper missing from the start screen is found again.** If the desktop app was cut off at the wrong moment, a paper
+  could stay on the disk but not in the list. The app now looks for such papers each time it starts.
+  <!-- zh: **找回在開始畫面消失的試卷。** 以往桌面版如在不適當的時刻中斷，試卷檔案可能仍在磁碟上，卻不在清單內。現在每次啟動都會檢查並重新列出這些試卷。 -->
+
+- **On Windows, starting Econ Studio twice shows the window you already have.** Two copies used to open, and each could
+  save its own version of the same paper over the other's.
+  <!-- zh: **在 Windows 再次啟動 Econ Studio 時，會顯示已開啟的視窗。** 以往會開啟兩個程式，各自儲存同一份試卷的不同版本，互相覆蓋。 -->
+
+- **The desktop window recovers and stays on the app.** If macOS shuts down the page to save memory, it loads again
+  instead of staying white. A link dropped on the window no longer replaces the editor. If the app stops responding
+  while it asks about unsaved work, closing the window a second time closes it.
+  <!-- zh: **桌面版視窗會自行恢復，亦不會離開程式。** 如 macOS 為節省記憶體而關閉頁面，現會重新載入，不再停留在空白視窗。把連結拖放到視窗，不會再取代編輯畫面。如程式在詢問是否儲存時停止回應，再次關閉視窗便可離開。 -->
+
+- **Your sync folder is not forgotten when its settings can't be read for a moment.** The desktop app used to treat that
+  as no folder chosen, and could save over the setting.
+  <!-- zh: **同步資料夾的設定一時無法讀取時，不會再被遺忘。** 以往桌面版會當作沒有選擇資料夾，並可能覆蓋該設定。 -->
+
+- **Importing a PDF or pasted text no longer hangs on long runs of numbers.** A table cell with about forty digits in a
+  row, or a very long line of figures, could freeze the import for good.
+  <!-- zh: **匯入 PDF 或貼上文字時，不會再因一長串數字而停頓。** 以往如表格內某一格有約四十個連續數字，或某一行數據很長，匯入可能會一直沒有反應。 -->
+
+- **Long papers feel lighter.** Typing measures each page once instead of twice, and scrolling redraws the page
+  thumbnails with much less work.
+  <!-- zh: **編輯長試卷更流暢。** 輸入文字時，每頁只需量度一次，不再重複；捲動時更新頁面縮圖所需的運算亦大為減少。 -->
+
+- **Small privacy fixes.** An email address typed in feedback is left out of a public GitHub report. "Forget" on an AI key
+  says so if the keychain kept the key. "Reset all" in the past paper bank's Arrange view asks first in the desktop app too.
+  <!-- zh: **私隱及其他小修正。** 在意見回饋輸入的電郵地址，不會寫入公開的 GitHub 報告。移除 AI key 時，如鑰匙圈未能移除，程式會提示。歷屆試題庫「排列」檢視的「全部還原」，在桌面版亦會先詢問。 -->
+
+- **What you type while an update installs is saved before the restart.** After "Restart to update", anything typed in the
+  few seconds before the app closed could be lost. It is now saved first, and if it can't be saved the app stays open.
+  <!-- zh: **安裝更新期間輸入的內容，會先儲存才重新啟動。** 以往按「重新啟動以更新」後，在程式關閉前數秒內輸入的內容可能會遺失。現在會先儲存；如無法儲存，程式會保持開啟。 -->
+
+- **One very large paper no longer stops Encrypted cloud.** A paper over 25 MB (usually many page scans) made every sync
+  end at that paper with a "failed a safety check" message, so the papers after it were never saved to the cloud. Now
+  only that paper stays on its computer, Settings → Storage names it and says why, and all the others sync.
+  <!-- zh: **一份過大的試卷不會再令加密雲端停止同步。** 以往如有試卷超過 25 MB（通常是有很多掃描頁），每次同步都會在該試卷停止並顯示「未能通過安全檢查」，其後的試卷便不會上載。現在只有該試卷留在本機，「設定」→「儲存」會列出它並說明原因，其他試卷照常同步。 -->
+
+- **Opening a worksheet file never replaces the paper you already have.** If you opened an older .json of a paper you had
+  kept working on, or a colleague's edited copy of it, the file took the place of your saved paper. The file now opens
+  as a separate paper, with "(from file)" in its name, and yours is not changed. A file that is the same as your saved
+  paper simply opens that paper.
+  <!-- zh: **開啟工作紙檔案，不會再取代你已有的試卷。** 以往如開啟同一份試卷較舊的 .json，或同事修改過的版本，你已儲存的試卷會被該檔案取代。現在檔案會開啟為另一份試卷，名稱加上「（來自檔案）」，原有的一份不變。如檔案與你已儲存的試卷相同，則直接開啟該試卷。 -->
+
+- **A paper that could not be read once is no longer removed from your computer.** If a paper's file was busy or damaged
+  at the moment you opened it, the desktop app said it was gone and deleted the file. It now says the paper could not be
+  opened and leaves the file and its place in the list as they are, so you can try again. Duplicate and Download say when
+  they could not read a paper, too.
+  <!-- zh: **試卷一時無法讀取時，不會再從電腦移除。** 以往如開啟試卷時其檔案正被使用或已損壞，桌面版會顯示試卷已不存在並刪除檔案。現在只會提示無法開啟，檔案及其在清單的位置均保持不變，可稍後再試。建立副本及下載時如無法讀取試卷，亦會提示。 -->
+
 - **A whole DRQ picked as the reference, with nothing typed, plans a DRQ, in preview.** In ✦ Write it used to plan an
   ordinary long question. The plan still waits for Go, and MC, LQ or DRQ can be changed on it. In preview builds only
   for now.

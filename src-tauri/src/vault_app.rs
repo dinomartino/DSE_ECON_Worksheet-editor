@@ -619,7 +619,9 @@ impl Held {
         let vk = Zeroizing::new(from_hex_exact::<32>(&item.vk).ok_or_else(bad)?);
         let password_wrap = match &item.password_wrap {
             None => None,
-            Some(t) => Some(STANDARD.decode(t).map_err(|_| bad())?),
+            // A copy of another length is no record: held as none, so the key still loads and the next
+            // records check (`adopt_records`) stores a good copy.
+            Some(t) => Some(STANDARD.decode(t).map_err(|_| bad())?).filter(|r| r.len() == WRAP_RECORD_LEN),
         };
         let previous = match (&item.previous_vk, item.previous_generation) {
             (Some(hex), Some(g)) => Some((g, Key32::from_bytes(*Zeroizing::new(from_hex_exact::<32>(hex).ok_or_else(bad)?)))),
@@ -881,6 +883,15 @@ impl Core {
         Ok(created)
     }
 
+    /// The weakest (memory, passes) a set-up computer sends a password proof at (§ 4.6): the
+    /// default, or its own copy of the record when that is weaker.
+    fn known_settings(&self, record: Option<&[u8]>) -> (u32, u32) {
+        match record.filter(|r| r.len() == WRAP_RECORD_LEN) {
+            Some(r) => (read_u32(r, 28).min(self.kdf.memory_kib), read_u32(r, 32).min(self.kdf.passes)),
+            None => (self.kdf.memory_kib, self.kdf.passes),
+        }
+    }
+
     pub fn unlock_proof(&self, input: UnlockProofInput) -> Res<String> {
         let password = input.password.text()?;
         let info = input.info;
@@ -897,15 +908,9 @@ impl Core {
             let floor = {
                 let mut inner = lock(&self.inner);
                 self.ensure_loaded(&mut inner)?;
-                let own = inner.held.as_ref().and_then(|h| h.password_wrap.as_deref().map(|r| (read_u32(r, 28), read_u32(r, 32))));
-                match own {
-                    Some((m, t)) => (m.min(self.kdf.memory_kib), t.min(self.kdf.passes)),
-                    None => (self.kdf.memory_kib, self.kdf.passes),
-                }
+                self.known_settings(inner.held.as_ref().and_then(|h| h.password_wrap.as_deref()))
             };
-            if params.settings.memory_kib < floor.0 || params.settings.passes < floor.1 {
-                return Err(code(VaultError::WeakKdfSettings));
-            }
+            at_least(params.settings, floor)?;
         }
         // Argon2id once, outside the lock; settings are checked first (§ 4.5 step 6).
         let keys = derive_password_keys(&password, &params).map_err(code)?;
@@ -1032,7 +1037,13 @@ impl Core {
             let mut inner = lock(&self.inner);
             *inner = Inner { loaded: true, ..Inner::default() };
         }
-        self.shelf.delete().map_err(keychain)
+        self.shelf.delete().map_err(keychain)?;
+        // Read back: a platform can answer a delete it did not make (macOS through `keyring`), and
+        // "turned off" must mean the key is gone from this computer.
+        match self.shelf.load().map_err(keychain)? {
+            None => Ok(()),
+            Some(_) => Err(keychain("the vault key could not be deleted".to_string())),
+        }
     }
 
     /// esv1 § 8.7: a new device id when this computer's local index state was lost.
@@ -1129,6 +1140,8 @@ impl Core {
         if raised {
             h.min_generation = result.state.min_generation;
         }
+        // § 8.5 rule 4: the previous generation's key was for the walk to this index, now done.
+        let spent = result.index.generation == h.generation && h.previous.take().is_some();
         let out = AcceptOutput {
             state: state_to_json(&result.state),
             revision: result.index.revision,
@@ -1161,10 +1174,12 @@ impl Core {
             },
         };
         inner.accepted = Some(AcceptedIndex { doc: result.index, sha256: sha, wrapped });
-        // § 4.5: the raised minimum survives a restart.
-        if raised && inner.kept {
-            let item = inner.held.as_ref().ok_or_else(no_key)?.item();
-            self.shelf.store(item.as_bytes()).map_err(keychain)?;
+        if raised {
+            // § 4.5: the raised minimum survives a restart.
+            self.rekeep(&inner)?;
+        } else if spent {
+            // The index is good either way; a refused store leaves the old item, tidied by the next one.
+            let _ = self.rekeep(&inner);
         }
         Ok(out)
     }
@@ -1350,6 +1365,8 @@ impl Core {
                         settings: KdfSettings { memory_kib: info.kdf.memory_kib, passes: info.kdf.passes, lanes: info.kdf.lanes },
                         salt: hex_n::<32>(&info.kdf.salt, VaultError::BadRecord)?,
                     };
+                    // The same rule as unlocking again: this computer is set up (§ 4.6).
+                    at_least(params.settings, self.known_settings(None))?;
                     let keys = derive_password_keys(&current_text, &params).map_err(code)?;
                     current_proof = Some(to_hex(keys.unlock_proof.as_bytes()));
                 }
@@ -1734,6 +1751,14 @@ fn open_own_record(record: &[u8], password: &PasswordText) -> Result<(Key32, Key
     let pending = Unlocking { pk: keys.pk.clone(), q: Zeroizing::new(params.q()) };
     let (_, vk) = open_record_with_pk(record, &pending)?;
     Ok((vk, keys.unlock_proof.clone()))
+}
+
+/// Refuses settings below `floor` (memory, passes) before any Argon2id.
+fn at_least(settings: KdfSettings, floor: (u32, u32)) -> Res<()> {
+    if settings.memory_kib < floor.0 || settings.passes < floor.1 {
+        return Err(code(VaultError::WeakKdfSettings));
+    }
+    Ok(())
 }
 
 /// A new record's Argon2id settings: the current record's when at least the default, else the default.
@@ -2781,6 +2806,89 @@ mod tests {
         let weaker = || UnlockInfo { vault_id: info.vault_id.clone(), generation: info.generation, kdf: KdfInfo { memory_kib: info.kdf.memory_kib, passes: 3, lanes: info.kdf.lanes, salt: info.kdf.salt.clone() } };
         assert_eq!(core.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: weaker(), again: true }).unwrap_err(), "weak_kdf_settings");
         assert!(core.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: weaker(), again: false }).is_ok());
+    }
+
+    /// A keychain that answers a delete it did not make.
+    #[derive(Default)]
+    struct StubbornShelf(MemoryShelf);
+    impl Shelf for StubbornShelf {
+        fn load(&self) -> Result<Option<Zeroizing<Vec<u8>>>, String> { self.0.load() }
+        fn store(&self, item: &[u8]) -> Result<(), String> { self.0.store(item) }
+        fn delete(&self) -> Result<(), String> { Ok(()) }
+    }
+
+    #[test]
+    fn forget_is_an_error_when_the_key_is_still_in_the_keychain() {
+        let shelf = Arc::new(StubbornShelf::default());
+        let core = Core::with(shelf.clone(), TEST_KDF);
+        create(&core);
+        core.keep().unwrap();
+        assert!(core.forget().is_err(), "the item is still there: Turn off must say so");
+    }
+
+    /// A set-up computer with no copy of the record sends no proof below the default settings either.
+    #[test]
+    fn changing_the_password_refuses_settings_weaker_than_the_default() {
+        let strong = KdfSettings { memory_kib: 65_536, passes: 4, lanes: 1 };
+        let shelf = Arc::new(MemoryShelf::default());
+        let core = Core::with(shelf.clone(), strong);
+        let created = core.create(CreateInput { password: secret(PASSWORD), device_name: "A".into() }).unwrap();
+        core.keep().unwrap();
+        let mut item: serde_json::Value = serde_json::from_slice(&shelf.peek().unwrap()).unwrap();
+        item.as_object_mut().unwrap().remove("passwordWrap");
+        shelf.put(item.to_string().as_bytes());
+        let again = Core::with(shelf.clone(), strong);
+        let mut info = info_of(&created);
+        info.kdf.passes = 3; // the global floor, below this computer's default
+        let out = again.new_password_wrap(NewPasswordInput {
+            password: secret("a brand new cloud storage password"),
+            current: Some(secret(PASSWORD)),
+            info: Some(info),
+        });
+        assert_eq!(out.unwrap_err(), "weak_kdf_settings");
+    }
+
+    /// The old generation's key goes once an index of the new generation is accepted (§ 8.5 rule 4).
+    #[test]
+    fn the_previous_key_is_dropped_after_the_new_generation_is_accepted() {
+        let shelf = Arc::new(MemoryShelf::default());
+        let (a, _, a_out, _, _) = vault_at_rev2(&shelf);
+        a.begin_rekey(RekeyInput { password: secret("the new password after the leak"), with_code: false }).unwrap();
+        let re = a.rekey_seal_paper("a.worksheet.json", "{\"id\":\"a\"}").unwrap();
+        let idx = a
+            .rekey_seal_index(RekeyIndexInput {
+                papers: vec![Upsert { key: "a.worksheet.json".into(), sha256: re.sha256.clone(), size: re.size as u64 }],
+            })
+            .unwrap();
+        a.commit_rekey().unwrap();
+        let mut state = a_out.state.clone();
+        state.pending = Some(PendingJson { revision: 3, sha256: idx.sha256.clone() });
+        let sealed = SealedIndex { bytes: idx.bytes.clone(), sha256: idx.sha256.clone(), size: idx.size, revision: 3 };
+        let out = accept(&a, state, &sealed, None).unwrap();
+        assert_eq!(out.state.last_generation, 2);
+        let item: serde_json::Value = serde_json::from_slice(&shelf.peek().unwrap()).unwrap();
+        assert!(item.get("previousVk").is_none(), "the old key is still in the keychain");
+        // And the next commit is still accepted without it.
+        let next = a.seal_next_index(no_change()).unwrap();
+        let mut state = out.state.clone();
+        state.pending = Some(PendingJson { revision: 4, sha256: next.sha256.clone() });
+        accept(&a, state, &next, None).unwrap();
+    }
+
+    /// A kept item whose password record is too short.
+    #[test]
+    fn a_kept_password_record_of_the_wrong_length_counts_as_none() {
+        let shelf = Arc::new(MemoryShelf::default());
+        let core = core_on(&shelf);
+        let created = create(&core);
+        core.keep().unwrap();
+        let mut item: serde_json::Value = serde_json::from_slice(&shelf.peek().unwrap()).unwrap();
+        item["passwordWrap"] = serde_json::Value::String(b64(&[1u8; 10]));
+        shelf.put(item.to_string().as_bytes());
+        let again = core_on(&shelf);
+        assert_eq!(again.status().unwrap().password_record, Some(false));
+        again.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: info_of(&created), again: true }).unwrap();
+        assert_eq!(again.check_password(secret(PASSWORD)).unwrap(), "no_record");
     }
 
     // ------------------------------------------------------------ k-0864: pairing

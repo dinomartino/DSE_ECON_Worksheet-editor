@@ -149,10 +149,26 @@ export async function unlockVault(deps: SetupDeps, input: { password: string; de
     if (error instanceof VaultError && error.code === 'wrong_password') return { status: 'wrong', triesLeft: null };
     throw error;
   }
-  await api.registerDevice(unlocked.deviceId, unlocked.deviceRecord);
-  await core.keep();
+  await registerAndKeep(api, core, unlocked);
   await deps.state.clear();
   return { status: 'unlocked', vaultId: unlocked.vaultId };
+}
+
+/**
+ * Mentor lists this computer, then the key is kept here. If either fails the key doesn't stay in
+ * memory: half unlocked, asking for approval on another computer would answer "already unlocked"
+ * until a restart (k-1109).
+ */
+async function registerAndKeep(api: VaultApi, core: VaultCore, unlocked: { deviceId: string; deviceRecord: string }): Promise<void> {
+  try {
+    await api.registerDevice(unlocked.deviceId, unlocked.deviceRecord);
+    await core.keep();
+  } catch (error) {
+    // Only what this try unlocked: a key this computer already kept is never dropped here.
+    const kept = await core.status().then((status) => status.kept, () => true);
+    if (!kept) await core.forget().catch(() => undefined);
+    throw error;
+  }
 }
 
 export type CodeUnlockOutcome = UnlockOutcome | { status: 'mistyped' } | { status: 'no_code' };
@@ -202,8 +218,7 @@ export async function unlockVaultByCode(deps: SetupDeps, input: { code: string; 
     if (error instanceof VaultError && error.code === 'wrong_code') return { status: 'wrong', triesLeft: null };
     throw error;
   }
-  await api.registerDevice(unlocked.deviceId, unlocked.deviceRecord);
-  await core.keep();
+  await registerAndKeep(api, core, unlocked);
   await deps.state.clear();
   return { status: 'unlocked', vaultId: unlocked.vaultId };
 }

@@ -72,6 +72,35 @@ describe('the update store', () => {
     expect(useUpdateStore.getState().status).toBe('installFailed');
   });
 
+  it('saves again between the install and the relaunch, and does not relaunch when that save fails', async () => {
+    const order: string[] = [];
+    setBeforeRestart(async () => void order.push('flush'));
+    const installAndRestart = async (beforeRelaunch?: () => Promise<void>) => {
+      order.push('install');
+      await beforeRelaunch?.();
+      order.push('relaunch');
+    };
+    checkForUpdate.mockResolvedValue({
+      kind: 'available',
+      update: { version: '0.3.0', download: async () => {}, installAndRestart },
+    });
+    await useUpdateStore.getState().check();
+    await vi.waitFor(() => expect(useUpdateStore.getState().status).toBe('ready'));
+    await useUpdateStore.getState().restart();
+    expect(order).toEqual(['flush', 'install', 'flush', 'relaunch']);
+
+    // The edits typed during the install cannot be written: the app stays open with them.
+    order.length = 0;
+    useUpdateStore.setState({ status: 'ready' });
+    setBeforeRestart(async () => {
+      order.push('flush');
+      if (order.length > 1) throw new Error('disk full');
+    });
+    await useUpdateStore.getState().restart();
+    expect(order).toEqual(['flush', 'install', 'flush']);
+    expect(useUpdateStore.getState().status).toBe('installFailed');
+  });
+
   it('retries a failed download without checking again', async () => {
     const download = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
     checkForUpdate.mockResolvedValue({

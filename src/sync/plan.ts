@@ -31,6 +31,8 @@ export interface PlanContext {
   namer: CopyNamer;
   /** A conflict copy's date when its document's `updatedAt` will not parse. */
   now: Date;
+  /** Was it deleted forever here (from Trash) since it last synced? `storage/purged.ts`. */
+  purged?: (id: string) => boolean;
 }
 
 export interface KeyRevision {
@@ -221,7 +223,9 @@ export function planDocument(
       if (rd === 'gone') return { kind: 'forget', id };
       // Nothing in the app removes a live document without Trash, so its absence here is a
       // loss (storage evicted, a dangling row): bring it back. Gone from Trash is a purge.
-      if (rd === 'same' && base.place === 'trash') return { kind: 'purgeRemote', id, from: keyRev(file!) };
+      // So is a live one the teacher binned and then deleted forever before either was synced: that
+      // is remembered (`ctx.purged`), and only that, never the absence alone, removes it there too.
+      if (rd === 'same' && (base.place === 'trash' || ctx.purged?.(id))) return { kind: 'purgeRemote', id, from: keyRev(file!) };
       return download(file!);
   }
 }

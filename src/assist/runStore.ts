@@ -290,6 +290,32 @@ export const useAiRun: UseBoundStore<StoreApi<AiRunState>> = create<AiRunState>(
   },
 }));
 
+/** How long leaving the paper waits for a stopped run to hand in what it already has. */
+const SETTLE_CAP_MS = 3000;
+
+/**
+ * Leaving the paper (home, the bank, a restart): stop a run that is going, wait for what it had
+ * already finished to land in the paper, so the save that follows holds it, then clear the bar.
+ * A run that ended after the editor was gone wrote into a copy nobody saved.
+ */
+export async function settleAiRun(capMs = SETTLE_CAP_MS): Promise<void> {
+  if (useAiRun.getState().phase.kind === 'running') {
+    let stopWatching: () => void = () => undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ended = new Promise<void>((resolve) => {
+      stopWatching = useAiRun.subscribe((state) => {
+        if (state.phase.kind !== 'running') resolve();
+      });
+      timer = setTimeout(resolve, capMs);
+    });
+    useAiRun.getState().stop();
+    await ended;
+    clearTimeout(timer);
+    stopWatching();
+  }
+  useAiRun.getState().dismiss();
+}
+
 /** Test seam: abandon any run and go idle. */
 export function resetAiRunForTest(): void {
   controller?.abort();

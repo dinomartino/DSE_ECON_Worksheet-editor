@@ -97,10 +97,11 @@ function setWeb(kind: 'local' | 'session', account: string, value: string | null
   try {
     const storage = webStorage(kind);
     if (!storage) return false;
-    if (value === null) storage.removeItem(PREFIX + account);
-    else storage.setItem(PREFIX + account, value);
+    // The limit first: a sign-in stored without it (storage just full) would never be forgotten.
     if (value !== null && idleMs) storage.setItem(PREFIX + account + IDLE, JSON.stringify({ seen: Date.now(), idleMs }));
     else storage.removeItem(PREFIX + account + IDLE);
+    if (value === null) storage.removeItem(PREFIX + account);
+    else storage.setItem(PREFIX + account, value);
     return true;
   } catch {
     return false;
@@ -209,14 +210,15 @@ function writeWeb(account: string, key: string, remember: boolean, idleMs?: numb
   return { ok: true, store: 'memory' };
 }
 
-/** Removes the key from every store. */
-export async function deleteSecret(account: SecretAccount): Promise<void> {
-  if (checkAccount(account)) return;
+/** Removes the key from every store. False: the keychain would not, so it is still there next session. */
+export async function deleteSecret(account: SecretAccount): Promise<boolean> {
+  if (checkAccount(account)) return true;
   memory.delete(account);
   setWeb('session', account, null);
   setWeb('local', account, null);
-  if (isDesktop()) await invokeKeychain('secret_delete', { account }).catch(() => {});
+  const gone = !isDesktop() || (await invokeKeychain('secret_delete', { account }).then(() => true, () => false));
   notify();
+  return gone;
 }
 
 /** Synchronous presence check of memory / session / local only. NEVER touches the keychain.

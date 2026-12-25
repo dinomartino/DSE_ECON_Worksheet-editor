@@ -6,9 +6,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWorksheet } from '@/model/factories';
 import type { Worksheet } from '@/model/types';
+import { useUnsavedPapers } from '@/store/unsavedPapers';
+import { useWorksheetStore } from '@/store/worksheetStore';
 import {
   cancelClose,
   closeWithoutSaving,
+  closingStore,
   saveAndClose,
   startCloseGuard,
   useCloseDialog,
@@ -115,6 +118,31 @@ describe('close guard: a close request', () => {
     expect(useCloseDialog.getState().step).toBe('closed');
   });
 
+  it('saved but not yet synced: closing sends it first, then closes, without asking', async () => {
+    const f = fakeBridge();
+    let waiting = false;
+    let tell = () => {};
+    let sent!: () => void;
+    const sync = {
+      waiting: () => waiting,
+      subscribe: (listener: () => void) => ((tell = listener), () => {}),
+      send: vi.fn(() => new Promise<void>((resolve) => (sent = resolve))),
+    };
+    stop = startCloseGuard(f.bridge, fakeStore(false).store, sync);
+    await tick();
+    waiting = true;
+    tell();
+    expect(f.calls.at(-1), 'Rust holds the close').toBe('unsaved true');
+    f.request();
+    await tick();
+    expect(sync.send).toHaveBeenCalledTimes(1);
+    expect(f.calls.at(-1)).toBe('ack');
+    expect(useCloseDialog.getState().step).toBe('closed');
+    sent();
+    await tick();
+    expect(f.calls.at(-1)).toBe('close');
+  });
+
   it('a second request while asking keeps the one dialog', async () => {
     const f = fakeBridge();
     stop = startCloseGuard(f.bridge, fakeStore(true).store);
@@ -194,5 +222,72 @@ describe('close guard: Save / Don\'t Save / Cancel', () => {
     await saving;
     expect(f.calls.filter((c) => c === 'close' || c === 'stay')).toEqual(['close']);
     expect(f.store.getState().dirty).toBe(true);
+  });
+});
+
+describe('what closing asks about', () => {
+  const initial = useWorksheetStore.getState();
+  afterEach(() => {
+    useWorksheetStore.setState(initial, true);
+    useUnsavedPapers.setState({ papers: [] });
+  });
+
+  it('is the open paper only while the editor shows it, and any paper held because its save failed', () => {
+    let open = true;
+    const store = closingStore(() => open);
+    useWorksheetStore.setState({ dirty: true, readOnly: false });
+    expect(store.getState().dirty).toBe(true);
+    // Home: the store still holds the last paper, and an old copy of it must not be offered.
+    open = false;
+    expect(store.getState().dirty).toBe(false);
+
+    const heard = vi.fn();
+    const stop = store.subscribe(heard);
+    const held = { ...createWorksheet(), name: 'Held' };
+    useUnsavedPapers.setState({ papers: [held] });
+    expect(heard).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: true, worksheet: held }));
+    store.setState({ dirty: false });
+    expect(store.getState().dirty).toBe(false);
+    stop();
+  });
+
+  it('Don’t Save drops only the paper it named, then asks about the next', async () => {
+    const f = fakeBridge();
+    const store = closingStore(() => true);
+    useWorksheetStore.setState({ dirty: true, readOnly: false });
+    const held = { ...createWorksheet(), name: 'Held' };
+    useUnsavedPapers.setState({ papers: [held] });
+    stop = startCloseGuard(f.bridge, store);
+    await tick();
+    f.request();
+    closeWithoutSaving();
+    expect(useUnsavedPapers.getState().papers).toEqual([held]);
+    expect(useCloseDialog.getState()).toMatchObject({ step: 'asking', name: 'Held' });
+    expect(f.calls).not.toContain('close');
+    closeWithoutSaving();
+    expect(useUnsavedPapers.getState().papers).toEqual([]);
+    expect(f.calls.at(-1)).toBe('close');
+  });
+});
+
+describe('typing while the last changes are sent', () => {
+  it('is asked about before the app closes, with or without the dialog first', async () => {
+    for (const first of ['clean', 'dirty'] as const) {
+      const f = fakeBridge();
+      const s = fakeStore(first === 'dirty');
+      const sync = {
+        waiting: () => true,
+        subscribe: () => () => undefined,
+        send: async () => s.set({ dirty: true, worksheet: { ...s.store.getState().worksheet, name: 'Typed meanwhile' } }),
+      };
+      const end = startCloseGuard(f.bridge, s.store, sync);
+      await tick();
+      f.request();
+      if (first === 'dirty') await saveAndClose(async () => s.set({ dirty: false }));
+      await tick();
+      expect(useCloseDialog.getState()).toMatchObject({ step: 'asking', name: 'Typed meanwhile' });
+      expect(f.calls).not.toContain('close');
+      end();
+    }
   });
 });

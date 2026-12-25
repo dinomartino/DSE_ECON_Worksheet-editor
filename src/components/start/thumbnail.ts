@@ -1,3 +1,4 @@
+import { plainValue } from '@/model/safeValues';
 import { answerColourCss } from '@/model/answerColour';
 import { COVER_GRID, COVER_PANEL } from '@/model/cover';
 import { cssFontFamilies } from '@/model/fonts';
@@ -264,7 +265,7 @@ function coverNodeHtml(node: RenderNode, language: LanguageMode): string {
               : '1 1 auto';
         const marker = cell.marker ? `${escapeHtml(cell.marker)}&nbsp;` : '';
         return (
-          `<span style="min-width:0;flex:${flex};text-align:${cell.align ?? 'left'};` +
+          `<span style="min-width:0;flex:${flex};text-align:${plainValue(cell.align ?? 'left')};` +
           `${formatCss(cell.format && { ...cell.format, align: undefined })}">${marker}${richHtml(cell.text, language)}</span>`
         );
       })
@@ -518,7 +519,7 @@ export async function thumbnailHtml(worksheet: Worksheet, language?: LanguageMod
   const pageCss =
     `width:${page.widthPx}px;height:${page.heightPx}px;` +
     `padding:${top + bands.overflowPx.top}px ${right}px ${bottom + bands.overflowPx.bottom}px ${left}px;` +
-    `${fontFamily(worksheet.fonts)}font-size:${worksheet.baseFontSize ?? 11}pt;`;
+    `${fontFamily(worksheet.fonts)}font-size:${plainValue(worksheet.baseFontSize ?? 11)}pt;`;
 
   return (
     `<style>${THUMBNAIL_CSS}</style>` +

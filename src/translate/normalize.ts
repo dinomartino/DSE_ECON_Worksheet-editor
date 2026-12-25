@@ -43,11 +43,15 @@ const LATIN_EDGE = /[A-Za-z0-9$%]/;
 /** Money in millions / billions, which HKDSE papers space from the number: 30 億元, 400 百萬元. */
 const MONEY_SCALES = ['百萬元', '億元'];
 
-/** Index of the nearest non-space neighbour, skipping ASCII spaces. */
-function neighbour(chars: Ch[], index: number, step: 1 | -1): Ch | undefined {
-  let i = index + step;
-  while (i >= 0 && i < chars.length && chars[i].ch === ' ') i += step;
-  return chars[i];
+/** For each place, where the nearest non-space character on one side is (-1: none), in one pass. */
+function neighbours(chars: Ch[], step: 1 | -1): number[] {
+  const out = new Array<number>(chars.length).fill(-1);
+  let near = -1;
+  for (let i = step === 1 ? chars.length - 1 : 0; i >= 0 && i < chars.length; i -= step) {
+    out[i] = near;
+    if (chars[i].ch !== ' ') near = i;
+  }
+  return out;
 }
 
 /**
@@ -61,24 +65,30 @@ export function normalizeZh(runs: RichText, opts: { keepSpaces?: boolean } = {})
     if (!chars[i].fixed) chars[i] = { ...chars[i], ch };
   };
 
+  // Only punctuation changes below, never a space, so the places stay right as it goes.
+  const before = neighbours(chars, -1);
+  const after = neighbours(chars, 1);
   chars.forEach((c, i) => {
     if (c.fixed) return;
     const prev = chars[i - 1];
     const next = chars[i + 1];
     const cjkPrev = prev !== undefined && isCjk(prev.ch);
-    const near = [neighbour(chars, i, -1), neighbour(chars, i, 1)];
+    const near = [chars[before[i]], chars[after[i]]];
     if (FULL[c.ch] && near.some((x) => x !== undefined && isCjk(x.ch))) set(i, FULL[c.ch]);
     else if (c.ch === '.' && cjkPrev && (next === undefined || /\s/.test(next.ch) || isCjk(next.ch))) set(i, '。');
   });
 
   // Parentheses holding Chinese go full-width; around a symbol or unit they stay: 價格 ($).
+  // How many Chinese characters (not punctuation) come before each place.
+  const chinese = [0];
+  for (const x of chars) chinese.push(chinese[chinese.length - 1] + (isCjk(x.ch) && !/[，。：；？！]/.test(x.ch) ? 1 : 0));
   const stack: number[] = [];
   chars.forEach((c, i) => {
     if (c.fixed) return;
     if (c.ch === '(' || c.ch === '（') stack.push(i);
     else if ((c.ch === ')' || c.ch === '）') && stack.length) {
       const open = stack.pop()!;
-      if (chars.slice(open + 1, i).some((x) => isCjk(x.ch) && !/[，。：；？！]/.test(x.ch))) {
+      if (chinese[i] > chinese[open + 1]) {
         set(open, '（');
         set(i, '）');
       }

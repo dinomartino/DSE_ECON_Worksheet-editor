@@ -15,7 +15,9 @@ import type { WorksheetSummary } from './types';
  * list cannot work without — an `id` to open and a `title` to print; anything else it
  * holds is passed through untouched (a newer build's fields survive an older build's
  * read, as `__unknown` does for documents). An undated row sorts last rather than being
- * dropped: a document with a missing timestamp is still a document.
+ * dropped: a document with a missing timestamp is still a document. Its `updatedAt` is given
+ * out as `''`, never missing or another type, because every screen that lists rows compares
+ * dates as text (§ `dateText`).
  */
 export function usableSummaries(parsed: unknown): WorksheetSummary[] {
   if (!Array.isArray(parsed)) return [];
@@ -26,7 +28,17 @@ export function usableSummaries(parsed: unknown): WorksheetSummary[] {
       typeof (entry as WorksheetSummary).id === 'string' &&
       typeof (entry as WorksheetSummary).title === 'string',
   );
-  return usable.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+  return usable
+    .map((row) => (typeof row.updatedAt === 'string' ? row : { ...row, updatedAt: '' }))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/**
+ * A stored date as text: `''` when it is missing or is not text. A file from somewhere else can
+ * hold any value there, and comparing a number as text throws, which once emptied the whole list.
+ */
+export function dateText(value: unknown): string {
+  return typeof value === 'string' ? value : '';
 }
 
 /** The index after a save: this document's fresh summary first, no duplicate row. */
@@ -123,7 +135,7 @@ export function withKindRepairs(parsed: unknown, repairs: ReadonlyMap<string, Wo
     if (!entry || typeof entry !== 'object') return entry;
     const row = entry as WorksheetSummary;
     const repair = typeof row.id === 'string' ? repairs.get(row.id) : undefined;
-    if (!repair || recordsFacts(row) || row.updatedAt !== repair.updatedAt) return entry;
+    if (!repair || recordsFacts(row) || dateText(row.updatedAt) !== repair.updatedAt) return entry;
     return withFacts(row, factsOf(repair));
   });
 }

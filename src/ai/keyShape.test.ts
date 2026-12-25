@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyShapeProblem } from './keyShape';
+import { keyShapeProblem, looksLikeKey } from './keyShape';
 
 describe('keyShapeProblem', () => {
   it('refuses any sk- key with Gemini selected', () => {
@@ -39,5 +39,10 @@ describe('keyShapeProblem', () => {
     expect(keyShapeProblem('custom', 'sk-ant-x')).toBeNull();
     expect(keyShapeProblem('ollama', 'AIzaX')).toBeNull();
     expect(keyShapeProblem('gemini', '   ')).toBeNull();
+  });
+
+  it('a DSEcon Mentor sign-in is treated as a key', () => {
+    expect(looksLikeKey('dsm_0123456789abcdefghij')).toBe(true);
+    expect(looksLikeKey('dsm_short')).toBe(false);
   });
 });

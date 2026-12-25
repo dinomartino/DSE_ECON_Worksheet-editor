@@ -18,6 +18,8 @@ const files = new Map<string, string>();
 const dirs = new Set<string>();
 /** Paths whose every call fails, as an IPC or disk error would. */
 const failing = new Set<string>();
+/** Files that are there but will not read: an I/O error, a file another program holds. */
+const failingReads = new Set<string>();
 /** Paths whose writes (`writeTextFile`, `rename` to or from them) fail: a full disk, a held file. */
 const failingWrites = new Set<string>();
 /** Targets a `rename` onto is refused (Windows, a file held open); writes to them still work. */
@@ -39,6 +41,7 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
     dirs.add(path);
   },
   readTextFile: async (path: string) => {
+    if (failingReads.has(path)) throw new Error(`EIO ${path}`);
     const value = files.get(path);
     if (value === undefined) throw new Error(`ENOENT ${path}`);
     return value;
@@ -93,6 +96,7 @@ beforeEach(() => {
   files.clear();
   dirs.clear();
   failing.clear();
+  failingReads.clear();
   failingWrites.clear();
   refusedRenames.clear();
   writeLog.length = 0;
@@ -185,6 +189,16 @@ describe('FileWorksheetStore', () => {
     expect((await store.list()).map((entry) => entry.id)).toEqual(['a', 'c']);
   });
 
+  it('lists a paper whose file is here but whose index row is not, once per start', async () => {
+    await new FileWorksheetStore().save(worksheet('a', '2024-01-01T00:00:00.000Z'));
+    await new FileWorksheetStore().save(worksheet('b', '2024-02-01T00:00:00.000Z'));
+    files.set(INDEX, JSON.stringify(JSON.parse(files.get(INDEX)!).filter((row: { id: string }) => row.id !== 'a')));
+    files.set(`${DIR}/broken.worksheet.json`, '{"id": "bro');
+    expect((await new FileWorksheetStore().list()).map((row) => row.id).sort()).toEqual(['a', 'b']);
+    expect(JSON.parse(files.get(INDEX)!)).toHaveLength(2);
+    expect(files.has(`${DIR}/broken.worksheet.json`)).toBe(true);
+  });
+
   it('rebuilds a missing index by scanning the directory', async () => {
     files.set(doc('a'), stringifyWorksheet(worksheet('a', '2024-01-01T00:00:00.000Z')));
     files.set(doc('b'), stringifyWorksheet(worksheet('b', '2025-01-01T00:00:00.000Z')));
@@ -201,6 +215,24 @@ describe('FileWorksheetStore', () => {
 
     const store = new FileWorksheetStore();
     expect((await store.list()).map((entry) => entry.id)).toEqual(['a']);
+  });
+
+  it.each(['first', 'zlast'])('lists and saves with a paper whose date is not text, wherever its file sorts (%s)', async (odd) => {
+    // One such file made every rebuild throw, so nothing was listed and no save was recorded.
+    files.set(doc(odd), JSON.stringify({ ...worksheet(odd, '2024-01-01T00:00:00.000Z'), updatedAt: 5 }));
+    files.set(doc('m'), stringifyWorksheet(worksheet('m', '2024-01-01T00:00:00.000Z')));
+    files.set(doc('n'), stringifyWorksheet(worksheet('n', '2025-01-01T00:00:00.000Z')));
+    // The index a build before this one left behind.
+    files.set(INDEX, JSON.stringify([{ id: odd, title: 'Odd', updatedAt: 5, indexRev: 3 }, { id: 'm', title: 'M', updatedAt: '2024-01-01T00:00:00.000Z', indexRev: 3 }]));
+
+    const store = new FileWorksheetStore();
+    // 'n' has a file and no row: found again too (`withUnlisted`).
+    expect((await store.list()).map((entry) => entry.id)).toEqual(['n', 'm', odd]);
+    await store.save(worksheet('n', '2025-02-01T00:00:00.000Z'));
+    expect((await store.list()).map((entry) => entry.id)).toEqual(['n', 'm', odd]);
+
+    files.delete(INDEX);
+    expect((await new FileWorksheetStore().list()).map((entry) => entry.id)).toEqual(['n', 'm', odd]);
   });
 
   it('rebuilds when the index file is corrupt', async () => {
@@ -249,6 +281,59 @@ describe('FileWorksheetStore', () => {
     // Once: the row now says so itself, so the document is not asked again.
     files.set(doc('bank'), 'not json');
     expect((await store.list())[0].kind).toBe('bank');
+  });
+});
+
+describe('FileWorksheetStore: a paper that is there but will not read', () => {
+  const text = () => stringifyWorksheet(worksheet('a', '2026-09-01T00:00:00.000Z'));
+  async function listed(contents: string) {
+    const store = new FileWorksheetStore();
+    await store.save(worksheet('a', '2026-09-01T00:00:00.000Z'));
+    files.set(doc('a'), contents);
+    return store;
+  }
+
+  it('is never answered as missing: load rejects, and only a file that is gone is undefined', async () => {
+    const store = await listed(text());
+    failingReads.add(doc('a'));
+    await expect(store.load('a')).rejects.toThrow('EIO');
+    // It read badly once: the next read is the paper again.
+    failingReads.clear();
+    expect((await store.load('a'))?.name).toBe('Doc a');
+    files.set(doc('a'), text().slice(0, 40));
+    await expect(store.load('a')).rejects.toThrow();
+    files.delete(doc('a'));
+    expect(await store.load('a')).toBeUndefined();
+  });
+
+  it('in Trash, the same: loadTrashed rejects, so sync never reads it as deleted for good', async () => {
+    const store = await listed(text());
+    await store.trash('a');
+    failingReads.add(trashed('a'));
+    await expect(store.loadTrashed('a')).rejects.toThrow('EIO');
+    failingReads.clear();
+    files.delete(trashed('a'));
+    expect(await store.loadTrashed('a')).toBeUndefined();
+  });
+
+  it('keeps its row and its file through a list and a refused rename', async () => {
+    const store = await listed('{ cut off');
+    await expect(store.rename('a', 'New name')).rejects.toThrow();
+    expect((await store.list()).map((entry) => entry.id)).toEqual(['a']);
+    expect(files.get(doc('a'))).toBe('{ cut off');
+  });
+
+  it('can still be moved to Trash as it is, listed or not, and comes back the same', async () => {
+    const store = await listed('{ cut off');
+    await store.trash('a');
+    expect(files.get(trashed('a'))).toBe('{ cut off');
+    expect(await store.restore('a')).toBe('a');
+    expect(files.get(doc('a'))).toBe('{ cut off');
+    // Its index row lost too: the file still moves, never deleted.
+    files.set(INDEX, '[]');
+    await store.trash('a');
+    expect(files.get(trashed('a'))).toBe('{ cut off');
+    expect((await store.listTrash()).map((row) => row.id)).toEqual(['a']);
   });
 });
 
@@ -393,6 +478,18 @@ describe('FileWorksheetStore folders', () => {
     files.set(FOLDERS, '[[[');
     expect((await store().list()).map((e) => e.id)).toEqual(['b', 'a']);
     expect(await store().readFolders()).toEqual({ folders: [], assignments: {} });
+  });
+
+  it('one failed read of folders.json never writes back an empty one', async () => {
+    await store().save(worksheet('a', '2024-01-01T00:00:00.000Z'));
+    await file(store(), ['a']);
+    const stored = files.get(FOLDERS);
+    failingReads.add(FOLDERS);
+    await expect(file(store(), ['a'])).rejects.toThrow();
+    // Only looking still shows every paper, unfiled.
+    expect(await store().readFolders()).toEqual({ folders: [], assignments: {} });
+    failingReads.clear();
+    expect(files.get(FOLDERS)).toBe(stored);
   });
 
   it('Trash keeps the folder; Restore, even as a copy, comes back into it', async () => {

@@ -114,7 +114,7 @@ function readPage(html: string): Page {
     if (!text || open.some((e) => e.skip)) return;
     page.lines.push({ text, paragraph: open.some((e) => PARAGRAPH.has(e.name)), bodies: open.flatMap((e) => (e.body === undefined ? [] : [e.body])) });
   };
-  const tag = /<!--[\s\S]*?(?:-->|$)|<(\/?)([a-z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
+  const tag = /<!--[\s\S]*?(?:-->|$)|<(\/?)([a-z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'"<>])*)>/gi;
   let at = 0;
   for (let m = tag.exec(html); m; m = tag.exec(html)) {
     line += html.slice(at, m.index);
@@ -219,7 +219,12 @@ export function readArticle(html: string, url: string): Article {
   const join = (lines: readonly Line[], least: number) => [...new Set(lines.map((l) => l.text).filter((t) => t.length >= least))].join('\n');
   const paragraphs = join(page.lines.filter((l) => l.paragraph), 8);
   const byBody = new Map<number, Line[]>();
-  for (const l of page.lines) for (const id of l.bodies) byBody.set(id, [...(byBody.get(id) ?? []), l]);
+  for (const l of page.lines)
+    for (const id of l.bodies) {
+      const lines = byBody.get(id);
+      if (lines) lines.push(l);
+      else byBody.set(id, [l]);
+    }
   const container = [...byBody.values()].map((lines) => join(lines, 2)).reduce((a, b) => (b.length > a.length ? b : a), '');
   // The article's own element without the page's lists of links, unless it holds only a teaser.
   const words = container.length >= paragraphs.length * 0.6 ? container : paragraphs;

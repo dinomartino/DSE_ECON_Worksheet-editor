@@ -1,6 +1,7 @@
 import type { StoreChangeListener } from '@/storage/changes';
 import { createLocalGate } from './localGate';
-import { runSync, type SyncReport } from './run';
+import { runSync, type PurgedIds, type SyncReport } from './run';
+import { fetchedTexts } from './snapshot';
 import type { BaseStore, CopyNamer, HashCache, SyncSource, SyncStore } from './types';
 
 /**
@@ -29,6 +30,8 @@ export interface SchedulerEnv {
   visible(): boolean;
   /** Focus or visibility regained. Returns the unsubscribe. */
   onShown(listener: () => void): () => void;
+  /** The window hidden, or another app in front. Returns the unsubscribe. */
+  onLeft?(listener: () => void): () => void;
   /** Every local store change (`onStoreChange`). Returns the unsubscribe. */
   onStoreChange(listener: StoreChangeListener): () => void;
 }
@@ -41,6 +44,10 @@ export interface Timing {
   soonMs: number;
   /** After the last local save. */
   saveDebounceMs: number;
+  /** After the first save not yet synced: later saves never put the run off past this. */
+  saveMaxWaitMs: number;
+  /** After a save made while the window is hidden or in the background: the teacher may be leaving. */
+  leavingMs: number;
   rescanMs: number;
   backoffMs: readonly number[];
   /** How long a write this computer made is remembered for skipping its own echo. */
@@ -52,6 +59,8 @@ export interface Timing {
 export const DEFAULT_TIMING: Timing = {
   soonMs: 250,
   saveDebounceMs: 3000,
+  saveMaxWaitMs: 180_000,
+  leavingMs: 1000,
   rescanMs: 60_000,
   backoffMs: [5000, 30_000, 120_000],
   ownWriteMs: 30_000,
@@ -65,11 +74,14 @@ export interface SchedulerOptions {
   base: BaseStore & { flush?(): Promise<void> };
   namer: CopyNamer;
   hashCache?: HashCache;
+  purged?: PurgedIds;
   isBusy?: (id: string) => boolean;
   env: SchedulerEnv;
   clock?: SchedulerClock;
   exclusive?: Exclusive;
   timing?: Partial<Timing>;
+  /** A save is waiting for a run (true), or the run that takes it has started (false). */
+  onUnsent?: (unsent: boolean) => void;
   /** Each finished run's report (an `unavailable` one too). */
   onReport?: (report: SyncReport) => void;
 }
@@ -93,6 +105,11 @@ export interface Scheduler {
   status(): SyncStatus;
   subscribe(listener: (status: SyncStatus) => void): () => void;
   /**
+   * Syncs what was saved and not yet synced, before the app closes; at once when there is nothing.
+   * Settles when a run has finished with it, or after `capMs`, whichever is first.
+   */
+  sendPending(capMs: number): Promise<void>;
+  /**
    * Keeps sync from writing this computer's library while `work` reads and writes it, then runs
    * soon. Never waits for the network: a run in flight goes on, waiting only to put what it has
    * fetched in place, and re-reads the document before it does (`localGate.ts`). For opening a paper.
@@ -100,7 +117,8 @@ export interface Scheduler {
   holdWrites<T>(work: () => Promise<T>): Promise<T>;
   /**
    * No run at all while `work` runs: stops one in flight at its next document (so this waits for
-   * the network), holds new ones, then runs once. For Encrypted cloud's own index commits.
+   * the network), holds new ones, then runs once. For Encrypted cloud's own index commits. Several
+   * run one after the other: each reads the index and commits on what it read.
    */
   suspend<T>(work: () => Promise<T>): Promise<T>;
   /** Unsubscribes, stops a run in flight at its next document, flushes the base, closes the source. */
@@ -155,6 +173,13 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   let inFlight: Promise<void> | undefined;
   let again = false;
   let suspended = 0;
+  let suspendedWork: Promise<unknown> = Promise.resolve();
+  /** When the first save no run has started since was made. */
+  let unsentSince: number | undefined;
+  /** A save made while a run was in flight, which it may not have read. */
+  let savedInRun = false;
+  let away = false;
+  const fetched = fetchedTexts();
   const gate = createLocalGate();
   let holds = 0;
   /** A document was written here while held: a run in flight may already have read past it. */
@@ -205,6 +230,12 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     restore: (id) => writing(id, () => options.store.restore(id)),
   };
 
+  function setUnsent(at: number | undefined) {
+    const changed = (at === undefined) !== (unsentSince === undefined);
+    unsentSince = at;
+    if (changed) options.onUnsent?.(at !== undefined);
+  }
+
   function clearTimer() {
     if (timer !== undefined) clock.clearTimeout(timer);
     timer = undefined;
@@ -214,7 +245,13 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   /** A run at `now + ms`; the earliest pending one wins, except a debounce moves itself later. */
   function schedule(ms: number, kind: Due = 'soon') {
     if (stopped || !started) return;
-    const at = clock.now() + ms;
+    let at = clock.now() + ms;
+    if (kind === 'debounce') {
+      const since = (inFlight && !savedInRun ? undefined : unsentSince) ?? clock.now();
+      if (inFlight) savedInRun = true;
+      setUnsent(since);
+      at = Math.min(at, since + timing.saveMaxWaitMs);
+    }
     if (timer !== undefined && at >= dueAt && !(kind === 'debounce' && dueKind === 'debounce')) return;
     clearTimer();
     dueAt = at;
@@ -225,7 +262,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
       // Hidden since: the next focus runs it instead.
       if (kind === 'rescan' && !env.visible()) return;
       request();
-    }, Math.max(0, ms));
+    }, Math.max(0, at - clock.now()));
   }
 
   /** Now, or once the run in flight ends. */
@@ -235,8 +272,11 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
       again = true;
       return;
     }
+    savedInRun = false;
+    // Still unsent until the run ends: closing waits for it (`sendPending`).
     inFlight = runOnce().finally(() => {
       inFlight = undefined;
+      if (!savedInRun) setUnsent(undefined);
       afterRun();
     });
   }
@@ -256,6 +296,8 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
           base,
           namer: options.namer,
           ...(options.hashCache ? { hashCache: options.hashCache } : {}),
+          fetched,
+          ...(options.purged ? { purged: options.purged } : {}),
           ...(options.isBusy ? { isBusy: options.isBusy } : {}),
           localTurn: gate.turn,
           // `suspend` or `stop` waits for one document, not the whole run.
@@ -356,7 +398,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     if (change.origin === 'sync') return;
     if (change.docId !== undefined && engineWriting.has(change.docId)) return;
     if (holds > 0) changedInHold = true;
-    schedule(timing.saveDebounceMs, 'debounce');
+    schedule(away ? Math.min(timing.leavingMs, timing.saveDebounceMs) : timing.saveDebounceMs, 'debounce');
   };
 
   return {
@@ -366,7 +408,18 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
       setStatus({ state: 'idle' });
       unsubscribes = [
         env.onStoreChange(onChange),
-        env.onShown(() => schedule(timing.soonMs)),
+        env.onShown(() => {
+          away = false;
+          schedule(timing.soonMs);
+        }),
+        ...(env.onLeft
+          ? [
+              env.onLeft(() => {
+                away = true;
+                if (unsentSince !== undefined && (!inFlight || savedInRun)) schedule(timing.soonMs);
+              }),
+            ]
+          : []),
         ...(source.onHint ? [source.onHint(() => void check())] : []),
       ];
       request();
@@ -378,6 +431,21 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
+    },
+    async sendPending(capMs) {
+      if (stopped || !started || unsentSince === undefined) return;
+      let giveUp: unknown;
+      const cap = new Promise<void>((resolve) => (giveUp = clock.setTimeout(resolve, capMs)));
+      const sent = (async () => {
+        await inFlight; // It may have read past the save already: one more run after it.
+        if (unsentSince !== undefined) {
+          clearTimer();
+          request();
+        }
+        await inFlight;
+      })();
+      await Promise.race([sent, cap]);
+      clock.clearTimeout(giveUp);
     },
     async holdWrites(work) {
       holds += 1;
@@ -395,9 +463,13 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     },
     async suspend(work) {
       suspended += 1;
-      try {
+      const mine = suspendedWork.then(async () => {
         await inFlight;
-        return await work();
+        return work();
+      });
+      suspendedWork = mine.catch(() => undefined);
+      try {
+        return await mine;
       } finally {
         suspended -= 1;
         if (suspended === 0 && started && !stopped) {
@@ -409,7 +481,9 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     async stop() {
       if (stopped) return;
       stopped = true;
+      setUnsent(undefined);
       clearTimer();
+      fetched.clear();
       for (const unsubscribe of unsubscribes) unsubscribe();
       unsubscribes = [];
       await inFlight;

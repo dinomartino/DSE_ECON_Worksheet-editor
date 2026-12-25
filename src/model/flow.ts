@@ -363,10 +363,12 @@ export function createStimulusElement(): Extract<LayoutElement, { kind: 'stimulu
  */
 export const MIN_ANSWER_LINES = 1;
 export const MIN_SPACER_PT = 6;
+/** Over twenty pages of lines: more is a slip or a bad file, and each line is drawn. */
+export const MAX_ANSWER_LINES = 500;
 
 /** Clamp a line count to something that still prints. */
 export function clampAnswerLines(lines: number): number {
-  return Math.max(MIN_ANSWER_LINES, Math.round(lines));
+  return Math.min(MAX_ANSWER_LINES, Math.max(MIN_ANSWER_LINES, Math.round(lines)));
 }
 
 /** Clamp a spacer height to something that still occupies space. */

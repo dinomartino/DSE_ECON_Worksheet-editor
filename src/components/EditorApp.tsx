@@ -62,6 +62,9 @@ import { useDrawAnswer } from '@/components/diagramAnswer/drawAnswerStore';
 import { MakeDialog } from '@/components/diagramMake/MakeDialog';
 import { makeOn, useMakeDiagrams } from '@/components/diagramMake/makeStore';
 
+/** How soon a failed autosave is tried again. */
+const SAVE_RETRY_MS = 10_000;
+
 /** The empty page's "From 題庫…": stable, so the memoised page never re-renders for it. */
 const openBank = () => useBankSession.getState().openBank();
 
@@ -534,6 +537,7 @@ export function EditorApp({
   const handleDeleteLayout = removeLayoutElement;
 
   // Debounced autosave (§6).
+  const [failedSaves, setFailedSaves] = useState(0);
   useEffect(() => {
     if (!dirty) return;
     const timer = setTimeout(() => {
@@ -543,12 +547,24 @@ export function EditorApp({
       // unsaved (and sync keeps holding the document) until its own save lands.
       // The first save gives the document its origin id (k-0558); the editor then holds that value.
       const written = useWorksheetStore.getState().forSave(worksheet);
-      void worksheetStore.save(written).then(() => {
-        if (useWorksheetStore.getState().worksheet === written) markSaved();
-      });
+      worksheetStore.save(written).then(
+        () => {
+          if (useWorksheetStore.getState().worksheet === written) markSaved();
+        },
+        // A disk that was busy or full for a moment: tried again without waiting for another edit.
+        () => {
+          if (!stopped) retry = setTimeout(() => setFailedSaves((n) => n + 1), SAVE_RETRY_MS);
+        },
+      );
     }, 1200);
-    return () => clearTimeout(timer);
-  }, [worksheet, dirty, markSaved]);
+    let stopped = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      clearTimeout(retry);
+    };
+  }, [worksheet, dirty, markSaved, failedSaves]);
 
   // Hidden or closed: unsaved edits are written at once; the web warns only if that write failed (k-0831).
   useEffect(() => attachSaveOnLeave(window, document, { prompt: !isDesktop() }), []);

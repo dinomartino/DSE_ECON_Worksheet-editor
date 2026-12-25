@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hairlinePatch, type HairlineSource, type Side } from './thumbHairlines';
+import { hairlinePatch, readHairlineSource, type HairlineSource, type Side } from './thumbHairlines';
 
 /**
  * The page rail's clone repaints hairlines a 0.16× shrink would lose (k-0976). These pin
@@ -104,5 +104,38 @@ describe('hairlinePatch', () => {
     for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(hairlinePatch(source({ bottom: ANSWER_ROW }), bad)).toBeNull();
     }
+  });
+});
+
+describe('readHairlineSource', () => {
+  /** A computed style that records what was read of it. */
+  const style = (values: Record<string, string>) => {
+    const read: string[] = [];
+    return {
+      read,
+      css: { getPropertyValue: (name: string) => (read.push(name), values[name] ?? '0px') } as unknown as CSSStyleDeclaration,
+    };
+  };
+
+  it('reads only the four widths of an element with no thin border', () => {
+    for (const values of [{}, { 'border-top-width': '9px' }] as Record<string, string>[]) {
+      const { read, css } = style(values);
+      expect(readHairlineSource(css, DEVICE_PX)).toBeNull();
+      expect(read).toEqual(['border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width']);
+    }
+  });
+
+  it('reads the whole of an element with one, each side its own', () => {
+    const { css } = style({
+      'border-bottom-width': '1px',
+      'border-bottom-style': 'dotted',
+      'border-bottom-color': 'rgb(1, 2, 3)',
+      'border-left-width': '2px',
+      'background-image': 'none',
+    });
+    const source = readHairlineSource(css, DEVICE_PX)!;
+    expect(source.sides.bottom).toEqual({ width: 1, style: 'dotted', color: 'rgb(1, 2, 3)' });
+    expect([source.sides.top.width, source.sides.right.width, source.sides.left.width]).toEqual([0, 0, 2]);
+    expect(source.backgroundImage).toBe('none');
   });
 });

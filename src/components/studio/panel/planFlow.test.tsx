@@ -122,6 +122,21 @@ describe('read first: the hookup (k-0876 step 3)', () => {
     expect(activePaperChat().turns).toHaveLength(0);
   });
 
+  it('a read that ends after another paper was opened still lands on its own card', async () => {
+    const { ws } = setup();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    hook({ read: async () => (await held, { route: 'plan', plan: NEW_ONE, others: [], by: 'jev' }) });
+    expect(sendPlanned('one more like it', {})).toBe(true);
+    await settle();
+    usePaperChat.getState().openPaper('another-paper');
+    release();
+    await settle();
+    await settle();
+    usePaperChat.getState().openPaper(ws.id);
+    expect(waitingPlan(activePaperChat())?.plan?.state).toBe('waiting');
+  });
+
   it('the context: the paper list, the chips, the page selection, the references, Paper 1 or not', () => {
     const { full, second } = setup();
     hook();

@@ -32,6 +32,12 @@ export type ReadResult =
   | { status: 'unreadable' }
   | Unavailable;
 
+/**
+ * The `reason` of a source with no room for more (Encrypted cloud's quota). Unlike the others it is
+ * no outage: papers still come down, so the run goes on without what needs room and says so at the end.
+ */
+export const SOURCE_FULL = 'quota';
+
 /** `conflict`: the entry's revision is not the one expected; nothing was written. */
 export type WriteResult = { status: 'ok'; revision: string } | { status: 'conflict' } | Unavailable;
 
@@ -42,6 +48,17 @@ export type ChangesResult =
   | { status: 'ok'; keys: string[]; cursor: string }
   | { status: 'reset'; cursor: string }
   | Unavailable;
+
+/**
+ * A source's `write` throws it for a document bigger than it keeps: that document's own failure
+ * (`SyncReport.errors`), so the rest of the library still syncs.
+ */
+export class DocumentTooLarge extends Error {
+  constructor() {
+    super('The document is too large for this storage.');
+    this.name = 'DocumentTooLarge';
+  }
+}
 
 export interface SyncSource {
   list(): Promise<ListResult>;

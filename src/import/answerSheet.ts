@@ -326,6 +326,7 @@ function ruleOf(text: string): { each?: number; max?: number } | null {
   // "2@; max: 4", or with only a space between them: "2@ max: 4", "2@ 最高：4" (k-0480).
   const tokens = fold(text)
     .trim()
+    .replace(/\s+/g, ' ')
     .replace(/^[([]|[)\]]$/g, '')
     .split(/\s*[,;，；]\s*|\s+(?=max\b|maximum\b|最高|\d{1,2}\s*@|@)/i)
     .filter(Boolean);

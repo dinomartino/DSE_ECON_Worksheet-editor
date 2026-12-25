@@ -164,7 +164,9 @@ function unruledColumns(items: readonly PdfItem[], ys: readonly number[], xs: re
 
 const cellText = (c: GridCell) => c.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
 const MARKS_HEAD = /^(?:marks?|分數?|分)$/i;
-const MARKS_ONLY = /^(?:[(（]?\d{1,2}[)）]?|\d\s*@|max\.?\s*:?\s*\d{1,2}|\s)+$/i;
+// One digit at a time: `\d{1,2}` inside the repeat split a run of digits every possible way, so a cell
+// of about forty digits never finished.
+export const MARKS_ONLY = /^(?:[(（]?\d[)）]?|\d\s*@|max\.?\s*:?\s*\d|\s)+$/i;
 
 /**
  * A marking scheme laid out in a ruled table ("Question | Suggested answers | Marks", a

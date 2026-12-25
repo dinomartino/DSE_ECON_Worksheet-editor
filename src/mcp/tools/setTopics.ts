@@ -40,8 +40,11 @@ export const setTopics: McpTool = {
     const codes = mode === 'replace' ? given : mode === 'add' ? [...new Set([...before, ...given])] : before.filter((c) => !given.includes(c));
     const startedWith = ctx.state().worksheet;
     // The teacher's free and system tags ride along unchanged; only the codes are this call's.
-    await setQuestionTopics(found.question.id, [...new Set(codes), ...free]);
+    const written = setQuestionTopics(found.question.id, [...new Set(codes), ...free]);
+    // The open paper is changed at once; its other copies are written after. Read now, so the
+    // notice's Undo is of this change and not of what the teacher typed meanwhile.
     const committed = ctx.state().worksheet;
+    await written;
     const now = committed.questions.find((q) => q.id === found.question.id);
     const after = now ? questionTopicCodes(now) : [];
     if (committed !== startedWith) changed(ctx, { kind: 'topics', number: found.number }, committed);

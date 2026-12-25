@@ -33,6 +33,7 @@ export async function changePasswordFlow(actions: CloudActions, m: M, input: { c
     if (out.status === 'changed') return { notice: ok(m.passwordChanged), next: 'done' };
     if (out.status === 'same') return { notice: problem(m.samePassword), next: 'new' };
     if (out.status === 'wrong_current') return { notice: problem(m.wrongCurrent), next: 'current' };
+    if (out.status === 'unknown') return { notice: problem(m.passwordUnknown), next: 'current' };
     return { notice: problem(m.notConfirmed), next: 'new' };
   } catch {
     return { notice: problem(m.failed), next: 'new' };
@@ -46,6 +47,7 @@ export async function forgotFlow(actions: CloudActions, m: M, next: string, show
     if (signal.aborted) return 'aborted';
     if (out.status === 'changed') return ok(m.forgotDone);
     if (out.status === 'cancelled') return problem(m.notConfirmed);
+    if (out.status === 'unknown') return problem(m.passwordUnknown);
     return problem(m.failed);
   } catch {
     return signal.aborted ? 'aborted' : problem(m.failed);
@@ -73,6 +75,7 @@ export async function keyChangeFlow(
     if (out.status === 'done') return { kind: 'done', code: out.code };
     if (out.status === 'same') return { kind: 'stopped', notice: problem(m.keyChangeSame), retry: true };
     if (out.status === 'cancelled') return { kind: 'stopped', notice: problem(m.notConfirmed) };
+    if (out.status === 'unknown') return { kind: 'stopped', notice: problem(m.keyChangeUnknown) };
     if (out.status === 'busy') return { kind: 'stopped', notice: problem(m.keyChangeBusy) };
     return { kind: 'stopped', notice: problem(m.keyChangeUnreadable) };
   } catch {
@@ -172,6 +175,7 @@ export async function typeBackFlow(pending: PendingCode, m: M, typed: [string, s
   try {
     const out = await pending.save(typed);
     if (out === 'mismatch') return { kind: 'mismatch', notice: problem(m.sheetMismatch(pending.askGroups[0] + 1, pending.askGroups[1] + 1)) };
+    if (out === 'unknown') return { kind: 'failed', notice: problem(m.backupUnknown) };
     return { kind: 'saved' };
   } catch {
     return { kind: 'failed', notice: problem(saves ? m.backupFailed : m.failed) };

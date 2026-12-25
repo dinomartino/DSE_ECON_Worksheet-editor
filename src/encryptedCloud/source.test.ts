@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Worksheet } from '@/model/types';
 import { stringifyWorksheet } from '@/storage/document';
 import { documentKey } from '@/sync/keys';
@@ -9,7 +9,10 @@ import { TEST_KDF, seededServer, testVault, type MadeVault, type TestComputer } 
 import { memoryStateStore, parseStateFile, serializeStateFile, type KeptState } from './state';
 import { memoryShelf, tsVaultCore } from './tsCore';
 import { encryptedCloudSource } from './source';
-import { VaultNetworkError, createVaultApi } from './api';
+import { VaultNetworkError, blobMs, createVaultApi } from './api';
+import { DocumentTooLarge } from '@/sync/types';
+import { VaultError } from '@/vault/errors';
+import { MAX_DOCUMENT } from '@/vault/object';
 import type { NetFetch } from './net';
 
 /**
@@ -157,6 +160,45 @@ describe('EncryptedCloudSource', () => {
     const again = await A.sync();
     expect(again.counts.uploaded).toBe(0);
     expect(again.status).toBe('ok');
+  });
+
+  it('a paper over the 25 MiB cap stays on its computer, named; every other paper still goes both ways (esv1 § 6.6)', async () => {
+    const { A, B, a } = await pair();
+    const seal = a.core.sealPaper;
+    // The key holder's own refusal, for one paper in the middle of the list.
+    a.core.sealPaper = async (key, text) => {
+      if (text.includes('PageScans')) throw new VaultError('too_large');
+      return seal.call(a.core, key, text);
+    };
+    const [first, big, last] = [paper('First', { id: 'a-first' }), paper('PageScans', { id: 'b-big' }), paper('Last', { id: 'c-last' })];
+    for (const doc of [first, big, last]) await A.store.save(doc);
+    await B.store.save(paper('FromB', { id: 'd-from-b' }));
+    await B.sync();
+    for (const uploaded of [2, 0]) {
+      const report = await A.sync();
+      expect(report).toMatchObject({ status: 'ok', counts: { uploaded } });
+      expect(report.errors).toEqual([{ key: documentKey('b-big', 'live'), message: expect.any(String), tooLarge: true }]);
+    }
+    await B.sync();
+    expect((await titles(A)).live).toEqual(['First', 'FromB', 'Last', 'PageScans']);
+    expect((await titles(B)).live).toEqual(['First', 'FromB', 'Last']);
+    // Made smaller, it goes up like any other.
+    await edit(A, 'b-big', 'FewerScans');
+    expect((await A.sync()).errors).toEqual([]);
+    await B.sync();
+    expect((await titles(B)).live).toEqual(['FewerScans', 'First', 'FromB', 'Last']);
+  });
+
+  it('text over the cap is refused before the key holder is asked', async () => {
+    const { A, a } = await pair();
+    let asked = 0;
+    a.core.sealPaper = async () => {
+      asked += 1;
+      throw new VaultError('too_large');
+    };
+    const key = documentKey('big', 'live');
+    await expect(A.source.write(key, 'x'.repeat(MAX_DOCUMENT + 1), { expectRevision: null })).rejects.toBeInstanceOf(DocumentTooLarge);
+    expect(asked).toBe(0);
   });
 
   it('a forced conflict (both computers edit one paper) keeps both versions on both', async () => {
@@ -580,5 +622,108 @@ describe('EncryptedCloudSource', () => {
         expect(await library(m.A)).toEqual(before);
       }
     });
+  });
+
+  it('a slow read that ends after this computer committed never takes its state back', async () => {
+    const seeded = await seededServer(vault);
+    const { server, a } = seeded;
+    let hold: Promise<void> | undefined;
+    let waiting = 0;
+    const inner = server.fetchFor('token-A');
+    const api = createVaultApi({
+      api: server.api,
+      token: async () => 'token-A',
+      core: a.core,
+      send: async (url, req) => {
+        const res = await inner(url, req);
+        if (hold && req.method === 'GET' && !url.startsWith(server.api)) {
+          const until = hold;
+          hold = undefined;
+          waiting += 1;
+          await until;
+        }
+        return res;
+      },
+    });
+    const source = encryptedCloudSource({ api, core: a.core, state: a.state, base: { clear: async () => {} } });
+    expect((await source.write(documentKey('n', 'live'), JSON.stringify({ id: 'n' }), { expectRevision: null })).status).toBe('ok');
+    let release!: () => void;
+    hold = new Promise((resolve) => (release = resolve));
+    const slow = source.accepted();
+    await expect.poll(() => waiting).toBe(1);
+    await source.commitChange({ codeWrap: { sha256: 'ab'.repeat(32) } });
+    const { revision } = (await a.state.load())!.state;
+    release();
+    expect((await slow).revision).toBe(revision);
+    expect((await a.state.load())!.state.revision).toBe(revision);
+    expect((await source.list()).status).toBe('ok');
+  });
+
+  it('a new device id moves the kept state with it, so the next start finds it', async () => {
+    const { a } = await pair();
+    const old = memoryStateStore();
+    const moved = new Map<string, ReturnType<typeof memoryStateStore>>();
+    const source = encryptedCloudSource({
+      api: a.api,
+      core: a.core,
+      state: old,
+      base: { clear: async () => {} },
+      moveTo: (deviceId) => {
+        const store = memoryStateStore();
+        moved.set(deviceId, store);
+        return store;
+      },
+    });
+    expect((await source.list()).status).toBe('ok');
+    const { deviceId } = await a.core.status();
+    expect([...moved.keys()]).toEqual([deviceId]);
+    expect(old.peek()).toBeNull();
+    expect(moved.get(deviceId!)!.peek()!.state).toMatchObject({ deviceId });
+    expect(moved.get(deviceId!)!.peek()!.state.revision).toBeGreaterThan(0);
+  });
+
+  it('an index sealed on another one than this state is never committed', async () => {
+    const { server, a, B } = await pair();
+    const seal = a.core.sealNextIndex.bind(a.core);
+    let wrong = 1;
+    const core = { ...a.core, sealNextIndex: async (change: Parameters<typeof seal>[0]) => {
+      const sealed = await seal(change);
+      return wrong-- > 0 ? { ...sealed, revision: sealed.revision + 1 } : sealed;
+    } };
+    const source = encryptedCloudSource({ api: a.api, core, state: a.state, base: { clear: async () => {} } });
+    const commits = () => server.log.filter((line) => line.startsWith('POST /vault/index/commit')).length;
+    const before = commits();
+    expect((await source.write(documentKey('n', 'live'), JSON.stringify({ id: 'n' }), { expectRevision: null })).status).toBe('ok');
+    expect(commits()).toBe(before + 1);
+    expect((await B.source.list()).status).toBe('ok');
+  });
+
+  it('a request that never answers is a dropped line, and its body too', async () => {
+    vi.useFakeTimers();
+    try {
+      const never = () => new Promise<never>(() => {});
+      const signals: AbortSignal[] = [];
+      const make = (send: NetFetch) => createVaultApi({ api: 'https://mentor.test/api/app/v1', token: async () => 't', core: { requestProof: async () => 'x' }, send });
+      const silent = make((_url, req) => (signals.push(req.signal!), never()));
+      const cut = make(async () => ({ status: 200, header: () => null, text: never, bytes: never }));
+      const got = Promise.allSettled([silent.getVault(), cut.getVault(), silent.getBlob('https://r2.test/x', 1000)]);
+      await vi.advanceTimersByTimeAsync(blobMs(1000));
+      for (const out of await got) expect(out).toMatchObject({ status: 'rejected', reason: { name: 'VaultNetworkError' } });
+      expect(signals.every((s) => s.aborted)).toBe(true);
+      expect(blobMs(25 * 1024 * 1024), 'the largest paper has time on a slow line').toBeGreaterThan(10 * 60_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a computer another one removed stops syncing and says so', async () => {
+    const seeded = await seededServer(vault);
+    const b = seeded.join('B');
+    const fresh = await b.core.newDevice({ deviceName: 'B' });
+    await b.api.registerDevice(fresh.deviceId, fresh.deviceRecord);
+    const B = b.source();
+    expect((await B.write(documentKey('n', 'live'), JSON.stringify({ id: 'n' }), { expectRevision: null })).status).toBe('ok');
+    await seeded.a.source().commitChange({ removeDevices: [fresh.deviceId] });
+    expect(await B.list()).toEqual({ status: 'unavailable', reason: 'removed' });
   });
 });

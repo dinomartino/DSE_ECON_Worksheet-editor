@@ -198,3 +198,37 @@ describe('an option sentence naming a lettered area (k-0596 live run 2)', () => 
     expect(evaluateSpec(unasked, { sides: ['en', 'zh'], key, mcq: sentences }).issues.map((i) => i.code)).toContain('area.unchecked');
   });
 });
+
+describe('a reply whose shifts go round in a circle', () => {
+  const reply = (shifts: Array<{ of: string; id: string }>) =>
+    JSON.stringify({
+      kind: 'curves', reason: '', placement: 'question', template: '', title: { en: '', zh: '' },
+      xAxis: { en: 'Quantity', zh: '數量' }, yAxis: { en: 'Price ($)', zh: '價格 ($)' },
+      curves: [
+        { id: 'D', role: 'demand', slope: 'normal', place: 'mid', label: 'D', through: [] },
+        { id: 'S1', role: 'supply', slope: 'normal', place: 'mid', label: 'S_1', through: [] },
+      ],
+      shifts: shifts.map((s) => ({ ...s, direction: 'right', size: 'normal', label: 'S_2', through: [] })),
+      levels: [], points: [{ a: 'D', b: 'S1', name: 'E', yTick: 'P_1', xTick: 'Q_1', dot: true }],
+      gaps: [], brackets: [], bands: [], shades: [], marks: [], changeArrows: false,
+      asks: { what: 'marketPrice', state: 'after', markets: [] },
+    });
+  const mcq = { stem: 'Supply increases. What is the new price?', statements: [], options: ['P_1', 'P_2', 'P_3', 'P_4'], answer: 1 };
+
+  it.each([
+    ['named after its own curve', [{ of: 'S1', id: 'S1' }]],
+    ['one after the other', [{ of: 'S1', id: 'S2' }, { of: 'S2', id: 'S1' }]],
+  ])('is checked to the end (%s)', (_name, shifts) => {
+    const spec = parseSpec(reply(shifts))!.spec;
+    // Counted, so that a loop without an end fails here instead of hanging the suite.
+    let lookups = 0;
+    Object.defineProperty(spec.shifts, 'find', {
+      value(this: unknown[], test: (x: unknown) => boolean) {
+        if ((lookups += 1) > 10_000) throw new Error('never ends');
+        return Array.prototype.find.call(this, test);
+      },
+    });
+    expect(evaluateSpec(spec, { sides: ['en'], key: 'B. Supply increases, so the price falls.', mcq }).issues).toBeInstanceOf(Array);
+    expect(lookups).toBeGreaterThan(0);
+  });
+});

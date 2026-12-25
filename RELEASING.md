@@ -25,7 +25,7 @@ An "Apple Development" certificate is *not* enough — it only signs for your ow
 
 ### The updater signing key
 
-Already generated at `~/.tauri/econ-worksheet.key` (no passphrase); its public half is in
+Already generated, on the release Mac; its public half is in
 `src-tauri/tauri.conf.json`. **Back that file up** — lose it and no installed app can ever
 accept another update; every teacher would have to reinstall by hand.
 
@@ -35,7 +35,7 @@ Settings → Secrets and variables → Actions → New repository secret. Exact 
 
 | Secret | Value |
 | --- | --- |
-| `TAURI_SIGNING_PRIVATE_KEY` | contents of `~/.tauri/econ-worksheet.key` — `cat ~/.tauri/econ-worksheet.key \| pbcopy` |
+| `TAURI_SIGNING_PRIVATE_KEY` | contents of that key file |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | **do not create** — GitHub rejects empty secrets, and a missing one reads as empty, which is what an unencrypted key needs |
 | `APPLE_CERTIFICATE` | base64 of the `.p12` — `base64 -i cert.p12 \| pbcopy` |
 | `APPLE_CERTIFICATE_PASSWORD` | the password from the export above |

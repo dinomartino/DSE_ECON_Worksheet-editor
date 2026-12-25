@@ -42,6 +42,8 @@ export interface MentorDeps {
   device: () => LinkDevice;
   open(url: string): Promise<void>;
   readToken(): Promise<string | null>;
+  /** The keychain would not say: a sign-in may be there that `readToken` can't give. */
+  tokenUnread?(): Promise<boolean>;
   /** The store it went to, or null when it could not be kept. `tabOnly` (web): gone when the tab closes. */
   writeToken(token: string, opts: { tabOnly: boolean }): Promise<'keychain' | 'other' | null>;
   deleteToken(): Promise<void>;
@@ -201,11 +203,13 @@ export function createMentorSession(deps: MentorDeps): MentorSession {
       reading = null;
       inflight = null;
       const token = await deps.readToken().catch(() => null);
+      const unread = !token && ((await deps.tokenUnread?.().catch(() => false)) ?? false);
       const accountUrl = (state.kind === 'signedIn' && state.account?.buyUrl) || MENTOR_BUY_URL;
       // Forgotten here first: a slow or failing Mentor never keeps the sign-in on this computer.
       await forget().catch(() => set({ kind: 'signedOut' }));
-      if (!token) return;
-      const outcome = await deps.relay().signOut(token, new AbortController().signal).catch(() => 'failed' as const);
+      if (!token && !unread) return;
+      // Unread: Mentor can't be told which sign-in to end, so the teacher is told where to.
+      const outcome = !token ? ('failed' as const) : await deps.relay().signOut(token, new AbortController().signal).catch(() => 'failed' as const);
       if (outcome === 'failed' && state.kind === 'signedOut' && !state.reason && !state.error) set({ kind: 'signedOut', revokeFailed: { accountUrl } });
     },
     refresh,
@@ -260,6 +264,7 @@ export function liveMentorDeps(): MentorDeps {
       const read = await readSecret('ai:mentor');
       return read.ok ? read.value : null;
     },
+    tokenUnread: async () => !(await readSecret('ai:mentor')).ok,
     async writeToken(token, { tabOnly }) {
       if (tabOnly && !isDesktop()) {
         const tab = await writeSecret('ai:mentor', token, { remember: false });
@@ -273,7 +278,7 @@ export function liveMentorDeps(): MentorDeps {
       const session = await writeSecret('ai:mentor', token, { remember: false });
       return session.ok ? 'other' : null;
     },
-    deleteToken: () => deleteSecret('ai:mentor'),
+    deleteToken: async () => void (await deleteSecret('ai:mentor')),
     hasToken: () => peekSecret('ai:mentor') !== null || (isDesktop() && readSettings().keychainSaved.mentor === true),
     hasOwnKey: (p) => peekSecret(`ai:${p}`) !== null || readSettings().keychainSaved[p] === true,
     readSettings,

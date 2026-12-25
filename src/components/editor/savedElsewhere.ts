@@ -34,7 +34,8 @@ export function takeSavedElsewhere(
         label: m.reload,
         primary: true,
         run: () => {
-          void load(saved.id).then((latest) => {
+          // One that will not read gives way to the copy the other tab announced.
+          void load(saved.id).catch(() => undefined).then((latest) => {
             const now = useWorksheetStore.getState();
             // Another document opened meanwhile: the reload has nothing to replace.
             if (now.worksheet.id !== saved.id) return;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ruledGrid as ruled } from '@/test/pdfTableFixture';
 import type { PdfItem } from './pdfLayout';
-import { ruledGrids, type Grid } from './pdfTables';
+import { MARKS_ONLY, ruledGrids, type Grid } from './pdfTables';
 
 /** An item whose width is estimated from its text (Latin ~0.5 em). */
 const at = (str: string, x: number, y: number, size = 11): PdfItem => ({ str, x, y, w: str.length * size * 0.5, size });
@@ -84,5 +84,17 @@ describe('ruledGrids (k-0661)', () => {
     const box = (x: number) => ruled([x, x + 100], [700, 660]);
     const rules = [...box(90), ...box(300), { x: 190, y: 680, w: 110, h: 0.5 }];
     expect(ruledGrids(rules, [at('Farmers', 100, 677), at('$250', 230, 677), at('Bakeries', 310, 677)], PAGE)).toEqual([]);
+  });
+});
+
+describe('MARKS_ONLY', () => {
+  it('knows a marks cell from other text', () => {
+    for (const yes of ['2', '(1)', '12', '(12@', '1@ max: 4', 'Max. 12', '1 1 2', '（2）']) expect(MARKS_ONLY.test(yes), yes).toBe(true);
+    for (const no of ['', '(', '2 marks', 'max', '1.5', '(1@', '@']) expect(MARKS_ONLY.test(no), no).toBe(false);
+  });
+
+  it('answers at once for a long run of digits', () => {
+    expect(MARKS_ONLY.test(`${'1'.repeat(5000)}x`)).toBe(false);
+    expect(MARKS_ONLY.test(`${'12 '.repeat(2000)}x`)).toBe(false);
   });
 });

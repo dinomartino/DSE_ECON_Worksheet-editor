@@ -4,7 +4,7 @@ import { isDesktop, openExternal } from '@/platform';
 import { deleteSecret, readSecret, writeSecret } from '@/platform/secrets';
 import { desktopVaultCore } from '@/platform/vaultCore';
 import { cloudTarget, librarySync, setCloudTarget, type CloudTarget } from '@/sync/librarySync';
-import { createBaseStore } from '@/sync/persistentBase';
+import { createBaseStore, followingBaseStore } from '@/sync/persistentBase';
 import { readHeldAt } from '@/sync/snapshot';
 import { SYNC_MESSAGES } from '@/sync/messages';
 import { subscribeSyncView } from '@/sync/syncView';
@@ -82,9 +82,15 @@ function watch(source: EncryptedCloudSource): void {
 
 export function targetFor(deps: CloudDeps, vaultId: string, deviceId: string): CloudTarget {
   const sourceId = cloudSourceId(vaultId, deviceId);
-  const state = createStateStore(sourceId);
+  let state = createStateStore(sourceId);
+  /** The id in use: another once this computer has had to take a new device id (`moveTo`). */
+  let at = sourceId;
+  let following: ReturnType<typeof followingBaseStore> | undefined;
   return {
-    sourceId,
+    get sourceId() {
+      return at;
+    },
+    base: () => (following ??= followingBaseStore(at)),
     source(base) {
       const source = encryptedCloudSource({
         api: deps.api,
@@ -92,22 +98,49 @@ export function targetFor(deps: CloudDeps, vaultId: string, deviceId: string): C
         state,
         base,
         deviceName: deps.deviceName,
+        moveTo(next) {
+          at = cloudSourceId(vaultId, next);
+          following?.follow(at);
+          // Kept here too: a second source of this target must read the state of the id in use.
+          return (state = createStateStore(at));
+        },
         heldHere: (key) => readHeldAt(worksheetStore, key),
       });
       watch(source);
       return source;
     },
     async forget() {
-      await forgetHere(deps, sourceId);
+      await forgetHere(deps, at);
     },
   };
 }
+
+/** Whether this computer keeps a key, remembered outside the keychain for when that won't answer. */
+const KEPT_FLAG = 'econ-cloud-kept';
+const keptFlag = {
+  get: () => {
+    try {
+      return globalThis.localStorage?.getItem(KEPT_FLAG) === '1';
+    } catch {
+      return false;
+    }
+  },
+  set: (kept: boolean) => {
+    try {
+      if (kept) globalThis.localStorage?.setItem(KEPT_FLAG, '1');
+      else globalThis.localStorage?.removeItem(KEPT_FLAG);
+    } catch {
+      // Storage blocked: only the words at a refused keychain are lost.
+    }
+  },
+};
 
 /** Base, index state, key and vault sign-in on this computer; the cloud copy is left as it is. */
 async function forgetHere(deps: CloudDeps, sourceId: string): Promise<void> {
   await createBaseStore(sourceId).clear();
   await createStateStore(sourceId).clear();
   await deps.core.forget();
+  keptFlag.set(false);
   await deleteSecret('ai:vault').catch(() => undefined);
   unwatch?.();
   unwatch = undefined;
@@ -119,7 +152,15 @@ async function forgetHere(deps: CloudDeps, sourceId: string): Promise<void> {
 export async function keptCloudTarget(deps?: CloudDeps): Promise<CloudTarget | undefined> {
   if (!ENCRYPTED_CLOUD_ENABLED || !isDesktop()) return undefined;
   const d = deps ?? liveDeps();
-  const status = await d.core.status();
+  let status;
+  try {
+    status = await d.core.status();
+  } catch (error) {
+    // Known from the last start that the key is here: `librarySync.ts` says it could not be read.
+    if (keptFlag.get()) throw Object.assign(new Error('The key on this computer could not be read.', { cause: error }), { cloudKept: true });
+    throw error;
+  }
+  keptFlag.set(Boolean(status.kept && status.vaultId && status.deviceId));
   if (!status.kept || !status.vaultId || !status.deviceId) {
     setCloudView({ on: false });
     return undefined;
@@ -255,6 +296,7 @@ export async function turnOffHere(deps: CloudDeps = liveDeps()): Promise<void> {
   if (sourceId) await forgetHere(deps, sourceId);
   else {
     await deps.core.forget();
+    keptFlag.set(false);
     await deleteSecret('ai:vault').catch(() => undefined);
     setCloudView({ on: false, papers: null, computers: null, refusal: null });
   }
@@ -272,7 +314,7 @@ async function liveSource(deps: CloudDeps): Promise<EncryptedCloudSource> {
   if (current) return current;
   const target = cloudTarget() ?? (await keptCloudTarget(deps));
   if (!target) throw new Error('Encrypted cloud is off on this computer.');
-  return target.source(createBaseStore(target.sourceId)) as EncryptedCloudSource;
+  return target.source(target.base?.() ?? createBaseStore(target.sourceId)) as EncryptedCloudSource;
 }
 
 async function manageDeps(show: ShowConfirm, signal: AbortSignal | undefined, deps: CloudDeps = liveDeps()): Promise<manage.ManageDeps> {

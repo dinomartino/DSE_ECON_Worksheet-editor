@@ -1,3 +1,4 @@
+import { fetchedTexts } from "./snapshot";
 import { describe, expect, it } from "vitest";
 import { CURRENT_SCHEMA_VERSION } from "@/model/migrations";
 import { bi } from "@/model/text";
@@ -376,6 +377,79 @@ describe.each(SOURCES)("%s source", (_source, connect) => {
         trash: [],
       });
       expect(await library(a)).toEqual(await library(b));
+    });
+
+    it("binned and deleted forever before the next sync: gone everywhere, never brought back", async () => {
+      const { cloud, a, b } = pair();
+      const doc = paper("Unwanted");
+      const kept = paper("Kept");
+      await a.store.save(doc);
+      await a.store.save(kept);
+      await settle(cloud, a, b);
+      await a.store.trash(doc.id);
+      await a.store.purge(doc.id);
+      const purged = new Set([doc.id]);
+      const ids = { has: (id: string) => purged.has(id), forget: (id: string) => void purged.delete(id) };
+      expect((await a.sync({ purged: ids })).counts).toMatchObject({ purgedRemote: 1, downloaded: 0 });
+      expect(purged.size).toBe(0);
+      await b.sync();
+      expect(await titles(a)).toEqual({ live: ["Kept"], trash: [] });
+      expect(await titles(b)).toEqual({ live: ["Kept"], trash: ["Unwanted"] });
+    });
+
+    it("deleted forever here but edited on the other computer: the edit wins", async () => {
+      const { cloud, a, b } = pair();
+      const doc = paper("Mine");
+      await a.store.save(doc);
+      await settle(cloud, a, b);
+      await a.store.trash(doc.id);
+      await a.store.purge(doc.id);
+      await edit(b, doc.id, "EditedOnB");
+      await b.sync();
+      await a.sync({ purged: { has: (id) => id === doc.id, forget: () => {} } });
+      expect(await titles(a)).toEqual({ live: ["EditedOnB"], trash: [] });
+    });
+
+    it("a first sync cut short goes on from what it read, and reads each paper once", async () => {
+      const cloud = new MemoryCloud();
+      const a = computer(cloud, "A", undefined, connect);
+      for (let i = 0; i < 6; i += 1) await a.store.save(paper(`P${i}`));
+      await a.sync();
+      const reads: string[] = [];
+      const b = computer(cloud, "B", (source) => ({
+        list: () => source.list(),
+        read: (key) => (reads.push(key), source.read(key)),
+        write: (key, text, o) => source.write(key, text, o),
+        remove: (key, o) => source.remove(key, o),
+        changes: (cursor) => source.changes(cursor),
+      }), connect);
+      const fetched = fetchedTexts();
+      expect((await b.sync({ fetched, shouldStop: () => reads.length >= 3 })).interrupted).toBe(true);
+      expect(reads).toHaveLength(3);
+      expect((await b.sync({ fetched })).counts.downloaded).toBe(6);
+      expect(new Set(reads).size).toBe(6);
+      expect(reads).toHaveLength(6);
+      expect(await library(b)).toEqual(await library(a));
+    });
+
+    it("a source with no room left still gives what is new, and says so", async () => {
+      const { cloud, a, b } = pair();
+      await a.store.save(paper("FromA"));
+      await a.sync();
+      let writes = 0;
+      const full = computer(cloud, "C", (source) => ({
+        list: () => source.list(),
+        read: (key) => source.read(key),
+        write: async () => ((writes += 1), { status: "unavailable" as const, reason: "quota" }),
+        remove: (key, o) => source.remove(key, o),
+        changes: (cursor) => source.changes(cursor),
+      }), connect);
+      for (const name of ["One", "Two", "Three"]) await full.store.save(paper(name));
+      const report = await full.sync();
+      expect(report).toMatchObject({ status: "unavailable", reason: "quota", counts: { downloaded: 1, uploaded: 0 } });
+      expect(writes, "one refusal is enough").toBe(1);
+      expect((await titles(full)).live).toEqual(["FromA", "One", "Three", "Two"]);
+      expect((await b.sync()).status).toBe("ok");
     });
 
     it("a malformed remote file is skipped and reported; the rest syncs", async () => {

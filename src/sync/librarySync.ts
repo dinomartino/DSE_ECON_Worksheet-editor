@@ -1,3 +1,5 @@
+import { resolveMessages } from '@/i18n/catalogue';
+import { uiLanguage } from '@/i18n/language';
 import { isDesktop } from '@/platform';
 import {
   chooseLibraryFolder,
@@ -7,7 +9,9 @@ import {
   type LibraryChooseResult,
   type LibraryLocation,
 } from '@/platform/library';
+import { purgedPapers } from '@/storage/purged';
 import { onStoreChange, worksheetHashCache, worksheetStore } from '@/storage';
+import { dismiss, notify } from '@/store/notices';
 import { folderSource } from './folderSource';
 import { offerFoundFolder, resetFoundFolderForTest, withdrawFoundFolder } from './foundFolder';
 import { classifyKey } from './keys';
@@ -16,7 +20,8 @@ import { openEditorGuard } from './openEditor';
 import { createBaseStore, type PersistentBaseStore } from './persistentBase';
 import type { SyncReport } from './run';
 import { createScheduler, type Scheduler, type SchedulerEnv, type SyncStatus, type Timing } from './scheduler';
-import { syncNotices } from './syncNotices';
+import { SYNC_MESSAGES } from './messages';
+import { NOTICE_IDS, syncNotices } from './syncNotices';
 import { syncOnce, type SyncOnce } from './syncOnce';
 import { setSyncView, syncView, type AttentionItem } from './syncView';
 import type { SyncSource } from './types';
@@ -46,6 +51,8 @@ export function folderSourceId(location: Pick<LibraryLocation, 'deviceId' | 'roo
 export interface CloudTarget {
   /** `vault:<vaultId>:<deviceId>`: another vault or a new device id starts a fresh base. */
   sourceId: string;
+  /** The base to run on, when the target moves it itself; else the one of `sourceId`. */
+  base?(): PersistentBaseStore;
   source(base: PersistentBaseStore): SyncSource & { close?(): void };
   /** Clear saved documents with the cloud on: forget it on this computer once its base is cleared. */
   forget(): Promise<void>;
@@ -116,6 +123,17 @@ function browserEnv(): SchedulerEnv {
         document.removeEventListener('visibilitychange', onVisibility);
       };
     },
+    onLeft(listener) {
+      const onVisibility = () => {
+        if (document.visibilityState === 'hidden') listener();
+      };
+      window.addEventListener('blur', listener);
+      document.addEventListener('visibilitychange', onVisibility);
+      return () => {
+        window.removeEventListener('blur', listener);
+        document.removeEventListener('visibilitychange', onVisibility);
+      };
+    },
     onStoreChange,
   };
 }
@@ -147,7 +165,7 @@ async function attentionFrom(report: SyncReport): Promise<AttentionItem[]> {
     })),
     ...report.errors.map((error) => {
       const id = classifyKey(error.key)?.stem;
-      return { kind: 'error' as const, ...(id ? { id } : {}), name: named(id, error.key) };
+      return { kind: error.tooLarge ? ('too-large' as const) : ('error' as const), ...(id ? { id } : {}), name: named(id, error.key) };
     }),
   ];
 }
@@ -185,7 +203,7 @@ async function ensureRunning(): Promise<void> {
   await stopRunning();
   if (!host || !sourceId) return;
   const guard = openEditorGuard(host.isEditorOpen);
-  const base = createBaseStore(sourceId);
+  const base = target?.base?.() ?? createBaseStore(sourceId);
   const scheduler = createScheduler({
     source: target ? target.source(base) : folderSource(desktopLibrary),
     store: worksheetStore,
@@ -193,8 +211,10 @@ async function ensureRunning(): Promise<void> {
     ...(target ? { timing: CLOUD_TIMING } : {}),
     namer: localNamer(),
     hashCache: worksheetHashCache,
+    purged: purgedPapers,
     isBusy: guard.isBusy,
     env: browserEnv(),
+    onUnsent: (unsent) => setSyncView({ unsent }),
     onReport: (report) => {
       guard.onReport(report);
       onReport(report);
@@ -208,7 +228,10 @@ async function ensureRunning(): Promise<void> {
   });
   running = {
     scheduler,
-    sourceId,
+    // Read each time: the cloud's changes when this computer takes a new device id.
+    get sourceId() {
+      return target ? target.sourceId : sourceId;
+    },
     detach: () => {
       unsubscribeStore();
       unsubscribeStatus();
@@ -217,6 +240,37 @@ async function ensureRunning(): Promise<void> {
   // For a manual check by hand (`sync-engine.md` § First real run): `__econSync.status()`, `.syncNow()`.
   Object.assign(globalThis, { __econSync: { status: () => scheduler.status(), syncNow: () => scheduler.trigger() } });
   scheduler.start();
+}
+
+/** `keptCloudTarget`: this computer has a cloud key, but its keychain would not give it now. */
+const keptButUnread = (error: unknown) => (error as { cloudKept?: unknown } | null)?.cloudKept === true;
+
+/** Said, with a way to ask again: sync stopped in silence for the session, as if never set up. */
+function sayKeyUnread(mine: StartOptions): void {
+  const text = resolveMessages(SYNC_MESSAGES, uiLanguage());
+  notify({
+    id: NOTICE_IDS.keyUnread,
+    tone: 'warning',
+    body: text.cloudKeyUnread,
+    actions: [
+      {
+        label: text.cloudKeyRetry,
+        primary: true,
+        run: () =>
+          void serial(async () => {
+            if (host !== mine || cloud) return;
+            let unread = false;
+            cloud = await mine.cloud?.().catch((error: unknown) => {
+              unread = keptButUnread(error);
+              return undefined;
+            });
+            if (unread) return sayKeyUnread(mine);
+            dismiss(NOTICE_IDS.keyUnread);
+            await ensureRunning();
+          }),
+      },
+    ],
+  });
 }
 
 /**
@@ -231,9 +285,16 @@ export function startLibrarySync(options: StartOptions): () => void {
   void serial(async () => {
     if (host !== mine) return;
     const location = await refreshLocation();
-    if (host === mine && !cloud && mine.cloud) cloud = await mine.cloud().catch(() => undefined);
+    let unread = false;
+    if (host === mine && !cloud && mine.cloud) {
+      cloud = await mine.cloud().catch((error: unknown) => {
+        unread = keptButUnread(error);
+        return undefined;
+      });
+    }
     if (host === mine) await ensureRunning();
-    if (host === mine && !cloud && location?.status === 'none') void offerFoundFolder({ choose: chooseFolder });
+    if (host === mine && unread) sayKeyUnread(mine);
+    if (host === mine && !cloud && !unread && location?.status === 'none') void offerFoundFolder({ choose: chooseFolder });
   });
   return () => {
     if (host !== mine) return;
@@ -289,6 +350,11 @@ export function stopSyncing(): Promise<void> {
 export function syncFolderOnce(): Promise<SyncOnce> {
   if (cloud) return Promise.resolve({ status: 'failed', reason: 'no-location' });
   return syncOnce(running?.scheduler);
+}
+
+/** Before the app closes: what was saved and not yet synced goes now, for at most `capMs`. */
+export function sendPendingSync(capMs: number): Promise<void> {
+  return running?.scheduler.sendPending(capMs) ?? Promise.resolve();
 }
 
 /** Settings → Sync now. */

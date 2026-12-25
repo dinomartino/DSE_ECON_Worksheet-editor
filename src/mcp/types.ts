@@ -42,8 +42,11 @@ export interface BankAccess {
  */
 export interface LibraryAccess {
   list(): Promise<{ rows: readonly WorksheetSummary[]; folders: FolderState }>;
-  /** Open a saved paper in the editor. `missing`: nothing is stored under that id. */
-  open(id: string): Promise<'opened' | 'missing'>;
+  /**
+   * Open a saved paper in the editor. `missing`: nothing is stored under that id. `unreadable`:
+   * something is, but it would not read; it is left as it is.
+   */
+  open(id: string): Promise<'opened' | 'missing' | 'unreadable'>;
   /**
    * Save and open a new paper; `partner` (a mock set's blank other paper) is saved first, so
    * the set strip lists it. Both are filed in `folderId` when that folder exists.

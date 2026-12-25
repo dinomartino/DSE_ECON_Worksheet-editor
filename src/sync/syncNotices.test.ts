@@ -123,4 +123,20 @@ describe('syncNotices', () => {
     expect(notices()[0].details).toEqual([m.cloudReseal]);
     expect(notices()[0].actions?.[0].label).toBe(m.openCloudStorage);
   });
+
+  it('another reason replaces the notice; offline and a busy server are one outage', () => {
+    const n = syncNotices();
+    const m = resolveMessages(SYNC_MESSAGES, 'en');
+    n.onStatus({ state: 'unavailable', reason: 'offline' });
+    n.onStatus({ state: 'unavailable', reason: 'server' });
+    expect(notices()[0].details).toEqual([m.cloudOffline]);
+    for (const reason of ['quota', 'untrusted', 'relock', 'removed']) {
+      n.onStatus({ state: 'unavailable', reason });
+      expect(notices()).toHaveLength(1);
+      expect(notices()[0].details).toEqual([reasonText(m, reason)]);
+      expect(notices()[0].body, 'no promise that it uploads by itself').toBe(m.stoppedCloud);
+    }
+    n.onStatus({ state: 'unavailable', reason: 'offline' });
+    expect(notices()[0].body).toBe(m.unreachableCloud);
+  });
 });

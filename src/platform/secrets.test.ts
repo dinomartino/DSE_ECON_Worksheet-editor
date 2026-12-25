@@ -266,4 +266,25 @@ describe('secrets on desktop', () => {
     expect(secretStoreLabel('browser', 'web')).toBe('this browser');
     expect(secretStoreLabel('session', 'web')).toBe('this tab only');
   });
+
+  it('says when the keychain keeps a key it was asked to delete', async () => {
+    stubWindow(true);
+    await writeSecret('ai:gemini', KEY, { remember: true });
+    keychain.fail = 'Platform secure storage failure: denied';
+    expect(await deleteSecret('ai:gemini')).toBe(false);
+    keychain.fail = undefined;
+    expect(await deleteSecret('ai:gemini')).toBe(true);
+  });
+
+  it('a sign-in is never kept without its limit when the storage fills between the two', async () => {
+    stubWindow();
+    const set = local.setItem.bind(local);
+    let writes = 0;
+    local.setItem = (key: string, value: string) => {
+      if ((writes += 1) > 1) throw new Error('QuotaExceededError');
+      set(key, value);
+    };
+    await writeSecret('ai:mentor', 'dsm_token_0123456789', { remember: true, idleMs: 1000 });
+    expect(local.getItem('econgen.secret.ai:mentor')).toBeNull();
+  });
 });

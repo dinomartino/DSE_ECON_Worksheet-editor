@@ -14,13 +14,53 @@ pub mod vault;
 pub mod vault_app;
 pub mod vault_keychain;
 
+/// The window stays on the app: a link or file dropped on it must not replace the editor with a web
+/// page. Links the app opens go to the browser through the opener, never through here.
+fn may_navigate(url: &tauri::Url) -> bool {
+  match url.scheme() {
+    "tauri" | "about" | "blob" => true,
+    "http" | "https" => match url.host_str() {
+      // Windows serves the app from here.
+      Some("tauri.localhost") => true,
+      Some("localhost" | "127.0.0.1") => cfg!(debug_assertions),
+      _ => false,
+    },
+    _ => false,
+  }
+}
+
+/// A second start on Windows hands over to the running copy: two copies would each save their own
+/// version of the same paper.
+#[cfg(any(windows, test))]
+fn show_running_copy<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+  use tauri::Manager;
+  if let Some(window) = app.get_webview_window("main") {
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+  }
+}
+
+/// macOS can end the page's own process (memory pressure), which leaves a white window: load it again.
+#[cfg(any(target_os = "macos", test))]
+fn load_page_again<R: tauri::Runtime>(webview: &tauri::Webview<R>) {
+  let _ = webview.reload();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   // Before any window: may rename `Econ Worksheet.app`, relaunch and exit.
   #[cfg(target_os = "macos")]
   bundle_rename::rename_legacy_bundle();
 
-  let builder = tauri::Builder::default()
+  let builder = tauri::Builder::default();
+  // First of the plugins: a second copy must leave before anything else starts.
+  #[cfg(windows)]
+  let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_running_copy(app)));
+  #[cfg(target_os = "macos")]
+  let builder = builder.on_web_content_process_terminate(load_page_again);
+
+  let builder = builder
     .invoke_handler(tauri::generate_handler![
       close_guard::close_guard_set,
       close_guard::close_guard_ack,
@@ -93,6 +133,11 @@ pub fn run() {
     .manage(ocr::OcrState::default())
     .manage(mcp::commands::McpState::default())
     .manage(vault_app::VaultApp::default())
+    .plugin(
+      tauri::plugin::Builder::<tauri::Wry>::new("stay-on-the-app")
+        .on_navigation(|_, url| may_navigate(url))
+        .build(),
+    )
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_fs::init())
     .plugin(tauri_plugin_opener::init())
@@ -137,4 +182,30 @@ pub fn run() {
   builder
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn the_window_stays_on_the_app() {
+    let may = |url: &str| may_navigate(&url.parse().unwrap());
+    for url in ["tauri://localhost/", "http://tauri.localhost/", "https://tauri.localhost/x", "about:blank"] {
+      assert!(may(url), "{url}");
+    }
+    for url in [
+      "https://example.com/", "http://tauri.localhost.example.com/", "file:///etc/passwd", "data:text/html,x",
+      "https://user@example.com/tauri.localhost",
+    ] {
+      assert!(!may(url), "{url}");
+    }
+  }
+
+  // Compiled here so Linux CI type-checks what only macOS and Windows call.
+  #[test]
+  fn the_window_helpers_compile() {
+    let _: fn(&tauri::AppHandle) = show_running_copy;
+    let _: fn(&tauri::Webview) = load_page_again;
+  }
 }
