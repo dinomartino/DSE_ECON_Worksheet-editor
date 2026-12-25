@@ -296,7 +296,11 @@ async function read(turnId: string, ctx: ReadContext): Promise<void> {
     if (controller.signal.aborted) return;
     const paid = spent > 0 ? { readCredits: spent } : {};
     const patch: Partial<SavedPlan> = result.route === 'plan' ? { plan: result.plan, others: result.others, by: result.by, state: 'waiting', ...paid } : { others: result.choices, about: result.about, by: result.by, state: 'waiting', ...paid };
-    const current = activePaperChat().turns.find((t): t is AiTurn => t.id === turnId && t.role === 'ai');
+    // In whichever chat asked: another paper may have been opened while it was read, and the read is paid for.
+    const current = usePaperChat
+      .getState()
+      .chats.flatMap((chat) => chat.turns)
+      .find((t): t is AiTurn => t.id === turnId && t.role === 'ai');
     if (!current?.plan) return;
     const next = { ...current.plan, ...patch };
     store.setPlan(turnId, patch, { said: saidFor(next), error: null });

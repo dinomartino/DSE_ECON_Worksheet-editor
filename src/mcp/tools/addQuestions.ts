@@ -21,6 +21,8 @@ const BI = {
 
 /** At most this many questions per call: one undo step should stay a step a teacher can judge. */
 export const MAX_QUESTIONS = 10;
+/** The most text one question may hold, all its fields together: several pages, past any real one. */
+export const MAX_QUESTION_CHARS = 30_000;
 
 /** The draft's own number check compares against a pasted source; here there is none. */
 const NO_SOURCE_NOTE = /^Number not in the source/;
@@ -113,6 +115,9 @@ export const addQuestions: McpTool = {
     const builds: QuestionBuild[] = [];
     const report: Array<{ index: number; added: boolean; fails?: string[]; notes?: string[]; unknownTopics?: string[] }> = [];
     raw.forEach((entry, index) => {
+      if (JSON.stringify(entry ?? null).length > MAX_QUESTION_CHARS) {
+        return report.push({ index, added: false, fails: [`longer than ${MAX_QUESTION_CHARS} characters`] });
+      }
       const item = { ...(entry as Record<string, unknown>) };
       item.answer = letterIndex(item.answer);
       const draft: ItemDraft | null = draftOf(item);

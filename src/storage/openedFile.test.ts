@@ -85,3 +85,14 @@ describe('openedFile', () => {
     expect(worksheet.title).toEqual(file.title);
   });
 });
+
+describe('a file whose id this app could not have made', () => {
+  it.each([undefined, 5, '', 'trash/p1', 'a:b', 'x'.repeat(300)])('opens with a new one (%s)', async (id) => {
+    const { store } = setup();
+    const file = { ...paper('Quiz'), id } as unknown as Worksheet;
+    const opened = await openedFile(file, store, { makeId });
+    expect(opened).toEqual({ worksheet: { ...file, id: 'copy-1' }, as: 'new' });
+    await store.save(opened.worksheet);
+    expect((await store.list()).map((row) => row.id)).toEqual(['copy-1']);
+  });
+});

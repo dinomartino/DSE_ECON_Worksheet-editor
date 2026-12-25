@@ -1,7 +1,7 @@
 import { plainValue } from '@/model/safeValues';
 import JSZip from 'jszip';
 import type { FontPair } from '@/model/types';
-import { escapeXml, XML_DECL } from './xml';
+import { escapeXml, sanitizeText, XML_DECL } from './xml';
 import { DEFAULT_TAB_STOP_TWIPS } from '@/model/tabStops';
 import type { ExportOrigin } from '@/export/origin';
 import {
@@ -363,7 +363,7 @@ export function fieldRuns(instruction: string, fontsRunProps: string, fallback: 
 
 export function buildCorePropsXml(title: string, timestamp: string): string {
   const escape = (v: string) =>
-    v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    sanitizeText(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return (
     XML_DECL +
     '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ' +

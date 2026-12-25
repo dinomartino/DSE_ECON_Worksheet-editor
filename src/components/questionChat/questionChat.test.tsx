@@ -156,6 +156,21 @@ describe('the chat', () => {
     expect(lastAi().outcome).toBe('open');
   });
 
+  it('Undo on the card never takes back a later edit, even once the history is full', async () => {
+    const { empty } = setup([MC_DRAFT]);
+    const edit = (name: string) => useWorksheetStore.getState().updateWorksheet({ name });
+    for (let i = 0; i < 110; i += 1) edit(`n${i}`);
+    openQuestionChat(empty.id, 'draft');
+    await say('A question on demand for rice');
+    useQuestionChat.getState().accept(lastAi().id);
+    const depth = useWorksheetStore.getState().past.length;
+    edit('typed after Accept');
+    // Full: one step in, the oldest out, so the length says nothing.
+    expect(useWorksheetStore.getState().past.length).toBe(depth);
+    useQuestionChat.getState().undo(lastAi().id);
+    expect(useWorksheetStore.getState().worksheet.name).toBe('typed after Accept');
+  });
+
   it('a follow-up refines the waiting proposal, and after Accept the chat goes on as Modify', async () => {
     const { empty, client } = setup([
       MC_DRAFT,

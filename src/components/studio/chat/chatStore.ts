@@ -1001,6 +1001,8 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         if (get().chats.some((c) => c.id === id)) set({ activeId: id, chats: get().chats.filter((c) => c.id === id || used(c)) });
       },
       deleteChat: (id) => {
+        // Its reply would be paid for and have nowhere to go.
+        if (get().run?.chatId === id) controller?.abort();
         try {
           deps.trace?.forget(id);
         } catch {
@@ -1094,6 +1096,8 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
             // One whole LQ per request (k-0797): several are written one after another, each its own reply.
             const times = Math.min(MAX_PLANNED_LQS, Math.max(1, job.count ?? 1));
             for (let i = 0; i < times; i += 1) {
+              // Another paper's chat is open now: the rest would be written, and charged, there.
+              if (active().id !== chat.id) break;
               quietUser = opts?.quiet === true || i > 0;
               await long.sendLong(words, { ...sent, at: i });
               const last = [...active().turns].reverse().find((t): t is AiTurn => t.role === 'ai');
@@ -1104,9 +1108,11 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
           if (job.kind === 'drq') return await drq?.planDrq({ ...job.start, text: words }, sentOf(active(), job.likeLong));
           if (job.kind === 'answer') return await answerAbout(words, job.about, job.target, job.none, job.instead);
           // LQ drafts (k-0906): changed by their own engine, one after another, a version each.
+          const here = active().id;
           const longIds = job.draftIds.filter((id) => active().longDrafts?.some((d) => d.id === id));
           if (longIds.length && long && job.how !== 'another') {
             for (const [i, id] of longIds.entries()) {
+              if (active().id !== here) break;
               quietUser = opts?.quiet === true || i > 0;
               await long.changeLong(id, words, job.how, job.parts);
               const last = [...active().turns].reverse().find((t): t is AiTurn => t.role === 'ai');
@@ -1118,6 +1124,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
           const drqIds = job.draftIds.filter((id) => drqsOf(active()).some((d) => d.id === id));
           if (drqIds.length && drq && job.how !== 'another') {
             for (const [i, id] of drqIds.entries()) {
+              if (active().id !== here) break;
               quietUser = opts?.quiet === true || i > 0;
               await drq.changeDrq(id, words);
               const last = [...active().turns].reverse().find((t): t is AiTurn => t.role === 'ai');

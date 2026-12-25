@@ -1,7 +1,7 @@
 import { newId } from '@/model/factories';
 import type { Worksheet } from '@/model/types';
 import type { UiLanguage } from '@/settings/language';
-import { stringifyWorksheet, worksheetTitle } from './document';
+import { isPaperId, stringifyWorksheet, worksheetTitle } from './document';
 import type { WorksheetStore } from './types';
 
 /**
@@ -22,11 +22,12 @@ export async function openedFile(
   store: Pick<WorksheetStore, 'list' | 'listTrash' | 'load'>,
   { makeId = newId, lang = 'en' }: { makeId?: () => string; lang?: UiLanguage } = {},
 ): Promise<OpenedFile> {
+  if (typeof file.id !== 'string' || file.id === '') return { worksheet: { ...file, id: makeId() }, as: 'new' };
   const live = (await store.list()).some((row) => row.id === file.id);
   const trashed = !live && (await store.listTrash()).some((row) => row.id === file.id);
   // A document with no row is still someone's paper: only "nothing stored" is free to write.
   const stored = await store.load(file.id).catch(() => 'unreadable' as const);
-  if (!live && !trashed && stored === undefined) return { worksheet: file, as: 'new' };
+  if (!live && !trashed && stored === undefined) return { worksheet: isPaperId(file.id) ? file : { ...file, id: makeId() }, as: 'new' };
   if (live && stored && stored !== 'unreadable' && stringifyWorksheet(stored) === stringifyWorksheet(file)) {
     return { worksheet: stored, as: 'stored' };
   }

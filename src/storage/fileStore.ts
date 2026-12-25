@@ -581,13 +581,14 @@ export class FileWorksheetStore implements WorksheetStore {
     if (!(await fs.exists(trashPath(id), opts).catch(() => false))) await this.forgetFolders([id]);
   }
 
-  async readFolders(): Promise<FolderState> {
+  async readFolders({ strict = false }: { strict?: boolean } = {}): Promise<FolderState> {
     try {
       const fs = await this.fs();
       const opts = await this.base();
       if (!(await fs.exists(FOLDERS, opts))) return parseFolders(undefined);
       return parseFolders(await fs.readTextFile(FOLDERS, opts));
-    } catch {
+    } catch (error) {
+      if (strict) throw error;
       return parseFolders(undefined);
     }
   }
@@ -610,7 +611,7 @@ export class FileWorksheetStore implements WorksheetStore {
   /** Change the folders file only if it holds something to change. Best effort. */
   private async editFolders(recipe: (state: FolderState) => FolderState): Promise<void> {
     try {
-      const state = await this.readFolders();
+      const state = await this.readFolders({ strict: true });
       const next = recipe(state);
       if (next !== state) await this.writeFoldersNow(next);
     } catch {

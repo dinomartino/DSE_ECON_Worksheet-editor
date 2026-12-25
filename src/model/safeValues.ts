@@ -1,3 +1,4 @@
+import { MAX_ANSWER_LINES } from './flow';
 import type { Worksheet } from './types';
 
 /**
@@ -31,8 +32,8 @@ const WORD_KEYS = new Set([
 
 /** Fields holding a count something loops over, with the most each may say. */
 const COUNT_LIMITS: Record<string, number> = {
-  lines: 500,
-  answerSpace: 500,
+  lines: MAX_ANSWER_LINES,
+  answerSpace: MAX_ANSWER_LINES,
   gapBefore: 100,
   gapAfter: 100,
   examGapLines: 100,
@@ -102,7 +103,9 @@ const wordNotNumber = (value: unknown) =>
 const DROP = Symbol('drop');
 
 function safeField(key: string, value: unknown, parentKey: string): unknown {
-  if (value === null || value === undefined) return value;
+  if (value === undefined) return value;
+  if (LIST_KEYS.has(key) && !Array.isArray(value)) return [];
+  if (value === null) return value;
   if (WORD_KEYS.has(key)) return typeof value === 'string' && WORD.test(value) ? value : value === '' ? value : DROP;
   if (Object.hasOwn(COUNT_LIMITS, key)) {
     if (!finite(value)) return key === 'lines' ? 1 : DROP;
@@ -126,8 +129,7 @@ function safeField(key: string, value: unknown, parentKey: string): unknown {
     return value.every((item) => typeof item === 'string') ? value : value.filter((item) => typeof item === 'string');
   }
   if (LIST_KEYS.has(key)) {
-    if (!Array.isArray(value)) return [];
-    return safeList(value.every(isRec) ? value : value.filter(isRec), key);
+    return safeList((value as unknown[]).every(isRec) ? (value as unknown[]) : (value as unknown[]).filter(isRec), key);
   }
   if (key === 'diagram') return pictureSourcesOnly(value);
   if (Array.isArray(value)) return safeList(value, key);
@@ -153,6 +155,7 @@ function safeBiText(value: unknown): unknown {
 }
 
 function safeRuns(value: unknown): unknown {
+  if (typeof value === 'string') return value ? [{ text: value }] : [];
   if (!Array.isArray(value)) return [];
   const usable = value.every((run) => isRec(run) && typeof run.text === 'string')
     ? value
@@ -189,6 +192,11 @@ function safeRecord(record: Rec, parentKey: string): Rec {
 
 /** What a piece of a paper is read with and does not hold: its words, or a picture's description. */
 function missingWords(record: Rec, parentKey: string): Rec | undefined {
+  if (parentKey === 'questions') {
+    const list = record.type === 'mcq' ? 'options' : 'parts';
+    if (record.blocks === undefined || record[list] === undefined) return { blocks: record.blocks ?? [], [list]: record[list] ?? [] };
+  }
+  if ((parentKey === 'parts' || parentKey === 'subParts') && record.blocks === undefined) return { blocks: [] };
   const kind = typeof record.kind === 'string' ? record.kind : '';
   if (NEEDS_ALT.has(kind) && !isRec(record.altText)) return { altText: { en: [], zh: [] } };
   // A figure grid's cells hold a `figure`, a table's hold words.
@@ -218,7 +226,10 @@ function pictureSourcesOnly(value: unknown): unknown {
 export function withSafeValues(worksheet: Worksheet): Worksheet {
   const record = worksheet as unknown as Rec;
   let next = safeRecord(record, '');
-  if (!isRec(record.title)) next = { ...next, title: { en: [], zh: [] } };
+  // Only for something that is a paper: any other JSON must still be refused as "not a worksheet".
+  if (!isRec(record.title) && (record.title !== undefined || Array.isArray(record.questions))) {
+    next = { ...next, title: { en: [], zh: [] } };
+  }
   if (record.name !== undefined && typeof record.name !== 'string') {
     next = { ...next };
     delete next.name;

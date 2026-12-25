@@ -87,3 +87,21 @@ describe('traditionalize', () => {
     expect(out.converted).toEqual([{ from: '这', to: '這' }, { from: '个', to: '個' }]);
   });
 });
+
+describe('normalizeZh on long or odd text', () => {
+  it('reads past spaces and through nested brackets as before', () => {
+    expect(zh('價格   , 上升')).toBe('價格   ，上升');
+    expect(zh('甲(乙(丙)丁)戊')).toBe('甲（乙（丙）丁）戊');
+    expect(zh('價格 (P(Q)) 上升')).toBe('價格 (P(Q)) 上升');
+    expect(zh('甲((,))乙')).toBe('甲((,))乙');
+    expect(zh('甲(，)乙')).toBe('甲(，)乙');
+  });
+
+  it('takes a time that grows with the text, not with its square', () => {
+    // Each took minutes: every space looked past all the others, every bracket read all inside it.
+    const start = performance.now();
+    normalizeZh([{ text: `價${' '.repeat(100_000)}格` }]);
+    normalizeZh([{ text: `${'('.repeat(30_000)}價${')'.repeat(30_000)}` }]);
+    expect(performance.now() - start).toBeLessThan(4000);
+  });
+});

@@ -53,7 +53,7 @@ export function withChangeFeed(
     load: (id) => store.load(id),
     loadTrashed: (id) => store.loadTrashed(id),
     listTrash: (options) => store.listTrash(options),
-    readFolders: () => store.readFolders(),
+    readFolders: (options) => store.readFolders(options),
     writeFolders: (state) => store.writeFolders(state),
     async save(worksheet) {
       await store.save(worksheet);

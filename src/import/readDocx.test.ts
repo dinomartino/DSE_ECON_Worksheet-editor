@@ -1,3 +1,4 @@
+import { parseXml } from './xml';
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import { analyseLines, buildImport, DocxReadError, readDocx, readPaste, type ImageRef } from '.';
@@ -443,5 +444,17 @@ describe('docx reader: pictures as options', () => {
   it('leaves a table of pictures that are not options as a table with its pictures after it', async () => {
     const { read } = await analyse({ rels, media, body: tbl([[para('Figure 1') + pic(5), para('Figure 2') + pic(6)]]) });
     expect(read.lines.map((l) => (l.image ? `img ${l.image.widthPx}` : l.raw))).toEqual(['Figure 1\tFigure 2', 'img 105', 'img 106']);
+  });
+});
+
+describe('the XML reader on odd tags', () => {
+  it('reads every attribute with a value, and passes over a name without one', () => {
+    expect(parseXml(`<a x="1" bare y = '2' z=3 w="4"/>`)).toMatchObject({ attrs: { x: '1', y: '2', w: '4' } });
+  });
+
+  it('does not stall on a very long name', () => {
+    const start = performance.now();
+    parseXml(`<a ${'b'.repeat(200_000)}/>`);
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 });

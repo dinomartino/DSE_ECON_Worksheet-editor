@@ -262,9 +262,12 @@ export const useRewrite = create<Store>((set, get) => {
     const after = paper();
     const depth = after.past.length;
     const id = after.worksheet.id;
+    // The length alone says nothing once the history is full (its oldest step drops as one is
+    // added), so the step on top must still be this one. A save's restamp keeps its questions.
+    const top = after.past.at(-1)?.questions;
     const live = () => {
       const now = useWorksheetStore.getState();
-      return now.worksheet.id === id && now.past.length === depth && now.future.length === 0;
+      return now.worksheet.id === id && now.past.length === depth && now.past.at(-1)?.questions === top && now.future.length === 0;
     };
     return { live, run: () => void (live() && useWorksheetStore.getState().undo()) };
   };

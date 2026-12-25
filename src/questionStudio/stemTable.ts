@@ -88,6 +88,11 @@ export function segmentsOf(text: string): Segment[] {
   return segmentLines(linesOf(toRuns(text)));
 }
 
+/** Past what a stem prints. Every row is padded to the widest, so one long line made millions of cells. */
+const MAX_TABLE = { rows: 60, columns: 20 };
+const tooBig = (segment: Segment) =>
+  segment.kind === 'table' && (segment.rows.length > MAX_TABLE.rows || segment.rows.some((cells) => cells.length > MAX_TABLE.columns));
+
 function trimLines(lines: Line[]): Line[] {
   let start = 0;
   let end = lines.length;
@@ -144,6 +149,7 @@ export function stemBlocksOf(stem: BiText): ContentBlock[] {
   const sides = [en, zh].filter((s): s is Segment[] => s !== null);
   if (!sides.some((segments) => segments.some((s) => s.kind === 'table'))) return whole();
   if (en && zh && shapeOf(en) !== shapeOf(zh)) return whole();
+  if (sides.some((segments) => segments.some(tooBig))) return whole();
   const lead = (en ?? zh)!;
   return lead.map((segment, i): ContentBlock => {
     const pair = { en: en?.[i], zh: zh?.[i] };

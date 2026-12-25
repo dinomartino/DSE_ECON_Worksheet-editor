@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { exportDocxBuffer } from '@/export/docx';
 import { createParagraphBlock } from '@/model/factories';
+import { clampAnswerLines } from '@/model/flow';
 import { computeNumbering } from '@/model/numbering';
 import { bi } from '@/model/text';
 import { collectTexts } from '@/model/textWalk';
@@ -11,7 +12,7 @@ import { parseWorksheet, stringifyWorksheet } from '@/storage/document';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { LQ, MC, openInStore, samplePaper } from '../testKit';
 import type { McpChange, ToolContext, ToolResult } from '../types';
-import { addQuestions, MAX_QUESTIONS } from './addQuestions';
+import { addQuestions, MAX_QUESTION_CHARS, MAX_QUESTIONS } from './addQuestions';
 import { editText } from './editText';
 import { setTopicScope } from './setTopicScope';
 import { setTopics } from './setTopics';
@@ -224,5 +225,23 @@ describe('add_questions with bi()', () => {
     await addQuestions.run({ questions: [MC] }, ctx);
     const mc = store().worksheet.questions.at(-1) as McqQuestion;
     expect(mc.options[0]!.text).toEqual(bi('land', '土地'));
+  });
+});
+
+describe('sizes an AI app can send', () => {
+  it('refuses a question far longer than any real one, and never builds a table from one long line', async () => {
+    const long = await addQuestions.run({ questions: [{ ...MC, stem: { en: 'word '.repeat(MAX_QUESTION_CHARS), zh: '字' } }] }, ctx);
+    expect(JSON.stringify(out(long).questions)).toContain('longer than');
+    expect(store().worksheet).toBe(original);
+
+    // One row of 1,500 cells pads every other row to 1,500.
+    const stem = `${'a|'.repeat(1500)}b\n${'c | d\n'.repeat(500)}`;
+    await addQuestions.run({ questions: [{ ...MC, stem: { en: stem, zh: '' } }] }, ctx);
+    expect(store().worksheet.questions.at(-1)!.blocks.map((b) => b.kind)).not.toContain('table');
+  });
+
+  it('gives a part with a huge mark a number of answer lines that can be drawn', () => {
+    expect(clampAnswerLines(1e9)).toBeLessThanOrEqual(500);
+    expect(clampAnswerLines(0)).toBe(1);
   });
 });

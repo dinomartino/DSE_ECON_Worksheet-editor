@@ -113,9 +113,11 @@ export interface WorksheetStore {
   emptyTrash(): Promise<void>;
   /**
    * The dashboard's folders and which document is in which (§ folders.ts). Never
-   * throws: anything unreadable is "no folders", so every document shows at root.
+   * throws: anything unreadable is "no folders", so every document shows at root. `strict`
+   * rejects when there are folders and they could not be read: a change is worked out from what
+   * is stored, so one failed read would otherwise write back an empty list.
    */
-  readFolders(): Promise<FolderState>;
+  readFolders(options?: { strict?: boolean }): Promise<FolderState>;
   writeFolders(state: FolderState): Promise<void>;
   /**
    * Forget every saved document.

@@ -215,3 +215,12 @@ describe('xlsx', () => {
     expect(await zip.file('xl/worksheets/sheet1.xml')!.async('string')).toContain('需求');
   });
 });
+
+describe('a cell that reads as a formula', () => {
+  it('is written as text, and ordinary answers are left as they are', () => {
+    expect(csvField('=HYPERLINK("https://example.com","x")')).toBe(`"'=HYPERLINK(""https://example.com"",""x"")"`);
+    expect(csvField('+SUM(A1)')).toBe("'+SUM(A1)");
+    expect(csvField("=cmd|' /C calc'!A0")).toBe("'=cmd|' /C calc'!A0");
+    for (const plain of ['+5%', '-3', '= MR', '- a rise in price', '@home', -5]) expect(csvField(plain)).toBe(String(plain));
+  });
+});

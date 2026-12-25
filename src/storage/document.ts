@@ -18,6 +18,13 @@ export function parseWorksheet(json: string): Worksheet {
   return dedupeIds(migrate(JSON.parse(json)));
 }
 
+/**
+ * An id this app could have made. A paper's id names its file (`worksheets/<id>.worksheet.json`)
+ * and its row in the list, so a file from outside with any other one is given a new id: a number
+ * or no id was saved and never listed, and a slash or a very long one could not be saved.
+ */
+export const isPaperId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(id);
+
 export function stringifyWorksheet(worksheet: Worksheet): string {
   return JSON.stringify(serializeWorksheet(worksheet), null, 2);
 }

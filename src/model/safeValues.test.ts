@@ -102,3 +102,18 @@ describe('values in a paper from outside', () => {
     expect(eastAsiaFamilies('constructor')).toEqual(['constructor']);
   });
 });
+
+describe('a paper with pieces missing', () => {
+  it('opens with what is there', () => {
+    const paper = read({
+      title: { en: 'Typed by hand', zh: null },
+      questions: [
+        { id: 'a', type: 'structured', parts: null },
+        { id: 'b', type: 'mcq' },
+        { id: 'c', type: 'structured', blocks: [], parts: [{ id: 'p' }] },
+      ],
+    });
+    expect(paper.title).toEqual({ en: [{ text: 'Typed by hand' }], zh: [] });
+    expect(paper.questions).toMatchObject([{ blocks: [], parts: [] }, { blocks: [], options: [] }, { parts: [{ blocks: [] }] }]);
+  });
+});

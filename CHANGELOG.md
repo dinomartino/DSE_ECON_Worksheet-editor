@@ -88,6 +88,33 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **A paper that can't be saved is never lost when you leave it.** If saving failed (the disk was full, or a folder
+  was busy) and you went back to the start screen, those edits were gone. Econ Studio now keeps them, says so, and
+  offers "Try saving again" and "Go back to it"; closing the app asks first. It also tries again by itself while you work.
+  <!-- zh: **離開未能儲存的試卷，內容不會遺失。** 以往如儲存失敗（例如磁碟已滿或資料夾正被使用）而你返回開始畫面，該次修改便會遺失。現在程式會保留這些修改並提示你，可按「再試儲存」或「返回試卷」；關閉程式前亦會先詢問。編輯期間程式亦會自動再試。 -->
+
+- **A paper that can't be shown no longer blanks the whole window.** You now get a short message with a way back to the
+  start screen and a copy of the file to download, and your other papers stay in reach.
+  <!-- zh: **無法顯示的試卷不會再令整個視窗變成空白。** 現在會顯示簡短訊息，可返回開始畫面，亦可下載該檔案的副本；其他試卷不受影響。 -->
+
+- **Worksheet files from someone else are checked as they open.** A damaged or badly made .json, backup or Word file
+  can no longer stop the app, stop your list of papers from showing, or fetch pictures from the internet. Words are never
+  changed; only values that can't be used are left out. Very large compressed files are refused with a message.
+  <!-- zh: **開啟他人提供的檔案時會先檢查。** 已損壞或格式不正確的 .json、備份檔或 Word 檔，不會再令程式停止、令試卷清單無法顯示，或從互聯網下載圖片。文字內容不會更改，只會略去無法使用的數值。解壓後過大的檔案會拒絕開啟並提示。 -->
+
+- **Undo on an AI change only undoes that change.** If you had edited the question since, Undo in the chat or on
+  "Rewrite" could take your own edit out too. Deleting a studio chat, or opening another one, now also stops the
+  request it was still making, so no more credits are used for it.
+  <!-- zh: **復原 AI 修改時，只會復原該次修改。** 以往如你其後曾修改該題，在對話或「改寫」按「復原」可能會一併移除你的修改。另外，刪除擬題工作室的對話或開啟另一個對話，現在會停止尚在進行的要求，不會再為此使用點數。 -->
+
+- **The answer key for spreadsheets opens safely.** An answer starting with "=", "+" or "@" is now shown as text, never
+  run as a formula.
+  <!-- zh: **以試算表開啟答案檔更安全。** 以「=」、「+」或「@」開頭的答案現會顯示為文字，不會當作公式執行。 -->
+
+- **Your folders on the start screen stay when their file can't be read for a moment.** The desktop app used to start
+  again with no folders. It now leaves the file alone and tries again.
+  <!-- zh: **開始畫面的資料夾檔案一時無法讀取時，資料夾不會消失。** 以往桌面版會當作沒有資料夾。現在會保留該檔案並稍後再試。 -->
+
 - **What you type while an update installs is saved before the restart.** After "Restart to update", anything typed in the
   few seconds before the app closed could be lost. It is now saved first, and if it can't be saved the app stays open.
   <!-- zh: **安裝更新期間輸入的內容，會先儲存才重新啟動。** 以往按「重新啟動以更新」後，在程式關閉前數秒內輸入的內容可能會遺失。現在會先儲存；如無法儲存，程式會保持開啟。 -->

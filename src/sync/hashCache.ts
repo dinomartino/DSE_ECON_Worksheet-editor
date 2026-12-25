@@ -57,7 +57,7 @@ export function forgetOnWrite(store: WorksheetStore, cache: HashCache): Workshee
     load: (id) => store.load(id),
     loadTrashed: (id) => store.loadTrashed(id),
     listTrash: (options) => store.listTrash(options),
-    readFolders: () => store.readFolders(),
+    readFolders: (options) => store.readFolders(options),
     writeFolders: (state) => store.writeFolders(state),
     save: (worksheet) => forgetting(() => store.save(worksheet), () => [worksheet.id]),
     adopt: (worksheet, expect) => forgetting(() => store.adopt(worksheet, expect), () => [worksheet.id]),

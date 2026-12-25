@@ -469,6 +469,18 @@ describe('FileWorksheetStore folders', () => {
     expect(await store().readFolders()).toEqual({ folders: [], assignments: {} });
   });
 
+  it('one failed read of folders.json never writes back an empty one', async () => {
+    await store().save(worksheet('a', '2024-01-01T00:00:00.000Z'));
+    await file(store(), ['a']);
+    const stored = files.get(FOLDERS);
+    failingReads.add(FOLDERS);
+    await expect(file(store(), ['a'])).rejects.toThrow();
+    // Only looking still shows every paper, unfiled.
+    expect(await store().readFolders()).toEqual({ folders: [], assignments: {} });
+    failingReads.clear();
+    expect(files.get(FOLDERS)).toBe(stored);
+  });
+
   it('Trash keeps the folder; Restore, even as a copy, comes back into it', async () => {
     await store().save(worksheet('a', '2024-01-01T00:00:00.000Z'));
     await store().save(worksheet('b', '2024-01-01T00:00:00.000Z'));

@@ -6,6 +6,7 @@
 import JSZip from 'jszip';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWorksheet } from '@/model/factories';
+import { checkZipSize } from './zipSize';
 import v1Corpus from '@/test/corpus/v1-published.json';
 import v2Corpus from '@/test/corpus/v2-published.json';
 import { migrate } from '@/model/migrations';
@@ -341,5 +342,19 @@ describe('題型 in a backup', () => {
       'mcq:Mine',
       'structured:Factors affecting PED',
     ]);
+  });
+});
+
+describe('a zip that unpacks to more than the app can open', () => {
+  it('is refused before anything is unpacked', async () => {
+    const zip = new JSZip();
+    zip.file('a.worksheet.json', 'x'.repeat(5000));
+    zip.file('b.worksheet.json', 'x'.repeat(5000));
+    const read = await JSZip.loadAsync(await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }));
+    const limits = { entries: 10, entryBytes: 6000, totalBytes: 20_000 };
+    expect(() => checkZipSize(read, limits)).not.toThrow();
+    expect(() => checkZipSize(read, { ...limits, entryBytes: 4000 })).toThrow('unpacks to more');
+    expect(() => checkZipSize(read, { ...limits, totalBytes: 9000 })).toThrow('unpacks to more');
+    expect(() => checkZipSize(read, { ...limits, entries: 1 })).toThrow('unpacks to more');
   });
 });
