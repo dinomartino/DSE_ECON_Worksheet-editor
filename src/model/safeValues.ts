@@ -73,7 +73,7 @@ const LIST_KEYS = new Set([
 ]);
 
 /** Lists of plain text. */
-const TEXT_LIST_KEYS = new Set(['tags', 'classes', 'topicScope', 'pictureWords']);
+const TEXT_LIST_KEYS = new Set(['tags', 'classes', 'pictureWords']);
 
 /** Kept as they are: another module checks them where they are read, or nothing prints them. */
 const SKIP_KEYS = new Set([

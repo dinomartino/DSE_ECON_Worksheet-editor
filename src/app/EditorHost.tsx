@@ -23,7 +23,9 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { MCP_ENABLED } from '@/mcp/flag';
 import { settleAiRun } from '@/assist/runStore';
 import { PaperCrashBoundary } from '@/components/editor/PaperCrashScreen';
-import { useMessages } from '@/i18n/language';
+import { resolveMessages } from '@/i18n/catalogue';
+import { uiLanguage, useMessages } from '@/i18n/language';
+import { newId } from '@/model/factories';
 import { documentName } from '@/model/text';
 import { dismiss, notify } from '@/store/notices';
 import { keepUnsaved, takeUnsaved, useUnsavedPapers, writeUnsavedPapers } from '@/store/unsavedPapers';
@@ -69,6 +71,22 @@ export async function flushBeforeLeaving(save = (w: Worksheet) => worksheetStore
     await save(written);
     if (useWorksheetStore.getState().worksheet === written) state.markSaved();
   }
+}
+
+/**
+ * Leaving a paper that can't be shown. An edit may be what stopped the page, so unsaved edits never go
+ * over the stored version, the last good one: they are saved as a paper of their own, or held when
+ * that fails. Returns the paper's name when it made a copy.
+ */
+export async function leaveCrashed(save = (w: Worksheet) => worksheetStore.save(w)): Promise<string | undefined> {
+  const { dirty, readOnly, worksheet, forSave } = useWorksheetStore.getState();
+  if (!dirty || readOnly) return undefined;
+  const m = resolveMessages(HOST_MESSAGES, uiLanguage());
+  const name = documentName(worksheet) ?? m.keptUntitled;
+  const copy = { ...forSave(worksheet), id: newId(), name: m.keptAsCopy(name) };
+  useWorksheetStore.setState({ dirty: false });
+  await save(copy).catch(() => keepUnsaved(copy));
+  return name;
 }
 
 /** The store's `clear`; on desktop through sync, which forgets the folder's base first. */
@@ -374,6 +392,13 @@ export function EditorHost() {
     useBankReturn.getState().clear();
     setChosen(false);
   };
+  const leaveCrashScreen = async () => {
+    await settleAiRun().catch(() => undefined);
+    const copied = await leaveCrashed();
+    if (copied) notify({ tone: 'info', body: m.crashedCopy(copied) });
+    useBankReturn.getState().clear();
+    setChosen(false);
+  };
   // Back to the question bank: same flush, and the bank reads where it left off.
   const backToBank = async () => {
     await leavePaper();
@@ -443,7 +468,7 @@ export function EditorHost() {
         {!chosen ? (
           <StartScreen onOpen={open} />
         ) : (
-          <PaperCrashBoundary paperId={openPaperId} onHome={() => void leave()}>
+          <PaperCrashBoundary paperId={openPaperId} onHome={() => void leaveCrashScreen()}>
             <EditorApp onOpenFiles={() => void leave()} onBackToBank={cameFromBank ? () => void backToBank() : undefined} onClearAll={clearAndLeave} onOpenDocument={open} />
           </PaperCrashBoundary>
         )}

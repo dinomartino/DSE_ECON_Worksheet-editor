@@ -176,6 +176,8 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   let suspendedWork: Promise<unknown> = Promise.resolve();
   /** When the first save no run has started since was made. */
   let unsentSince: number | undefined;
+  /** A save made while a run was in flight, which it may not have read. */
+  let savedInRun = false;
   let away = false;
   const fetched = fetchedTexts();
   const gate = createLocalGate();
@@ -245,7 +247,8 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     if (stopped || !started) return;
     let at = clock.now() + ms;
     if (kind === 'debounce') {
-      const since = unsentSince ?? clock.now();
+      const since = (inFlight && !savedInRun ? undefined : unsentSince) ?? clock.now();
+      if (inFlight) savedInRun = true;
       setUnsent(since);
       at = Math.min(at, since + timing.saveMaxWaitMs);
     }
@@ -269,9 +272,11 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
       again = true;
       return;
     }
-    setUnsent(undefined);
+    savedInRun = false;
+    // Still unsent until the run ends: closing waits for it (`sendPending`).
     inFlight = runOnce().finally(() => {
       inFlight = undefined;
+      if (!savedInRun) setUnsent(undefined);
       afterRun();
     });
   }
@@ -411,7 +416,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
           ? [
               env.onLeft(() => {
                 away = true;
-                if (unsentSince !== undefined) schedule(timing.soonMs);
+                if (unsentSince !== undefined && (!inFlight || savedInRun)) schedule(timing.soonMs);
               }),
             ]
           : []),

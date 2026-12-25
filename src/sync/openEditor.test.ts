@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { bi } from '@/model/text';
 import { useNoticeStore } from '@/store/notices';
+import { useUnsavedPapers } from '@/store/unsavedPapers';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { openEditorGuard } from './openEditor';
 import type { SyncReport } from './run';
@@ -37,6 +38,15 @@ describe('openEditorGuard', () => {
     expect(g.isBusy(doc.id)).toBe(true);
     expect(g.isBusy('another')).toBe(false);
     open = false; // the start screen: the last document is no longer being edited
+    expect(g.isBusy(doc.id)).toBe(false);
+  });
+
+  it('is busy for a paper held because its save failed, until it is written', () => {
+    const g = guard();
+    open = false;
+    useUnsavedPapers.setState({ papers: [doc] });
+    expect(g.isBusy(doc.id)).toBe(true);
+    useUnsavedPapers.setState({ papers: [] });
     expect(g.isBusy(doc.id)).toBe(false);
   });
 

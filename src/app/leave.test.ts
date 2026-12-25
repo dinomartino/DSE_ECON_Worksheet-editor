@@ -3,7 +3,8 @@ import { createWorksheet } from '@/model/factories';
 import type { Worksheet } from '@/model/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { takeUnsaved, useUnsavedPapers, writeUnsavedPapers } from '@/store/unsavedPapers';
-import { clearSavedDocuments, flushBeforeLeaving, openDocument } from './EditorHost';
+import { emitStoreChange } from '@/storage/changes';
+import { clearSavedDocuments, flushBeforeLeaving, leaveCrashed, openDocument } from './EditorHost';
 
 const initial = useWorksheetStore.getState();
 afterEach(() => {
@@ -149,5 +150,61 @@ describe('opening another paper when the open one cannot be saved', () => {
     refused.add(paper.id);
     await expect(openDocument(paper, false, () => undefined, store)).rejects.toThrow('disk full');
     expect(useWorksheetStore.getState().dirty).toBe(true);
+  });
+});
+
+describe('a held paper is only written over the version it was made from', () => {
+  const hold = (name: string) => {
+    const paper = { ...createWorksheet(), name };
+    useUnsavedPapers.setState({ papers: [paper] });
+    return paper;
+  };
+  const held = () => useUnsavedPapers.getState().papers;
+
+  it('another write of the stored paper makes the held one a paper of its own', async () => {
+    const paper = hold('Quiz');
+    emitStoreChange({ docId: paper.id, kind: 'saved' }, { ...paper, name: 'Renamed' });
+    expect(held()).toHaveLength(1);
+    expect(held()[0].id).not.toBe(paper.id);
+    expect(held()[0].name).toBe('Quiz (unsaved changes)');
+  });
+
+  it('its own write is not another one', async () => {
+    const paper = hold('Quiz');
+    const saved: string[] = [];
+    await writeUnsavedPapers(async (w) => {
+      saved.push(w.id);
+      emitStoreChange({ docId: w.id, kind: 'saved' }, w);
+    });
+    expect(saved).toEqual([paper.id]);
+    expect(held()).toEqual([]);
+  });
+
+  it('goes when its paper is trashed, and when everything is cleared', () => {
+    emitStoreChange({ docId: hold('Quiz').id, kind: 'trashed' });
+    expect(held()).toEqual([]);
+    hold('Quiz');
+    emitStoreChange({ kind: 'cleared' });
+    expect(held()).toEqual([]);
+  });
+});
+
+describe('leaving a paper that cannot be shown', () => {
+  it('never saves unsaved edits over the stored paper: they become a copy', async () => {
+    const paper = { ...createWorksheet(), name: 'Quiz' };
+    useWorksheetStore.getState().replaceWorksheet(paper);
+    edit('Quiz 2');
+    const saved: Worksheet[] = [];
+    expect(await leaveCrashed(async (w) => void saved.push(w))).toBe('Quiz 2');
+    expect(saved.map((w) => [w.id === paper.id, w.name])).toEqual([[false, 'Quiz 2 (unsaved changes)']]);
+    expect(useWorksheetStore.getState().dirty).toBe(false);
+  });
+
+  it('writes nothing with nothing unsaved, and holds the copy when the write fails', async () => {
+    useWorksheetStore.getState().replaceWorksheet(createWorksheet());
+    expect(await leaveCrashed(() => Promise.reject(new Error('no write expected')))).toBeUndefined();
+    edit('Quiz');
+    await leaveCrashed(() => Promise.reject(new Error('disk full')));
+    expect(useUnsavedPapers.getState().papers.map((w) => w.name)).toEqual(['Quiz (unsaved changes)']);
   });
 });

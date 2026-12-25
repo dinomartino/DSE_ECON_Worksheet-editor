@@ -90,12 +90,13 @@ a version heading is edited afterwards.
 
 - **A paper that can't be saved is never lost when you leave it.** If saving failed (the disk was full, or a folder
   was busy) and you went back to the start screen, those edits were gone. Econ Studio now keeps them, says so, and
-  offers "Try saving again" and "Go back to it"; closing the app asks first. It also tries again by itself while you work.
-  <!-- zh: **離開未能儲存的試卷，內容不會遺失。** 以往如儲存失敗（例如磁碟已滿或資料夾正被使用）而你返回開始畫面，該次修改便會遺失。現在 Econ Studio 會保留這些修改並提示你，可按「再試一次儲存」或「返回該試卷」；關閉程式前亦會先詢問。編輯期間程式亦會自動再試。 -->
+  offers "Try saving again" and "Go back to it"; closing the app asks first. It also tries again by itself while you work. If the paper was changed some other way
+  meanwhile, both versions are kept.
+  <!-- zh: **離開未能儲存的試卷，內容不會遺失。** 以往如儲存失敗（例如磁碟已滿或資料夾正被使用）而你返回開始畫面，該次修改便會遺失。現在 Econ Studio 會保留這些修改並提示你，可按「再試一次儲存」或「返回該試卷」；關閉程式前亦會先詢問。編輯期間程式亦會自動再試。如該試卷同時在其他地方有改動，兩個版本均會保留。 -->
 
 - **A paper that can't be shown no longer blanks the whole window.** You now get a short message with a way back to your
-  papers, and the saved paper is not deleted.
-  <!-- zh: **無法顯示的試卷不會再令整個視窗變成空白。** 現在會顯示簡短訊息，可返回試卷列表；已儲存的試卷不會刪除。 -->
+  papers. The saved paper stays as it was, and edits not saved yet are kept as a separate copy.
+  <!-- zh: **無法顯示的試卷不會再令整個視窗變成空白。** 現在會顯示簡短訊息，可返回試卷列表；已儲存的試卷維持不變，未儲存的修改會另存為副本。 -->
 
 - **Worksheet files from someone else are checked as they open.** A damaged or badly made .json, backup or Word file
   can no longer stop the app, stop your list of papers from showing, or fetch pictures from the internet. Words are never

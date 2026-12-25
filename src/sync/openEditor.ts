@@ -2,6 +2,7 @@ import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import type { StoreChangeListener } from '@/storage/changes';
 import { notify } from '@/store/notices';
+import { useUnsavedPapers } from '@/store/unsavedPapers';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { SYNC_MESSAGES } from './messages';
 import type { SyncReport } from './run';
@@ -29,6 +30,8 @@ export function openEditorGuard(isEditorOpen: () => boolean): OpenEditorGuard {
     isBusy(id) {
       // Another paper is open now, but this one's edits are still being written.
       if (isLeaving(id)) return true;
+      // Nor this one's, which could not be written: a download now would be lost under them later.
+      if (useUnsavedPapers.getState().papers.some((paper) => paper.id === id)) return true;
       if (!isEditorOpen()) return false;
       const { worksheet, dirty } = useWorksheetStore.getState();
       return worksheet.id === id && dirty;

@@ -4550,7 +4550,9 @@ export function usePagination(
     // An observer always reports once when it starts, so every key press measured the whole paper
     // twice (k-1109). That report is dropped when every box still has the size just measured.
     const observer = new ResizeObserver((entries) => {
-      const scale = probe.offsetWidth > 0 ? probe.getBoundingClientRect().width / probe.offsetWidth : 1;
+      // The laid-out width, not `offsetWidth`: that is rounded, and an A4 column is 601.69 px wide.
+      const width = parseFloat(getComputedStyle(probe).width);
+      const scale = width > 0 ? probe.getBoundingClientRect().width / width : 1;
       if (entries.every((entry) => sameSize(measured.get(entry.target), entry, scale))) return;
       measure();
     });

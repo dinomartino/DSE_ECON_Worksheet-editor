@@ -92,9 +92,11 @@ export function closingStore(isEditorOpen: () => boolean): GuardStore {
       const stops = [useWorksheetStore.subscribe(tell), useUnsavedPapers.subscribe(tell)];
       return () => stops.forEach((stop) => stop());
     },
+    // Only the paper `getState` names: the next one, if any, is asked about in turn.
     setState: (patch) => {
-      useWorksheetStore.setState(patch);
-      useUnsavedPapers.setState({ papers: [] });
+      const named = getState().worksheet;
+      if (useWorksheetStore.getState().worksheet === named) useWorksheetStore.setState(patch);
+      else useUnsavedPapers.setState({ papers: useUnsavedPapers.getState().papers.filter((paper) => paper !== named) });
     },
   };
 }
@@ -149,17 +151,25 @@ export function startCloseGuard(bridge: CloseBridge, store: GuardStore = useWork
 
   let stopListening: (() => void) | undefined;
   let stopped = false;
+  const ask = () => useCloseDialog.setState({ step: 'asking', name: documentName(store.getState().worksheet) });
   void bridge
     .onRequest(() => {
       void bridge.ack().catch(() => undefined);
       if (!unsaved(store.getState())) {
-        if (sync.waiting()) void sendLast(sync).then(() => bridge.answer(true)).catch(() => undefined);
+        // The window can still be typed in while the last changes are sent: asked about like any other edit.
+        if (sync.waiting())
+          void sendLast(sync)
+            .then(() => {
+              if (!unsaved(store.getState())) return bridge.answer(true);
+              if (useCloseDialog.getState().step === 'closed') ask();
+            })
+            .catch(() => undefined);
         else void bridge.answer(true).catch(() => undefined);
         return;
       }
       // A second ⌘Q while the dialog is open: it is already asking.
       if (useCloseDialog.getState().step !== 'closed') return;
-      useCloseDialog.setState({ step: 'asking', name: documentName(store.getState().worksheet) });
+      ask();
     })
     .then((stop) => {
       if (stopped) stop();
@@ -210,7 +220,14 @@ export async function saveAndClose(flush: () => Promise<void>, capMs = SAVE_CAP_
     useCloseDialog.setState({ step: 'failed' });
     return;
   }
+  const written = current.store.getState().worksheet;
   await sendLast(current.sync);
+  // Edited while the last changes were sent.
+  const now = current.store.getState();
+  if (now.worksheet !== written && unsaved(now)) {
+    useCloseDialog.setState({ step: 'asking', name: documentName(now.worksheet) });
+    return;
+  }
   await current.bridge.answer(true).catch(() => useCloseDialog.setState({ step: 'failed' }));
 }
 
@@ -219,6 +236,11 @@ export function closeWithoutSaving(): void {
   const current = active;
   if (!current || useCloseDialog.getState().step === 'saving') return;
   current.store.setState({ dirty: false });
+  const next = current.store.getState();
+  if (unsaved(next)) {
+    useCloseDialog.setState({ step: 'asking', name: documentName(next.worksheet) });
+    return;
+  }
   void current.bridge.answer(true).catch(() => undefined);
 }
 

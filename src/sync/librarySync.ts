@@ -228,7 +228,10 @@ async function ensureRunning(): Promise<void> {
   });
   running = {
     scheduler,
-    sourceId,
+    // Read each time: the cloud's changes when this computer takes a new device id.
+    get sourceId() {
+      return target ? target.sourceId : sourceId;
+    },
     detach: () => {
       unsubscribeStore();
       unsubscribeStatus();

@@ -82,7 +82,7 @@ function watch(source: EncryptedCloudSource): void {
 
 export function targetFor(deps: CloudDeps, vaultId: string, deviceId: string): CloudTarget {
   const sourceId = cloudSourceId(vaultId, deviceId);
-  const state = createStateStore(sourceId);
+  let state = createStateStore(sourceId);
   /** The id in use: another once this computer has had to take a new device id (`moveTo`). */
   let at = sourceId;
   let following: ReturnType<typeof followingBaseStore> | undefined;
@@ -101,7 +101,8 @@ export function targetFor(deps: CloudDeps, vaultId: string, deviceId: string): C
         moveTo(next) {
           at = cloudSourceId(vaultId, next);
           following?.follow(at);
-          return createStateStore(at);
+          // Kept here too: a second source of this target must read the state of the id in use.
+          return (state = createStateStore(at));
         },
         heldHere: (key) => readHeldAt(worksheetStore, key),
       });

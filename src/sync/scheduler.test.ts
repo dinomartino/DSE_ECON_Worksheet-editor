@@ -448,4 +448,21 @@ describe('the sync scheduler', () => {
     expect(settled).toBe(true);
     gate.release();
   });
+
+  it('a run under way still counts as unsent, and sendPending waits for it', async () => {
+    const gate = gated();
+    const { store, scheduler, unsent } = await started({ wrap: gate.wrap });
+    await store.save(paper('one'));
+    await advance(DEFAULT_TIMING.saveDebounceMs);
+    expect(scheduler.status().state).toBe('running');
+    expect(unsent).toEqual([true]);
+    let settled = false;
+    const sent = scheduler.sendPending(60_000).then(() => (settled = true));
+    await advance(10);
+    expect(settled).toBe(false);
+    gate.release();
+    await advance(10);
+    await sent;
+    expect(unsent.at(-1)).toBe(false);
+  });
 });

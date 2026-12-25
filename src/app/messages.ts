@@ -16,5 +16,10 @@ export const HOST_MESSAGES = defineMessages({
   keptUntitled: { en: 'Untitled', zh: '未命名' },
   keptRetry: { en: 'Try saving again', zh: '再試一次儲存' },
   keptOpen: { en: 'Go back to it', zh: '返回該試卷' },
+  keptAsCopy: { en: (name: string) => `${name} (unsaved changes)`, zh: (name: string) => `${name}（未儲存的修改）` },
+  crashedCopy: {
+    en: (name: string) => `Your last changes to “${name}” are in a separate copy. The saved paper is as it was.`,
+    zh: (name: string) => `你對「${name}」的最後修改已另存為副本，已儲存的試卷維持不變。`,
+  },
   keptSaved: { en: (name: string) => `Saved “${name}”.`, zh: (name: string) => `已儲存「${name}」。` },
 });

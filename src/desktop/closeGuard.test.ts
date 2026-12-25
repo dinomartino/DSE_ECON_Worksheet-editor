@@ -250,4 +250,44 @@ describe('what closing asks about', () => {
     expect(store.getState().dirty).toBe(false);
     stop();
   });
+
+  it('Don’t Save drops only the paper it named, then asks about the next', async () => {
+    const f = fakeBridge();
+    const store = closingStore(() => true);
+    useWorksheetStore.setState({ dirty: true, readOnly: false });
+    const held = { ...createWorksheet(), name: 'Held' };
+    useUnsavedPapers.setState({ papers: [held] });
+    stop = startCloseGuard(f.bridge, store);
+    await tick();
+    f.request();
+    closeWithoutSaving();
+    expect(useUnsavedPapers.getState().papers).toEqual([held]);
+    expect(useCloseDialog.getState()).toMatchObject({ step: 'asking', name: 'Held' });
+    expect(f.calls).not.toContain('close');
+    closeWithoutSaving();
+    expect(useUnsavedPapers.getState().papers).toEqual([]);
+    expect(f.calls.at(-1)).toBe('close');
+  });
+});
+
+describe('typing while the last changes are sent', () => {
+  it('is asked about before the app closes, with or without the dialog first', async () => {
+    for (const first of ['clean', 'dirty'] as const) {
+      const f = fakeBridge();
+      const s = fakeStore(first === 'dirty');
+      const sync = {
+        waiting: () => true,
+        subscribe: () => () => undefined,
+        send: async () => s.set({ dirty: true, worksheet: { ...s.store.getState().worksheet, name: 'Typed meanwhile' } }),
+      };
+      const end = startCloseGuard(f.bridge, s.store, sync);
+      await tick();
+      f.request();
+      if (first === 'dirty') await saveAndClose(async () => s.set({ dirty: false }));
+      await tick();
+      expect(useCloseDialog.getState()).toMatchObject({ step: 'asking', name: 'Typed meanwhile' });
+      expect(f.calls).not.toContain('close');
+      end();
+    }
+  });
 });
