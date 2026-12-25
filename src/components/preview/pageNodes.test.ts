@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { rt } from '@/model/text';
 import type { RenderNode, TableNode, TableNodeCell } from '@/render/ir';
 import { bodyEntries, pageNodes, type BodyEntry } from './pageNodes';
-import { breakAfterNodes } from './Preview';
+import { breakAfterNodes, sameSize } from './Preview';
 
 const stem: RenderNode = { kind: 'text', style: 'Sub-question', text: { en: [], zh: [] }, keepNext: true };
 
@@ -105,5 +105,21 @@ describe('a table on the page', () => {
     expect(tail.rowOffset).toBe(2);
     expect(tail.node.rows.map((row) => row[0].text.en[0]?.text)).toEqual(['r2', 'r3']);
     expect([tail.continued, tail.continues]).toEqual([true, false]);
+  });
+});
+
+describe('sameSize', () => {
+  const report = (inlineSize: number, blockSize: number) => ({ borderBoxSize: [{ inlineSize, blockSize }] });
+
+  it('takes the first report of a box just measured as nothing new, at any zoom', () => {
+    expect(sameSize({ width: 600, height: 120.5 }, report(600, 120.5), 1)).toBe(true);
+    expect(sameSize({ width: 300, height: 60.25 }, report(600, 120.5), 0.5)).toBe(true);
+  });
+
+  it('measures again for a new height, a new width or a box never measured', () => {
+    expect(sameSize({ width: 600, height: 120.5 }, report(600, 121), 1)).toBe(false);
+    expect(sameSize({ width: 600, height: 120.5 }, report(590, 120.5), 1)).toBe(false);
+    expect(sameSize(undefined, report(600, 120.5), 1)).toBe(false);
+    expect(sameSize({ width: 600, height: 120.5 }, { borderBoxSize: [] }, 1)).toBe(false);
   });
 });

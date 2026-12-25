@@ -21,6 +21,13 @@ export type Side = 'top' | 'right' | 'bottom' | 'left';
 
 export const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left'];
 
+const WIDTH_OF: Record<Side, string> = {
+  top: 'border-top-width',
+  right: 'border-right-width',
+  bottom: 'border-bottom-width',
+  left: 'border-left-width',
+};
+
 /** What the patch needs from one element's computed style. */
 export interface HairlineSource {
   /** Per side: computed width in page px, style keyword, colour. */
@@ -117,15 +124,22 @@ export function hairlinePatch(source: HairlineSource, devicePx: number): Hairlin
   };
 }
 
-/** One element's computed style, read into what `hairlinePatch` needs. */
-export function readHairlineSource(style: CSSStyleDeclaration): HairlineSource {
-  const side = (s: Side) => ({
-    width: parseFloat(style.getPropertyValue(`border-${s}-width`)) || 0,
+/**
+ * One element's computed style, read into what `hairlinePatch` needs, or `null` when no border side
+ * is too thin at `devicePx`. The widths are read first and are all most elements cost: a sheet has
+ * hundreds of elements and a scroll copies several sheets, so reading eleven properties of each was
+ * most of what scrolling a long paper took (k-1109).
+ */
+export function readHairlineSource(style: CSSStyleDeclaration, devicePx: number): HairlineSource | null {
+  const widths = SIDES.map((s) => parseFloat(style.getPropertyValue(WIDTH_OF[s])) || 0);
+  if (!widths.some((width) => width > 0 && width < devicePx)) return null;
+  const side = (s: Side, i: number) => ({
+    width: widths[i],
     style: style.getPropertyValue(`border-${s}-style`),
     color: style.getPropertyValue(`border-${s}-color`),
   });
   return {
-    sides: { top: side('top'), right: side('right'), bottom: side('bottom'), left: side('left') },
+    sides: { top: side('top', 0), right: side('right', 1), bottom: side('bottom', 2), left: side('left', 3) },
     backgroundImage: style.getPropertyValue('background-image'),
     backgroundClip: style.getPropertyValue('background-clip'),
     backgroundOrigin: style.getPropertyValue('background-origin'),
@@ -150,7 +164,8 @@ export function reinforceHairlines(sheet: Element, copy: Element, scale: number,
   for (let i = 0; i < from.length; i += 1) {
     const target = to[i] as HTMLElement;
     if (!target.style) continue;
-    const patch = hairlinePatch(readHairlineSource(getComputedStyle(from[i])), devicePx);
+    const source = readHairlineSource(getComputedStyle(from[i]), devicePx);
+    const patch = source && hairlinePatch(source, devicePx);
     if (!patch) continue;
     Object.assign(target.style, patch);
     patched += 1;

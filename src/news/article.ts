@@ -114,7 +114,7 @@ function readPage(html: string): Page {
     if (!text || open.some((e) => e.skip)) return;
     page.lines.push({ text, paragraph: open.some((e) => PARAGRAPH.has(e.name)), bodies: open.flatMap((e) => (e.body === undefined ? [] : [e.body])) });
   };
-  const tag = /<!--[\s\S]*?(?:-->|$)|<(\/?)([a-z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
+  const tag = /<!--[\s\S]*?(?:-->|$)|<(\/?)([a-z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'"<>])*)>/gi;
   let at = 0;
   for (let m = tag.exec(html); m; m = tag.exec(html)) {
     line += html.slice(at, m.index);

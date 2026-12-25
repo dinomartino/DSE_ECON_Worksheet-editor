@@ -310,15 +310,20 @@ export function TableColumnResizer({
 
   /** Each row's bottom edge in page pixels, measured from the DOM. */
   const [rowBottoms, setRowBottoms] = useState<number[]>([]);
+  const lastBottoms = useRef<number[]>([]);
   useLayoutEffect(() => {
     const table = tableRef.current;
     if (!table) return;
     const top = table.getBoundingClientRect().top;
-    setRowBottoms(
-      [...table.rows].map(
-        (row) => (row.getBoundingClientRect().bottom - top) / (scale || 1),
-      ),
+    const next = [...table.rows].map(
+      (row) => (row.getBoundingClientRect().bottom - top) / (scale || 1),
     );
+    // The same measurement again must not draw the table a second time: this runs for every table
+    // on the paper as it opens and on each edit.
+    const last = lastBottoms.current;
+    if (last.length === next.length && last.every((bottom, i) => bottom === next[i])) return;
+    lastBottoms.current = next;
+    setRowBottoms(next);
     // `rowHeights` and `box` are what move the boundaries; `widths` can too, by changing
     // how text wraps and therefore how tall a row is.
   }, [tableRef, scale, rowHeights, box.width, box.indent, widths]);
