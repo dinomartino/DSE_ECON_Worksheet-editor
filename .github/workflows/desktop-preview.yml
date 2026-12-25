@@ -69,6 +69,10 @@ jobs:
       # (the same flag as docs/DESKTOP-PREVIEW.md way B). bash, so Windows gets the JSON intact.
       - name: Build
         shell: bash
+        env:
+          # The same ceiling as release.yml (k-0885): `next build` type-checks in about 2.5 GB, past
+          # Node's default heap on the macOS runner, where the k-1109 preview ran out of memory.
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npx tauri build ${{ matrix.args }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
