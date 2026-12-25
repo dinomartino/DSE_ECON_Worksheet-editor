@@ -91,7 +91,6 @@ const NEEDS_ALT = new Set(['image', 'diagram']);
 const PICTURE = /^\s*data:image\/[a-z0-9.+-]+[;,]/i;
 
 /** A font's name, as Word spells one: no quote marks or tags, which end the attribute it is put in. */
-// eslint-disable-next-line no-control-regex
 const NOT_A_FONT = /["<>;{}\\\u0000-\u001f]/;
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);

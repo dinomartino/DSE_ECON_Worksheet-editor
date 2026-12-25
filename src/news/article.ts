@@ -219,7 +219,12 @@ export function readArticle(html: string, url: string): Article {
   const join = (lines: readonly Line[], least: number) => [...new Set(lines.map((l) => l.text).filter((t) => t.length >= least))].join('\n');
   const paragraphs = join(page.lines.filter((l) => l.paragraph), 8);
   const byBody = new Map<number, Line[]>();
-  for (const l of page.lines) for (const id of l.bodies) byBody.set(id, [...(byBody.get(id) ?? []), l]);
+  for (const l of page.lines)
+    for (const id of l.bodies) {
+      const lines = byBody.get(id);
+      if (lines) lines.push(l);
+      else byBody.set(id, [l]);
+    }
   const container = [...byBody.values()].map((lines) => join(lines, 2)).reduce((a, b) => (b.length > a.length ? b : a), '');
   // The article's own element without the page's lists of links, unless it holds only a teaser.
   const words = container.length >= paragraphs.length * 0.6 ? container : paragraphs;

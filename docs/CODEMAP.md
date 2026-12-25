@@ -239,6 +239,9 @@ Invariants:
 `:LocalStorageWorksheetStore`; wrapped in the change feed (`src/storage/changes.ts:withChangeFeed`).
 
 - `src/storage/types.ts:WorksheetStore` · `:WorksheetSummary`
+- `src/model/safeValues.ts` — values of a paper from outside (files, backups, old saves) are repaired before anything renders them (k-1109); a new value that reaches HTML, CSS or Word XML goes through it or is escaped where it is written
+- `src/storage/openedFile.ts` — a file whose id is already here never replaces the stored paper: same content opens it, else a copy
+- `src/store/unsavedPapers.ts` — papers whose save failed when the teacher left them; closing, updating and leaving all wait for these
 - `src/storage/fileStore.ts:FileWorksheetStore` — `$APPDATA/worksheets/<id>.worksheet.json` + `index.json`
 - `src/storage/summaries.ts:usableSummaries` — per-row validation, shared by both stores
 - `src/storage/trash.ts:usableTrash` · `:settleTrash` — Trash rows (a separate list, 30-day lazy purge)

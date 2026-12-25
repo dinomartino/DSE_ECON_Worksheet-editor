@@ -1,3 +1,4 @@
+import { omit } from '@/model/omit';
 import { toHex } from '@/vault/bytes';
 import { VaultError } from '@/vault/errors';
 import { sha256 } from '@/vault/kdf';
@@ -213,7 +214,7 @@ const owe = (d: ManageDeps, kind: RecordKind, sha256: string) =>
 
 const settle = (d: ManageDeps, kind: RecordKind) =>
   updateMemo(d, ({ owed, ...m }) => {
-    const { [kind]: _done, ...left } = owed ?? {};
+    const left = omit(owed ?? {}, kind);
     return Object.keys(left).length ? { ...m, owed: left } : m;
   });
 
