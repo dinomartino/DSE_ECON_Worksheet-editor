@@ -139,6 +139,19 @@ a version heading is edited afterwards.
   could stay on the disk but not in the list. The app now looks for such papers each time it starts.
   <!-- zh: **找回在開始畫面消失的試卷。** 以往桌面版如在不適當的時刻中斷，試卷檔案可能仍在磁碟上，卻不在清單內。現在每次啟動都會檢查並重新列出這些試卷。 -->
 
+- **On Windows, starting Econ Studio twice shows the window you already have.** Two copies used to open, and each could
+  save its own version of the same paper over the other's.
+  <!-- zh: **在 Windows 再次啟動 Econ Studio 時，會顯示已開啟的視窗。** 以往會開啟兩個程式，各自儲存同一份試卷的不同版本，互相覆蓋。 -->
+
+- **The desktop window recovers and stays on the app.** If macOS shuts down the page to save memory, it loads again
+  instead of staying white. A link dropped on the window no longer replaces the editor. If the app stops responding
+  while it asks about unsaved work, closing the window a second time closes it.
+  <!-- zh: **桌面版視窗會自行恢復，亦不會離開程式。** 如 macOS 為節省記憶體而關閉頁面，現會重新載入，不再停留在空白視窗。把連結拖放到視窗，不會再取代編輯畫面。如程式在詢問是否儲存時停止回應，再次關閉視窗便可離開。 -->
+
+- **Your sync folder is not forgotten when its settings can't be read for a moment.** The desktop app used to treat that
+  as no folder chosen, and could save over the setting.
+  <!-- zh: **同步資料夾的設定一時無法讀取時，不會再被遺忘。** 以往桌面版會當作沒有選擇資料夾，並可能覆蓋該設定。 -->
+
 - **Small privacy fixes.** An email address typed in feedback is left out of a public GitHub report. "Forget" on an AI key
   says so if the keychain kept the key. "Reset all" in the past paper bank's Arrange view asks first in the desktop app too.
   <!-- zh: **私隱及其他小修正。** 在意見回饋輸入的電郵地址，不會寫入公開的 GitHub 報告。移除 AI key 時，如鑰匙圈未能移除，程式會提示。歷屆試題庫「排列」檢視的「全部還原」，在桌面版亦會先詢問。 -->

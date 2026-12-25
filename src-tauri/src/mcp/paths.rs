@@ -67,11 +67,29 @@ pub const SOCKET_PATH_MAX: usize = 100;
 /// One pipe per Windows user: named pipes share one namespace across sessions.
 #[cfg(windows)]
 pub fn pipe_name() -> String {
-  let user: String = std::env::var("USERNAME")
-    .unwrap_or_default()
-    .chars()
-    .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-    .take(64)
-    .collect();
-  format!(r"\\.\pipe\econ-studio-mcp-{user}")
+  format!(r"\\.\pipe\econ-studio-mcp-{}", pipe_user(&std::env::var("USERNAME").unwrap_or_default()))
+}
+
+/// The user's part of the pipe name. A name that loses letters here (any Chinese one) gets a hash of
+/// the whole, or two such users of one computer would share a pipe.
+#[cfg(any(windows, test))]
+fn pipe_user(name: &str) -> String {
+  let plain: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(64).collect();
+  if plain == name && !plain.is_empty() {
+    return plain;
+  }
+  format!("{plain}-{}", &crate::library::hash_bytes(name.as_bytes())[..16])
+}
+
+#[cfg(test)]
+mod tests {
+  use super::pipe_user;
+
+  #[test]
+  fn two_users_never_share_a_pipe() {
+    assert_eq!(pipe_user("mary-w"), "mary-w");
+    assert_ne!(pipe_user("陳大文"), pipe_user("李小明"));
+    assert_ne!(pipe_user("a b"), pipe_user("ab"));
+    assert!(pipe_user("陳大文").chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+  }
 }

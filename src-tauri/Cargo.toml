@@ -95,6 +95,9 @@ windows = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Sys
 # `vault_wincred.rs` (k-0857): the vault key's Credential Manager item, written with
 # CRED_PERSIST_LOCAL_MACHINE (keyring's default roams with school profiles). Version already in the lock.
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
+# One running copy (`src/lib.rs`): a second start hands over to the first. Windows only; macOS already
+# brings the running copy forward. ~2.4 is the line built for tauri 2.11 (2.5 needs 2.12).
+tauri-plugin-single-instance = "~2.4.5"
 
 # The updater has no mobile implementation; keep it off any non-desktop target.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

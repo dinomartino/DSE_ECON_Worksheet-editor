@@ -133,19 +133,28 @@ impl Drop for Awake {
   }
 }
 
-/// Decodes PNG/JPEG bytes, upright by their EXIF orientation.
+/// The most memory one decoded picture may take (the limit `ImageReader::decode` sets itself, which
+/// `into_decoder` skips). A 600 dpi A3 page in colour is about 210 MB.
+const MAX_DECODED: u64 = 512 * 1024 * 1024;
+
+/// Decodes PNG/JPEG bytes, upright by their EXIF orientation. A few bytes can declare a picture
+/// of many gigabytes, so the declared size is checked before anything is allocated.
 pub fn decode(bytes: &[u8]) -> Result<RgbImage, String> {
   let mut decoder = ImageReader::new(Cursor::new(bytes))
     .with_guessed_format()
     .map_err(|e| format!("decode: {e}"))?
     .into_decoder()
     .map_err(|e| format!("decode: {e}"))?;
+  if decoder.total_bytes() > MAX_DECODED {
+    let (width, height) = decoder.dimensions();
+    return Err(format!("decode: the picture is too large ({width} × {height})"));
+  }
   let orientation = decoder.orientation().ok();
   let mut img = DynamicImage::from_decoder(decoder).map_err(|e| format!("decode: {e}"))?;
   if let Some(o) = orientation {
     img.apply_orientation(o);
   }
-  Ok(img.to_rgb8())
+  Ok(img.into_rgb8())
 }
 
 /// One page: decode, scale down so the longer side is at most `max_side`, read, and map the
@@ -224,6 +233,25 @@ mod tests {
     for k in 0..4 {
       assert!((a[k][0] - b[k][0]).abs() < 12.0 && (a[k][1] - b[k][1]).abs() < 12.0, "{a:?} vs {b:?}");
     }
+  }
+
+  #[test]
+  fn a_picture_that_declares_a_huge_size_is_refused_before_it_is_read() {
+    // A small PNG whose header claims 60,000 × 60,000 pixels; the chunk's CRC is made to match.
+    let mut png = Vec::new();
+    RgbImage::new(4, 4).write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    png[16..20].copy_from_slice(&60_000u32.to_be_bytes());
+    png[20..24].copy_from_slice(&60_000u32.to_be_bytes());
+    let mut crc = u32::MAX;
+    for byte in &png[12..29] {
+      crc ^= u32::from(*byte);
+      for _ in 0..8 {
+        crc = if crc & 1 == 1 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+      }
+    }
+    png[29..33].copy_from_slice(&(!crc).to_be_bytes());
+    let error = decode(&png).unwrap_err();
+    assert!(error.starts_with("decode: the picture is too large"), "{error}");
   }
 
   #[test]
