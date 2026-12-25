@@ -14,6 +14,8 @@ a version heading is edited afterwards.
 
 ## Unreleased
 
+## 1.0.3 — 2026-12-25
+
 ### Fixed
 
 - **Word files of data-response questions open again.** A Word file with a framed Source in it was written with a fault
