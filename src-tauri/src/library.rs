@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -177,6 +177,14 @@ pub fn hash_bytes(bytes: &[u8]) -> String {
   Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The largest marker file read; the one this build writes is 16 bytes.
+const MARKER_MAX: u64 = 64 * 1024;
+
+#[derive(Deserialize)]
+struct Marker {
+  format: u64,
+}
+
 /// The canonical root, if it is a library this build may use.
 pub fn open_root(root: &Path) -> Result<PathBuf, Reason> {
   let meta = match fs::metadata(root) {
@@ -188,15 +196,18 @@ pub fn open_root(root: &Path) -> Result<PathBuf, Reason> {
     return Err(Reason::NotAFolder);
   }
   let root = fs::canonicalize(root).map_err(|_| Reason::Io)?;
-  let text = match fs::read_to_string(root.join(MARKER)) {
-    Ok(text) => text,
+  // Read on every call, from a folder other people may write to: a marker is a line of JSON, so
+  // no more than `MARKER_MAX` is ever read and only its `format` is kept.
+  let mut bytes = Vec::new();
+  match fs::File::open(root.join(MARKER)).and_then(|file| file.take(MARKER_MAX + 1).read_to_end(&mut bytes)) {
+    Ok(_) => {}
     Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(Reason::NoMarker),
     Err(_) => return Err(Reason::Io),
-  };
-  let format = serde_json::from_str::<serde_json::Value>(&text)
-    .ok()
-    .and_then(|v| v.get("format").and_then(serde_json::Value::as_u64))
-    .ok_or(Reason::NoMarker)?;
+  }
+  if bytes.len() as u64 > MARKER_MAX {
+    return Err(Reason::NoMarker);
+  }
+  let format = serde_json::from_slice::<Marker>(&bytes).map_err(|_| Reason::NoMarker)?.format;
   if format > LIBRARY_FORMAT {
     return Err(Reason::NewerFormat);
   }
@@ -674,12 +685,15 @@ pub struct LocationFile {
   pub root: Option<PathBuf>,
 }
 
-/// `library-location.json`; missing or unreadable reads as nothing chosen.
-pub fn load_location(app_dir: &Path) -> LocationFile {
-  fs::read_to_string(app_dir.join(LOCATION_FILE))
-    .ok()
-    .and_then(|text| serde_json::from_str(&text).ok())
-    .unwrap_or_default()
+/// `library-location.json`; missing or torn reads as nothing chosen. A file that is there but could
+/// not be read this time (held by a virus scanner, a disk error) is an error, never "nothing chosen":
+/// the caller would save over it, and the folder and this computer's id would be lost.
+pub fn load_location(app_dir: &Path) -> io::Result<LocationFile> {
+  match fs::read(app_dir.join(LOCATION_FILE)) {
+    Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
+    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(LocationFile::default()),
+    Err(e) => Err(e),
+  }
 }
 
 pub fn save_location(app_dir: &Path, location: &LocationFile) -> io::Result<()> {
@@ -690,7 +704,7 @@ pub fn save_location(app_dir: &Path, location: &LocationFile) -> io::Result<()> 
 
 /// The location, with a device id made (and saved) the first time.
 pub fn location_with_device(app_dir: &Path) -> io::Result<LocationFile> {
-  let mut location = load_location(app_dir);
+  let mut location = load_location(app_dir)?;
   let valid = location.device_id.len() == 32 && location.device_id.bytes().all(|b| b.is_ascii_hexdigit());
   if !valid {
     location.device_id = random_hex(16);
@@ -795,9 +809,10 @@ fn app_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
 }
 
 fn root_of<R: Runtime>(app: &AppHandle<R>) -> Result<Result<PathBuf, Reason>, String> {
-  Ok(match load_location(&app_dir(app)?).root {
-    None => Err(Reason::NoLocation),
-    Some(root) => open_root(&root),
+  Ok(match load_location(&app_dir(app)?).map(|location| location.root) {
+    Err(_) => Err(Reason::Io),
+    Ok(None) => Err(Reason::NoLocation),
+    Ok(Some(root)) => open_root(&root),
   })
 }
 
@@ -1407,6 +1422,27 @@ mod tests {
     assert_eq!(fresh.root, None);
     assert_ne!(fresh.device_id, first.device_id);
     assert_eq!(names(dir.path()), vec![LOCATION_FILE]);
+  }
+
+  #[test]
+  fn a_location_that_cannot_be_read_is_an_error_and_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    // A folder in the file's place: there, but no read of it succeeds (root ignores file modes).
+    fs::create_dir(dir.path().join(LOCATION_FILE)).unwrap();
+    assert!(load_location(dir.path()).is_err());
+    assert!(location_with_device(dir.path()).is_err());
+    assert!(dir.path().join(LOCATION_FILE).is_dir());
+    assert_eq!(names(dir.path()), vec![LOCATION_FILE]);
+  }
+
+  #[test]
+  fn an_oversized_marker_is_not_a_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let padded = |len: usize| format!("{{ \"format\": 1 }}{}", " ".repeat(len - 15));
+    fs::write(dir.path().join(MARKER), padded(MARKER_MAX as usize)).unwrap();
+    assert!(open_root(dir.path()).is_ok());
+    fs::write(dir.path().join(MARKER), padded(MARKER_MAX as usize + 1)).unwrap();
+    assert_eq!(open_root(dir.path()), Err(Reason::NoMarker));
   }
 
   #[test]

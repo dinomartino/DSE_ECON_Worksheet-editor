@@ -51,6 +51,11 @@ pub async fn print_to_pdf(
   if !target.is_absolute() || !is_pdf {
     return Err(format!("Not an absolute .pdf path: {path}"));
   }
+  // The save dialog put the teacher's choice in the fs scope, as it does for a Word file; a path
+  // from anywhere else is refused.
+  if !tauri_plugin_fs::FsExt::fs_scope(&window).is_allowed(&target) {
+    return Err(format!("Not a path chosen in the save dialog: {path}"));
+  }
   // The engines report a missing folder only as a failed job.
   if !target.parent().is_some_and(|dir| dir.is_dir()) {
     return Err(format!("The folder for {path} does not exist"));

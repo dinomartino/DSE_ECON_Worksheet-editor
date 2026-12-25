@@ -16,7 +16,9 @@
 //! not loaded never asks: with nothing unsaved, close goes through. With something unsaved, the page
 //! must answer `close_guard_ack` within `ACK_TIMEOUT` or the app closes anyway, so a hung page can
 //! never trap the teacher in the app. Once acknowledged, Rust waits for the teacher's choice
-//! (`close_guard_answer`): close (Save landed, or Don't Save) or stay (Cancel).
+//! (`close_guard_answer`): close (Save landed, or Don't Save) or stay (Cancel). Asking to close again
+//! while it waits asks the page again, with a new timer: a page that hung after its first answer
+//! can't trap the teacher either, and a live one simply answers again and keeps its dialog.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -34,7 +36,7 @@ pub const ACK_TIMEOUT: Duration = Duration::from_secs(3);
 pub enum Decision {
   /// Nothing unsaved, or the teacher already chose: let it close.
   Close,
-  /// Ask the page; `Some(id)` is a new request (start the ack timer), `None` one already open.
+  /// Ask the page; `Some(id)` needs its ack timer started, `None` one is already running.
   Ask(Option<u64>),
 }
 
@@ -61,7 +63,7 @@ impl CloseGuard {
     if inner.allowed || !inner.unsaved {
       return Decision::Close;
     }
-    if inner.pending.is_some() {
+    if matches!(inner.pending, Some((_, false))) {
       return Decision::Ask(None);
     }
     inner.next += 1;
@@ -213,7 +215,22 @@ mod tests {
     let Decision::Ask(Some(id)) = guard.request() else { panic!("expected a new request") };
     guard.ack();
     assert!(!guard.timed_out(id));
-    assert_eq!(guard.request(), Decision::Ask(None));
+  }
+
+  #[test]
+  fn asking_again_after_the_page_answered_checks_it_is_still_alive() {
+    let guard = CloseGuard::default();
+    guard.set_unsaved(true);
+    let _ = guard.request();
+    guard.ack();
+    // Alive: it answers again, and the open dialog keeps waiting.
+    let Decision::Ask(Some(again)) = guard.request() else { panic!("expected a new timer") };
+    guard.ack();
+    assert!(!guard.timed_out(again));
+    // Hung: no answer this time, so the app closes.
+    let Decision::Ask(Some(last)) = guard.request() else { panic!("expected a new timer") };
+    assert!(guard.timed_out(last));
+    assert_eq!(guard.request(), Decision::Close);
   }
 
   #[test]
