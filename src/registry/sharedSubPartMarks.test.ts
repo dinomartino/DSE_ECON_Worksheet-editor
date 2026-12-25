@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { anchorSchemeMismatch } from '@/model/markScheme';
 import { partMarks, questionMarks, worksheetMarks } from '@/model/marks';
 import { bi } from '@/model/text';
 import type { OutputMode, QuestionPart, StructuredQuestion, Worksheet } from '@/model/types';
@@ -6,6 +7,7 @@ import { renderWorksheet } from '@/render/worksheet';
 import { buildDocxParts } from '@/export/docx';
 import { worksheetPlainText } from '@/export/clipboard';
 import { createWorksheet } from '@/model/factories';
+import { requireQuestionType } from '@/registry';
 
 /**
  * A group of sub-parts sharing one marks label.
@@ -136,5 +138,31 @@ describe('sub-parts sharing one marks label', () => {
       ['(i)', 0],
       ['(ii)', 5],
     ]);
+  });
+});
+
+describe('a marking scheme under a mark shared before the last sub-part', () => {
+  const scheme = (marks: number) => ({ routes: [{ id: 'r', groups: [{ id: 'g', points: [{ id: 'p', text: bi('point', ''), marks }] }] }] });
+  /** (i) and (ii) share the 4 printed after (ii); (iii) has its own 6. */
+  const warnings = (first: number, second: number, third = 6) => {
+    const part = sharedLabelPart();
+    delete part.marks;
+    part.subParts = [
+      { id: 'i', blocks: [], scheme: scheme(first) },
+      { id: 'ii', blocks: [], marks: 4, scheme: scheme(second) },
+      { id: 'iii', blocks: [], marks: 6, scheme: scheme(third) },
+    ];
+    const question = worksheetWith(part).questions[0];
+    const anchors = requireQuestionType(question).qualityView?.(question).anchors ?? [];
+    return anchors.flatMap((anchor) => {
+      const off = anchorSchemeMismatch(anchor);
+      return off ? [{ at: anchor.ref, ...off }] : [];
+    });
+  };
+
+  it('adds the covered sub-parts together, and still reports a total that is wrong', () => {
+    expect(warnings(2, 2)).toEqual([]);
+    expect(warnings(2, 4)).toEqual([{ at: '(a)(ii)', scheme: 6, printed: 4 }]);
+    expect(warnings(2, 2, 5)).toEqual([{ at: '(a)(iii)', scheme: 5, printed: 6 }]);
   });
 });

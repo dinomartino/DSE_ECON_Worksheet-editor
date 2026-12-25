@@ -118,7 +118,9 @@ export function schemeFacts(item: PastPaperItem): SchemeFacts | undefined {
   const schemed = anchors.some((anchor) => anchor.scheme !== undefined && !isSchemeEmpty(anchor.scheme));
   const mismatches = anchors.flatMap((anchor) => {
     const off = anchorSchemeMismatch(anchor);
-    return off ? [{ label: anchor.label, ...off }] : [];
+    // A run of sub-parts sharing a mark is named whole, "(a)(i)–(ii)", not by the one printing it.
+    const run = anchor.sharedMark && anchor.sharedMark !== 'onPart' ? anchor.sharedMark.label : undefined;
+    return off ? [{ label: run ?? anchor.label, ...off }] : [];
   });
   return { teacher: schemed || owners.some(answered), mismatches };
 }

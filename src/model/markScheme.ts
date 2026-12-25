@@ -385,45 +385,64 @@ function statedPartMaxima(part: QuestionPart, index: number): number[] {
   return [...out];
 }
 
+/** The check of one mark that several sub-parts share (`sharedMarkCheck`). */
+export interface SharedMarkCheck {
+  mismatch?: SchemeMismatch;
+  /** The first and last sub-part it covers, by index, when they are not all of the part's. */
+  run?: [first: number, last: number];
+}
+
 /**
- * One mark printed after a part's last sub-part, the earlier ones printing none: it is the whole
- * part's, stored on the part (`QuestionSubPart.marks`) or, as some papers have it, on the last
- * sub-part. So it is checked against the schemes of the part together, never the last one's alone.
+ * One mark printed after sub-part `at` (the last one unless said), the ones before it printing
+ * none, covers them together: all of the part's sub-parts, or a run of them (DSE 2013 Q14(a):
+ * one mark after (ii) for (i) and (ii), then (iii) with its own). So it is checked against their
+ * schemes added up, never the printing sub-part's alone. A mark for all of them is stored on the
+ * part (`QuestionSubPart.marks`) or, as some papers have it, on the last sub-part; a run's is on
+ * the sub-part that prints it.
  * HKEAA may let them add up to more and state the part's maximum ("Maximum for (b) is 10 marks");
  * then the printed mark must equal that maximum. With none stated, more is a slip (a lost mark).
+ * The part's own scheme and stated maximum speak for the whole part, so they say nothing of a run.
  *
- * Undefined when the part shares no mark, or its last sub-part has no scheme yet.
+ * Undefined when no mark is shared at `at`, or that sub-part has no scheme yet.
  */
-export function sharedMarkCheck(part: QuestionPart, index: number): { mismatch?: SchemeMismatch } | undefined {
+export function sharedMarkCheck(
+  part: QuestionPart,
+  index: number,
+  at = (part.subParts?.length ?? 0) - 1,
+): SharedMarkCheck | undefined {
   const subParts = part.subParts ?? [];
-  const last = subParts[subParts.length - 1];
-  if (!last || isSchemeEmpty(last.scheme) || subParts.slice(0, -1).some((sub) => sub.marks !== undefined)) return undefined;
-  // A lone sub-part with a mark of its own shares nothing.
-  if (last.marks !== undefined && subParts.length === 1) return undefined;
-  const printed = last.marks ?? part.marks;
+  const closing = subParts[at];
+  if (!closing || isSchemeEmpty(closing.scheme)) return undefined;
+  let from = at;
+  while (from > 0 && subParts[from - 1].marks === undefined) from--;
+  const whole = from === 0 && at === subParts.length - 1;
+  // A sub-part with a mark of its own and no unmarked one before it shares nothing.
+  if (closing.marks !== undefined && from === at) return undefined;
+  const printed = closing.marks ?? (whole ? part.marks : undefined);
   if (printed === undefined) return undefined;
 
   const awarded = (scheme: MarkScheme | undefined) => (isSchemeEmpty(scheme) ? 0 : schemeMax(scheme!));
-  const partStates = statedContentMax(part.scheme) !== undefined;
-  const subTotal = subParts.reduce((total, sub) => total + awarded(sub.scheme), 0);
-  const total = subTotal + (partStates ? 0 : awarded(part.scheme));
+  const partStates = whole && statedContentMax(part.scheme) !== undefined;
+  const subTotal = subParts.slice(from, at + 1).reduce((total, sub) => total + awarded(sub.scheme), 0);
+  const total = subTotal + (whole && !partStates ? awarded(part.scheme) : 0);
 
-  const stated = statedPartMaxima(part, index);
+  const stated = whole ? statedPartMaxima(part, index) : [];
   if (partStates) stated.push(schemeMax(part.scheme!));
-  // "Maximum" pressed on the last sub-part states the mark printed there: the shared one.
-  if (statedContentMax(last.scheme) !== undefined && schemeMax(last.scheme!) === printed) stated.push(printed);
+  // "Maximum" pressed on the printing sub-part states the mark printed there: the shared one.
+  if (statedContentMax(closing.scheme) !== undefined && schemeMax(closing.scheme!) === printed) stated.push(printed);
   const other = stated.find((max) => max !== printed);
-  if (other !== undefined) return { mismatch: { scheme: other, printed, stated: true } };
   // A scheme for the group on the part, beside the sub-parts' own, may repeat what they award.
   const fits = total === printed || subTotal === printed || (stated.length > 0 && total > printed);
-  return fits ? {} : { mismatch: { scheme: total, printed } };
+  const mismatch: SchemeMismatch | undefined =
+    other !== undefined ? { scheme: other, printed, stated: true } : fits ? undefined : { scheme: total, printed };
+  return { ...(mismatch ? { mismatch } : {}), ...(whole ? {} : { run: [from, at] }) };
 }
 
-/** As `schemeMismatch`, for a leaf read structurally (`QualityAnchor`): a shared mark is checked once, on its part. */
+/** As `schemeMismatch`, for a leaf read structurally (`QualityAnchor`): a shared mark is checked once, not leaf by leaf. */
 export function anchorSchemeMismatch(anchor: {
   scheme?: MarkScheme;
   marks?: number;
-  sharedMark?: { mismatch?: SchemeMismatch } | 'onPart';
+  sharedMark?: SharedMarkCheck | 'onPart';
 }): SchemeMismatch | undefined {
   if (anchor.sharedMark === 'onPart') return undefined;
   return anchor.sharedMark ? anchor.sharedMark.mismatch : schemeMismatch(anchor.scheme, anchor.marks);

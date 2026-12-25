@@ -167,6 +167,28 @@ describe('one mark printed for all the sub-parts of a part', () => {
     }
   });
 
+  it('checks a mark printed before the last sub-part against the sub-parts it covers', () => {
+    // One mark after (ii) for (i) and (ii), then (iii) with its own (DSE 2013 Q14(a) is shaped so).
+    const q = (first: MarkScheme, second: MarkScheme) => part(undefined, [first, second, worth(6)], [undefined, 4, 6]);
+    expect(sharedMarkCheck(q(worth(2), worth(2)), 0, 1)).toEqual({ run: [0, 1] });
+    expect(sharedMarkCheck(q(worth(2), worth(1)), 0, 1)).toEqual({ run: [0, 1], mismatch: { scheme: 3, printed: 4 } });
+    // (i)'s own mark was lost, so (ii)'s reads as the mark of both.
+    expect(sharedMarkCheck(q(worth(6), worth(4)), 0, 1)).toEqual({ run: [0, 1], mismatch: { scheme: 10, printed: 4 } });
+    // (iii) has its own mark and shares nothing.
+    expect(sharedMarkCheck(q(worth(2), worth(2)), 0)).toBeUndefined();
+    expect(sharedMarkCheck(q(worth(2), worth(2)), 0, 0)).toBeUndefined();
+    // Likewise a group at the end, after a sub-part with its own mark.
+    expect(sharedMarkCheck(part(undefined, [worth(2), worth(1), worth(2)], [2, undefined, 3]), 0)).toEqual({ run: [1, 2] });
+  });
+
+  it('keeps the whole part’s note and scheme out of a group that is only some of its sub-parts', () => {
+    const q = part(undefined, [worth(2), worth(2), worth(6, SAYS_10)], [undefined, 4, 6]);
+    expect(sharedMarkCheck({ ...q, scheme: worth(1) }, 1, 1)).toEqual({ run: [0, 1] });
+    // "Maximum" on the sub-part that prints the group's mark still lets them offer more.
+    const capped = part(undefined, [worth(3), { ...worth(2), contentMax: 4 }, worth(6)], [undefined, 4, 6]);
+    expect(sharedMarkCheck(capped, 1, 1)).toEqual({ run: [0, 1] });
+  });
+
   it('counts a group scheme on the part once, and claims nothing where no mark is shared', () => {
     expect(sharedMarkCheck({ ...part(5, [worth(2), worth(2)]), scheme: worth(1) }, 1)).toEqual({});
     expect(sharedMarkCheck({ ...part(5, [worth(2), worth(3)]), scheme: worth(5) }, 1)).toEqual({});

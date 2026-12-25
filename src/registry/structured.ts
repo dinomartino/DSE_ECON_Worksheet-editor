@@ -652,7 +652,8 @@ function answerKey(question: StructuredQuestion): AnswerKeyEntry {
 /**
  * The stem, then each part, its lead-in and its sub-parts. A part with sub-parts carries
  * their total; a shared label (printed after the last sub-part, none before it) is the
- * part's, and the part's schemes together are checked against it, as the editor does.
+ * part's, and the part's schemes together are checked against it, as the editor does. A label
+ * a run of sub-parts shares (none before it in the run) is checked on the one that prints it.
  */
 function qualityView(question: StructuredQuestion): QualityView {
   const leaf = question.parts.length === 0;
@@ -670,20 +671,25 @@ function qualityView(question: StructuredQuestion): QualityView {
     }
     const marks = subParts.length > 0 && !shared ? partMarks(part) : part.marks;
     const sharedMark = sharedMarkCheck(part, index);
+    // All the sub-parts share it: checked here, on the part. A run of them: on the one printing it.
+    const onPart = sharedMark && !sharedMark.run;
     anchors.push({
       ref, role: 'part', label: ref, blocks: part.blocks,
       ...(marks !== undefined ? { marks } : {}),
       ...(subParts.length > 0 ? { marksTotal: true as const } : {}),
       ...(part.scheme ? { scheme: part.scheme } : {}),
-      ...(sharedMark ? { sharedMark } : {}),
+      ...(onPart ? { sharedMark } : {}),
     });
     subParts.forEach((sub, subIndex) => {
       const subRef = `${ref}${subPartLabel(subIndex)}`;
+      const run = onPart ? undefined : sharedMarkCheck(part, index, subIndex);
+      const label = run?.run && `${ref}${subPartLabel(run.run[0])}–${subPartLabel(run.run[1])}`;
       anchors.push({
         ref: subRef, role: 'part', label: subRef, blocks: sub.blocks,
         ...(sub.marks !== undefined ? { marks: sub.marks } : {}),
         ...(sub.scheme ? { scheme: sub.scheme } : {}),
-        ...(sharedMark && subIndex === subParts.length - 1 ? { sharedMark: 'onPart' as const } : {}),
+        ...(onPart && subIndex === subParts.length - 1 ? { sharedMark: 'onPart' as const } : {}),
+        ...(run ? { sharedMark: { ...run, label } } : {}),
       });
     });
   });

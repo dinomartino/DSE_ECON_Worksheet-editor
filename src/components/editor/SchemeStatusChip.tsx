@@ -1,9 +1,21 @@
 'use client';
 
-import { schemeMax, type SchemeMismatch } from '@/model/markScheme';
+import { schemeMax, type SchemeMismatch, type SharedMarkCheck } from '@/model/markScheme';
+import { subPartLabel } from '@/model/numbering';
 import type { MarkScheme } from '@/model/markSchemeTypes';
 import { useMessages } from '@/i18n/language';
 import { MARK_SCHEME_MESSAGES } from './MarkSchemeEditor.messages';
+
+/** What a mismatch says: of the leaf's own mark, of the whole part's, or of a run of sub-parts'. */
+export function mismatchText(
+  m: Pick<ReturnType<typeof useMessages<typeof MARK_SCHEME_MESSAGES>>, 'mismatch' | 'sharedMismatch' | 'runMismatch'>,
+  shared: SharedMarkCheck | undefined,
+  { scheme, printed }: SchemeMismatch,
+): string {
+  if (!shared) return m.mismatch(scheme, printed);
+  if (!shared.run) return m.sharedMismatch(scheme, printed);
+  return m.runMismatch(`${subPartLabel(shared.run[0])}–${subPartLabel(shared.run[1])}`, scheme, printed);
+}
 
 /**
  * A part row's marking-scheme state at a glance (k-0475): "Scheme" waiting for one, a
@@ -21,8 +33,8 @@ export function SchemeStatusChip({
   ownerId: string;
   scheme: MarkScheme | undefined;
   printedMarks: number | undefined;
-  /** On the sub-part that prints its whole part's mark (`sharedMarkCheck`): that check, in place of its own total's. */
-  sharedMark?: { mismatch?: SchemeMismatch };
+  /** On the sub-part that prints a mark it shares (`sharedMarkCheck`): that check, in place of its own total's. */
+  sharedMark?: SharedMarkCheck;
   /** Opens the row; the chip then scrolls the scheme into view. */
   onOpen: () => void;
 }) {
@@ -49,7 +61,7 @@ export function SchemeStatusChip({
   const title = empty
     ? m.chipNoneHint
     : mismatch
-      ? (sharedMark ? m.sharedMismatch : m.mismatch)(mismatch.scheme, mismatch.printed)
+      ? mismatchText(m, sharedMark, mismatch)
       : m.chipDoneHint;
   return (
     <button

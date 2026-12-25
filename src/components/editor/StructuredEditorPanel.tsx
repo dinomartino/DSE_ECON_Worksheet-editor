@@ -451,7 +451,6 @@ export function StructuredEditorPanel({ question, onChange }: EditorPanelProps<S
             const interlude = part.blocksBefore ?? [];
             // No sub-part separately marked = one label for the group, carried by the part.
             const sharesMarks = hasSubParts && subParts.every((s) => s.marks === undefined);
-            const sharedMark = sharedMarkCheck(part, partIndex);
 
             const moveSubPart = (index: number, delta: number) => {
               const target = index + delta;
@@ -739,7 +738,7 @@ export function StructuredEditorPanel({ question, onChange }: EditorPanelProps<S
                                     printedMarks={
                                       sharesMarks && subIndex === subParts.length - 1 ? part.marks : subPart.marks
                                     }
-                                    sharedMark={subIndex === subParts.length - 1 ? sharedMark : undefined}
+                                    sharedMark={sharedMarkCheck(part, partIndex, subIndex)}
                                     onOpen={() => {
                                       setExpandedParts((prev) => new Set(prev).add(part.id));
                                       setExpandedSubs((prev) => new Set(prev).add(subPart.id));
@@ -797,7 +796,7 @@ export function StructuredEditorPanel({ question, onChange }: EditorPanelProps<S
                                         ? part.marks
                                         : subPart.marks
                                     }
-                                    sharedMark={subIndex === subParts.length - 1 ? sharedMark : undefined}
+                                    sharedMark={sharedMarkCheck(part, partIndex, subIndex)}
                                     onChange={(scheme) =>
                                       patchPart(partIndex, {
                                         subParts: subParts.map((s, i) =>

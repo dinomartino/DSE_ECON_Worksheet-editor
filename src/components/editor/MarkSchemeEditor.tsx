@@ -18,7 +18,7 @@ import {
   schemeDisplay,
   schemeLevels,
   schemeMismatch,
-  type SchemeMismatch,
+  type SharedMarkCheck,
   schemeMax,
   schemeRoutes,
   splitGroupPoint,
@@ -57,6 +57,7 @@ import { MiniNumber } from './panelRows';
 import type { Messages } from '@/i18n/catalogue';
 import { useMessages } from '@/i18n/language';
 import { MARK_SCHEME_MESSAGES } from './MarkSchemeEditor.messages';
+import { mismatchText } from './SchemeStatusChip';
 import { ChevronRightIcon } from '@/components/ui/icons';
 
 /**
@@ -695,8 +696,8 @@ export function MarkSchemeEditor({
   scheme: MarkScheme | undefined;
   /** The marks the paper prints for this leaf, to check the scheme's total against. */
   printedMarks: number | undefined;
-  /** On the sub-part that prints its whole part's mark (`sharedMarkCheck`): that check, in place of its own total's. */
-  sharedMark?: { mismatch?: SchemeMismatch };
+  /** On the sub-part that prints a mark it shares (`sharedMarkCheck`): that check, in place of its own total's. */
+  sharedMark?: SharedMarkCheck;
   /** `undefined` removes the scheme. */
   onChange: (scheme: MarkScheme | undefined) => void;
 }) {
@@ -780,7 +781,7 @@ export function MarkSchemeEditor({
         <span
           title={
             mismatch
-              ? (sharedMark ? m.sharedMismatch : m.mismatch)(mismatch.scheme, mismatch.printed)
+              ? mismatchText(m, sharedMark, mismatch)
               : m.awardsTotal
           }
         >
