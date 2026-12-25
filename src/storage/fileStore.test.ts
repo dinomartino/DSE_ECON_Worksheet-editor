@@ -226,7 +226,8 @@ describe('FileWorksheetStore', () => {
     files.set(INDEX, JSON.stringify([{ id: odd, title: 'Odd', updatedAt: 5, indexRev: 3 }, { id: 'm', title: 'M', updatedAt: '2024-01-01T00:00:00.000Z', indexRev: 3 }]));
 
     const store = new FileWorksheetStore();
-    expect((await store.list()).map((entry) => entry.id)).toEqual(['m', odd]);
+    // 'n' has a file and no row: found again too (`withUnlisted`).
+    expect((await store.list()).map((entry) => entry.id)).toEqual(['n', 'm', odd]);
     await store.save(worksheet('n', '2025-02-01T00:00:00.000Z'));
     expect((await store.list()).map((entry) => entry.id)).toEqual(['n', 'm', odd]);
 

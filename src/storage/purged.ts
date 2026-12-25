@@ -12,7 +12,7 @@ const MAX_PURGED = 500;
 
 const storage = () => {
   try {
-    return globalThis.localStorage as Storage | undefined;
+    return typeof window === 'undefined' ? undefined : window.localStorage;
   } catch {
     return undefined;
   }

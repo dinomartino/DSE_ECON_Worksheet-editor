@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyShapeProblem } from './keyShape';
+import { keyShapeProblem, looksLikeKey } from './keyShape';
 
 describe('keyShapeProblem', () => {
   it('refuses any sk- key with Gemini selected', () => {
