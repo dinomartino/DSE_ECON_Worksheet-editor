@@ -2,6 +2,8 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { Button } from '@/components/ui';
+import { Dialog } from '@/components/ui/Dialog';
 import { DragChip } from '@/components/ui/DragGhost';
 import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, GripIcon, ImageIcon } from '@/components/ui/icons';
 import { useMessages } from '@/i18n/language';
@@ -505,8 +507,9 @@ export function PastPaperArrange({
     tab ? () => void addKeys(keys) : () => void addKeys(keys, { to: 'new:classroom', name });
   const headerLabel = tab ? m.addHere : m.makeWorksheet;
   const headerTitle = tab ? m.addHereTitle : m.makeWorksheetTitle;
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const resetAll = () => {
-    if (!window.confirm(m.resetAllConfirm)) return;
+    setConfirmingReset(false);
     setArrangement({ topics: {} });
     onNotice(m.resetDone);
   };
@@ -521,6 +524,26 @@ export function PastPaperArrange({
   return (
     <>
       {!tab && <PastPaperTopicPicker topics={pickerTopics} current={topicById.get(jumped ?? '')} active={jumped !== undefined} language={language} top={switcher} onPick={jumpTo} />}
+
+      {confirmingReset && (
+        <Dialog
+          title={m.resetAll}
+          width={400}
+          onClose={() => setConfirmingReset(false)}
+          footer={
+            <>
+              <Button variant="subtle" onClick={() => setConfirmingReset(false)}>
+                {m.resetAllCancel}
+              </Button>
+              <Button variant="primary" onClick={resetAll} data-arrange-reset-all-yes>
+                {m.resetAll}
+              </Button>
+            </>
+          }
+        >
+          <p className="px-5 py-5 text-[13px] leading-relaxed text-ink-subtle">{m.resetAllConfirm}</p>
+        </Dialog>
+      )}
 
       <main className="flex min-h-0 min-w-0 flex-1 flex-col" data-pastpaper-arrange={variant}>
         {tab ? (
@@ -565,7 +588,7 @@ export function PastPaperArrange({
               </span>
               <ShowAllButton shown={everyOpen} onClick={toggleEveryOpen} />
               {anyChanged && (
-                <button type="button" data-arrange-reset-all onClick={resetAll} className={linkButton}>
+                <button type="button" data-arrange-reset-all onClick={() => setConfirmingReset(true)} className={linkButton}>
                   {m.resetAll}
                 </button>
               )}
@@ -582,7 +605,7 @@ export function PastPaperArrange({
           </span>
           <ShowAllButton shown={everyOpen} onClick={toggleEveryOpen} />
           {anyChanged && (
-            <button type="button" data-arrange-reset-all onClick={resetAll} className={linkButton}>
+            <button type="button" data-arrange-reset-all onClick={() => setConfirmingReset(true)} className={linkButton}>
               {m.resetAll}
             </button>
           )}

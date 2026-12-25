@@ -17,10 +17,11 @@ function deferred<T>() {
 }
 
 /** The runner over fakes: an in-memory settings store and secrets map, and a controllable test. */
-function setup(opts: { provider?: 'gemini' | 'qwen'; params?: Record<string, string>; write?: AiSetupDeps['writeSecret'] } = {}) {
+function setup(opts: { provider?: 'gemini' | 'qwen'; params?: Record<string, string>; write?: AiSetupDeps['writeSecret']; refuseDelete?: boolean; warn?: (text: string) => void } = {}) {
   const data = new Map<string, string>();
   const store = createSettingsStore(() => ({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) }), web);
   if (opts.provider) store.write(AI_SETTINGS, { provider: opts.provider });
+  if (opts.refuseDelete) store.write(AI_SETTINGS, { keychainSaved: { gemini: true } });
   const secrets = new Map<string, string>();
   const tests: Array<{ config: ProviderConfig; signal: AbortSignal; done: (r: ConnectionTest) => void }> = [];
   const listed: ProviderConfig[] = [];
@@ -42,7 +43,8 @@ function setup(opts: { provider?: 'gemini' | 'qwen'; params?: Record<string, str
         secrets.set(a, value);
         return { ok: true, store: 'session' };
       }),
-    deleteSecret: async (a) => void secrets.delete(a),
+    deleteSecret: async (a) => (opts.refuseDelete ? false : void secrets.delete(a)),
+    ...(opts.warn ? { warn: opts.warn } : {}),
     peekSecret: (a) => (secrets.has(a) ? { store: 'session', last4: secrets.get(a)!.slice(-4) } : null),
     resolveConfig: async (provider) => {
       const apiKey = secrets.get(`ai:${provider}`);
@@ -186,6 +188,15 @@ describe('Forget', () => {
     await runner.forget();
     expect(secrets.size).toBe(0);
     expect(runner.current()).toMatchObject({ confirmForget: null, key: { kind: 'none' } });
+  });
+
+  it('a key the keychain keeps stays marked as saved, and the teacher is told', async () => {
+    const warned: string[] = [];
+    const { runner, settings } = setup({ provider: 'gemini', refuseDelete: true, warn: (text) => warned.push(text) });
+    runner.forgetAsked('gemini');
+    await runner.forget();
+    expect(settings().keychainSaved.gemini).toBe(true);
+    expect(warned).toHaveLength(1);
   });
 
   it('the own key in use is forgotten while signed in to DSEcon Mentor: the account takes over (k-0527)', async () => {

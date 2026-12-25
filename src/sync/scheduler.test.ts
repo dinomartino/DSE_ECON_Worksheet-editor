@@ -41,9 +41,12 @@ function setup(options: { cloud?: MemoryCloud; folder?: boolean; wrap?: Wrap; vi
   const store = withChangeFeed(forgetOnWrite(new LocalStorageWorksheetStore(Date.now, () => storage), cache), feed.emit);
   const base = { ...memoryBaseStore(), flush: vi.fn(async () => {}) };
   const shown = new Set<() => void>();
+  const left = new Set<() => void>();
+  const unsent: boolean[] = [];
   const env = {
     visible: () => options.visible ?? true,
     onShown: (listener: () => void) => (shown.add(listener), () => void shown.delete(listener)),
+    onLeft: (listener: () => void) => (left.add(listener), () => void left.delete(listener)),
     onStoreChange: feed.subscribe,
   };
   const reports: SyncReport[] = [];
@@ -55,8 +58,9 @@ function setup(options: { cloud?: MemoryCloud; folder?: boolean; wrap?: Wrap; vi
     hashCache: cache,
     env,
     onReport: (report) => reports.push(report),
+    onUnsent: (waiting) => unsent.push(waiting),
   });
-  return { cloud, fake, source, store, base, feed, scheduler, reports, show: () => shown.forEach((listener) => listener()) };
+  return { cloud, fake, source, store, base, feed, scheduler, reports, unsent, leave: () => left.forEach((listener) => listener()), show: () => shown.forEach((listener) => listener()) };
 }
 
 /** The first `list` waits until `release`: a run held in flight. */
@@ -375,5 +379,73 @@ describe('the sync scheduler', () => {
     busy.start();
     await flush();
     expect(s.reports[0].held).toEqual([{ id: doc.id, reason: 'busy' }]);
+  });
+
+  it('jobs that suspend sync run one after the other, never at once', async () => {
+    const { scheduler } = await started();
+    const order: string[] = [];
+    const job = (name: string, ms: number) =>
+      scheduler.suspend(async () => {
+        order.push(`${name} starts`);
+        await new Promise((resolve) => setTimeout(resolve, ms));
+        order.push(`${name} ends`);
+      });
+    const failing = scheduler.suspend(async () => Promise.reject(new Error('no'))).catch(() => order.push('failed'));
+    const both = Promise.all([failing, job('slow', 300), job('quick', 50)]);
+    await advance(400);
+    await both;
+    expect(order).toEqual(['failed', 'slow starts', 'slow ends', 'quick starts', 'quick ends']);
+  });
+
+  it('saves without a pause still sync, at the longest wait', async () => {
+    const { store, reports } = await started({ visible: false });
+    for (let ms = 0; ms < DEFAULT_TIMING.saveMaxWaitMs + saveDebounceMs; ms += saveDebounceMs / 2) {
+      await store.save(paper(`v${ms}`, { id: 'one' }));
+      await advance(saveDebounceMs / 2);
+    }
+    expect(reports).toHaveLength(2);
+    expect(reports[1].counts.uploaded).toBe(1);
+  });
+
+  it('leaving the window sends what waits at once, and what is saved while away soon after', async () => {
+    const { store, reports, leave, show } = await started({ visible: false });
+    leave();
+    await advance(saveDebounceMs * 2);
+    expect(reports, 'nothing waits: leaving alone costs no run').toHaveLength(1);
+    show();
+    await advance(soonMs);
+    await store.save(paper('one'));
+    leave();
+    await advance(soonMs);
+    expect(reports).toHaveLength(3);
+    await store.save(paper('two'));
+    await advance(DEFAULT_TIMING.leavingMs);
+    expect(reports).toHaveLength(4);
+  });
+
+  it('sendPending: at once with nothing waiting; else one run, waited for; never past the cap', async () => {
+    const { store, reports, scheduler, unsent } = await started({ visible: false });
+    await scheduler.sendPending(4000);
+    expect(reports).toHaveLength(1);
+    await store.save(paper('one'));
+    expect(unsent).toEqual([true]);
+    await scheduler.sendPending(4000);
+    expect(reports).toHaveLength(2);
+    expect(reports[1].counts.uploaded).toBe(1);
+    expect(unsent).toEqual([true, false]);
+  });
+
+  it('sendPending gives up at the cap when the source does not answer', async () => {
+    const gate = gated();
+    const { store, scheduler } = await started({ wrap: gate.wrap });
+    await store.save(paper('one'));
+    let settled = false;
+    const sent = scheduler.sendPending(4000).then(() => (settled = true));
+    await advance(3999);
+    expect(settled).toBe(false);
+    await advance(1);
+    await sent;
+    expect(settled).toBe(true);
+    gate.release();
   });
 });

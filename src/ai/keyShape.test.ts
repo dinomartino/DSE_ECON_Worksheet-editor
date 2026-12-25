@@ -40,4 +40,9 @@ describe('keyShapeProblem', () => {
     expect(keyShapeProblem('ollama', 'AIzaX')).toBeNull();
     expect(keyShapeProblem('gemini', '   ')).toBeNull();
   });
+
+  it('a DSEcon Mentor sign-in is treated as a key', () => {
+    expect(looksLikeKey('dsm_0123456789abcdefghij')).toBe(true);
+    expect(looksLikeKey('dsm_short')).toBe(false);
+  });
 });

@@ -69,6 +69,18 @@ describe('setup', () => {
     expect(await sb.read('p.worksheet.json')).toMatchObject({ status: 'ok', text: JSON.stringify({ id: 'p' }) });
   }, 30_000);
 
+  it('an unlock that cannot register the computer leaves nothing unlocked, and can be tried again', async () => {
+    const server = fakeVaultServer();
+    const a = computerOn(server, 'A');
+    const confirm = await confirmOnWebsite(a, 'create', () => {});
+    await createVault(a, { password: TEST_PASSWORD, deviceName: 'Mac', confirm: (confirm as { token: string }).token });
+    const b = computerOn(server, 'B');
+    const broken = { ...b, api: { ...b.api, registerDevice: async () => Promise.reject(new Error('offline')) } };
+    await expect(unlockVault(broken, { password: TEST_PASSWORD, deviceName: 'Windows' })).rejects.toThrow('offline');
+    expect(await b.core.status()).toMatchObject({ unlocked: false, kept: false });
+    expect((await unlockVault(b, { password: TEST_PASSWORD, deviceName: 'Windows' })).status).toBe('unlocked');
+  }, 60_000);
+
   it('after five wrong tries in the hour Mentor stops answering; the screen gets rate_limited', async () => {
     const server = fakeVaultServer();
     const a = computerOn(server, 'A');

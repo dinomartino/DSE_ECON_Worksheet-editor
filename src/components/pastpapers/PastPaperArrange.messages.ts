@@ -49,6 +49,7 @@ export const ARRANGE_MESSAGES = defineMessages({
     zh: '還原為題庫原本的次序：移到這裏的題目回到原本的課題，此課題被移走的題目會回來。',
   },
   resetAll: { en: 'Reset all', zh: '全部還原' },
+  resetAllCancel: { en: 'Cancel', zh: '取消' },
   resetAllConfirm: {
     en: 'Put every topic back in the bank’s order? Your arrangement will be lost.',
     zh: '把所有課題還原為題庫原本的次序？你的排列將會失去。',

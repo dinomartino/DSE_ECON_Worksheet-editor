@@ -215,10 +215,11 @@ function fitMessage(
   return { url: urlFor(cut(lo)), truncated: true };
 }
 
+/** The issue is public: the address given for a reply is left out (it stays in Copy and Send by email). */
 export function githubIssueUrl(report: FeedbackReport, limit = GITHUB_URL_LIMIT): FeedbackLink {
   const message = report.input.message.trim();
   return fitMessage(message, limit, (m) => {
-    const params = new URLSearchParams({ title: report.title, body: markdownBody(report.input, m) });
+    const params = new URLSearchParams({ title: report.title, body: markdownBody({ ...report.input, email: undefined }, m) });
     if (report.labels.length > 0) params.set('labels', report.labels.join(','));
     return `https://github.com/${FEEDBACK_REPO}/issues/new?${params.toString().replace(/\+/g, '%20')}`;
   });

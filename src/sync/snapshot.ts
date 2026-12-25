@@ -139,6 +139,7 @@ function remoteContent(text: string): Content | 'unreadable' {
 export interface FetchedTexts {
   get(key: string, revision: string): string | undefined;
   set(key: string, revision: string, text: string): void;
+  drop(key: string): void;
   clear(): void;
 }
 
@@ -152,6 +153,7 @@ export function fetchedTexts(maxChars = MAX_FETCHED_CHARS): FetchedTexts {
     texts.delete(key);
   };
   return {
+    drop,
     get(key, revision) {
       const found = texts.get(key);
       return found?.revision === revision ? found.text : undefined;

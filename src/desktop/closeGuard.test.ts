@@ -118,6 +118,31 @@ describe('close guard: a close request', () => {
     expect(useCloseDialog.getState().step).toBe('closed');
   });
 
+  it('saved but not yet synced: closing sends it first, then closes, without asking', async () => {
+    const f = fakeBridge();
+    let waiting = false;
+    let tell = () => {};
+    let sent!: () => void;
+    const sync = {
+      waiting: () => waiting,
+      subscribe: (listener: () => void) => ((tell = listener), () => {}),
+      send: vi.fn(() => new Promise<void>((resolve) => (sent = resolve))),
+    };
+    stop = startCloseGuard(f.bridge, fakeStore(false).store, sync);
+    await tick();
+    waiting = true;
+    tell();
+    expect(f.calls.at(-1), 'Rust holds the close').toBe('unsaved true');
+    f.request();
+    await tick();
+    expect(sync.send).toHaveBeenCalledTimes(1);
+    expect(f.calls.at(-1)).toBe('ack');
+    expect(useCloseDialog.getState().step).toBe('closed');
+    sent();
+    await tick();
+    expect(f.calls.at(-1)).toBe('close');
+  });
+
   it('a second request while asking keeps the one dialog', async () => {
     const f = fakeBridge();
     stop = startCloseGuard(f.bridge, fakeStore(true).store);

@@ -117,6 +117,34 @@ a version heading is edited afterwards.
   again with no folders. It now leaves the file alone and tries again.
   <!-- zh: **開始畫面的資料夾檔案一時無法讀取時，資料夾不會消失。** 以往桌面版會當作沒有資料夾。現在會保留該檔案並稍後再試。 -->
 
+- **Encrypted cloud keeps going, and tells you what really happened.** It no longer waits for ever when Wi-Fi drops
+  without a word, and work in Settings → Storage can't get in the way of a sync. Your last changes are sent when you leave
+  the window or close the app, and a long spell of typing is saved to the cloud every few minutes. If the line drops
+  while you change your password, backup code or key, it finds out whether the change was made, instead of saying
+  "Nothing was changed". The notice now changes with the reason: full, signed out, or a new password needed.
+  <!-- zh: **加密雲端更可靠，並會如實說明情況。** Wi-Fi 突然中斷時，不會再無了期等候；在「設定 → 儲存位置」的操作亦不會影響同步。離開視窗或關閉程式時，會先傳送最後的修改；長時間不停輸入時，每隔數分鐘亦會儲存到雲端。更改密碼、備用復原碼或金鑰期間如斷線，會查明更改是否已完成，不會再誤稱「沒有任何改動」。提示亦會按原因更新，例如空間已滿、已登出或需要新密碼。 -->
+
+- **Adding a computer to Encrypted cloud is quicker and can be interrupted.** Each paper is downloaded once instead of
+  twice, and if the first sync is cut short it goes on from where it stopped while the app stays open. When your cloud
+  space is full, papers from your other computers still arrive.
+  <!-- zh: **加入新電腦到加密雲端更快，亦可中途停止。** 每份試卷只會下載一次，不再下載兩次；首次同步如中途停止，只要程式仍開啟，便會從停下之處繼續。雲端空間已滿時，仍可收到其他電腦的試卷。 -->
+
+- **A paper you delete forever stays deleted.** If you moved a paper to Trash and deleted it forever before the next sync,
+  it came back. Your other computers now move it to their Trash.
+  <!-- zh: **永久刪除的試卷不會再次出現。** 以往如把試卷移到垃圾桶並在下次同步前永久刪除，該試卷會重新出現。現在不會，其他電腦則會把它移到垃圾桶。 -->
+
+- **Encrypted cloud says so when it can't start.** If this computer's keychain refused the key when the app opened, syncing
+  stopped without a word until the next start. You now see why, with "Try again".
+  <!-- zh: **加密雲端未能啟動時會提示。** 以往如開啟程式時鑰匙圈拒絕提供金鑰，同步會停止而沒有任何提示。現在會說明原因，並可按「再試一次」。 -->
+
+- **A paper missing from the start screen is found again.** If the desktop app was cut off at the wrong moment, a paper
+  could stay on the disk but not in the list. The app now looks for such papers each time it starts.
+  <!-- zh: **找回在開始畫面消失的試卷。** 以往桌面版如在不適當的時刻中斷，試卷檔案可能仍在磁碟上，卻不在清單內。現在每次啟動都會檢查並重新列出這些試卷。 -->
+
+- **Small privacy fixes.** An email address typed in feedback is left out of a public GitHub report. "Forget" on an AI key
+  says so if the keychain kept the key. "Reset all" in the past paper bank's Arrange view asks first in the desktop app too.
+  <!-- zh: **私隱及其他小修正。** 在意見回饋輸入的電郵地址，不會寫入公開的 GitHub 報告。移除 AI key 時，如鑰匙圈未能移除，程式會提示。歷屆試題庫「排列」檢視的「全部還原」，在桌面版亦會先詢問。 -->
+
 - **What you type while an update installs is saved before the restart.** After "Restart to update", anything typed in the
   few seconds before the app closed could be lost. It is now saved first, and if it can't be saved the app stays open.
   <!-- zh: **安裝更新期間輸入的內容，會先儲存才重新啟動。** 以往按「重新啟動以更新」後，在程式關閉前數秒內輸入的內容可能會遺失。現在會先儲存；如無法儲存，程式會保持開啟。 -->

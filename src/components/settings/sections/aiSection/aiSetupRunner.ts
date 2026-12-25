@@ -29,7 +29,10 @@ export interface AiSetupDeps {
   listModels(config: ProviderConfig, signal: AbortSignal): Promise<ModelInfo[]>;
   readSecret(account: SecretAccount): Promise<SecretRead>;
   writeSecret(account: SecretAccount, value: string, opts: { remember: boolean }): Promise<SecretWrite>;
-  deleteSecret(account: SecretAccount): Promise<void>;
+  /** False: the keychain kept it. */
+  deleteSecret(account: SecretAccount): Promise<boolean | void>;
+  /** Something the teacher must know after the card has moved on. */
+  warn?(text: string): void;
   peekSecret(account: SecretAccount): { store: SecretStore; last4: string } | null;
   /** A provider's saved config (`resolveAiConfig`): its saved key, model and address. */
   resolveConfig(provider: ProviderId): Promise<AiConfigResult>;
@@ -213,14 +216,20 @@ export function createAiSetupRunner(deps: AiSetupDeps, initial: AiSetupState) {
       // "Forget all keys" leaves the DSEcon Mentor sign-in alone: Sign out is its own button.
       const gone = which === 'all' ? PROVIDER_IDS.filter((id) => presetFor(id).group !== 'hosted') : [which];
       gone.forEach(stopSavedTest);
-      await Promise.all(gone.map((id) => deps.deleteSecret(account(id))));
+      const deleted = await Promise.all(gone.map((id) => deps.deleteSecret(account(id))));
+      // Still in the keychain: its flag stays, so the card goes on showing it and it can be tried again.
+      const stuck = gone.filter((id, index) => deleted[index] === false && deps.readSettings().keychainSaved[id]);
+      if (stuck.length > 0) deps.warn?.(resolveMessages(AI_SECTION_MESSAGES, uiLanguage()).forgetRefused);
       // The key in use is gone and the teacher is signed in to DSEcon Mentor: the account
       // takes over, so AI keeps working (k-0527). The token never moves with a forget.
       const signedIn = deps.peekSecret(account('mentor')) !== null || deps.readSettings().keychainSaved.mentor === true;
       patch((s) => {
         const next = providerAfterForget(s, gone, signedIn);
         return {
-          keychainSaved: which === 'all' ? (s.keychainSaved.mentor ? { mentor: true } : {}) : withFlag(s.keychainSaved, which, false),
+          keychainSaved: {
+            ...(which === 'all' ? (s.keychainSaved.mentor ? { mentor: true } : {}) : withFlag(s.keychainSaved, which, false)),
+            ...Object.fromEntries(stuck.map((id) => [id, true])),
+          },
           ...(next ? { provider: next } : {}),
         };
       });

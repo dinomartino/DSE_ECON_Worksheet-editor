@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { installLocalStorage, localFeed } from '@/library/bankTestKit';
+import { purgedPapers } from './purged';
 import { createWorksheet } from '@/model/factories';
 import type { Worksheet } from '@/model/types';
 import { LocalStorageWorksheetStore, worksheetStore } from '.';
@@ -131,5 +132,22 @@ describe('withChangeFeed', () => {
     off();
     await worksheetStore.save(doc());
     expect(heard).toEqual([{ docId: worksheet.id, kind: 'saved' }, { kind: 'cleared' }]);
+  });
+
+  it('remembers what was deleted forever until the paper is saved again; never an id still live', async () => {
+    const { store } = fed();
+    const [one, two] = [doc(), doc()];
+    for (const each of [one, two]) {
+      await store.save(each);
+      await store.trash(each.id);
+    }
+    expect(purgedPapers.has(one.id)).toBe(false);
+    await store.purge(one.id);
+    await store.emptyTrash();
+    expect([purgedPapers.has(one.id), purgedPapers.has(two.id)]).toEqual([true, true]);
+    await store.save(one);
+    expect(purgedPapers.has(one.id)).toBe(false);
+    await store.purge(one.id);
+    expect(purgedPapers.has(one.id), 'live: only an old Trash row went').toBe(false);
   });
 });

@@ -189,6 +189,16 @@ describe('FileWorksheetStore', () => {
     expect((await store.list()).map((entry) => entry.id)).toEqual(['a', 'c']);
   });
 
+  it('lists a paper whose file is here but whose index row is not, once per start', async () => {
+    await new FileWorksheetStore().save(worksheet('a', '2024-01-01T00:00:00.000Z'));
+    await new FileWorksheetStore().save(worksheet('b', '2024-02-01T00:00:00.000Z'));
+    files.set(INDEX, JSON.stringify(JSON.parse(files.get(INDEX)!).filter((row: { id: string }) => row.id !== 'a')));
+    files.set(`${DIR}/broken.worksheet.json`, '{"id": "bro');
+    expect((await new FileWorksheetStore().list()).map((row) => row.id).sort()).toEqual(['a', 'b']);
+    expect(JSON.parse(files.get(INDEX)!)).toHaveLength(2);
+    expect(files.has(`${DIR}/broken.worksheet.json`)).toBe(true);
+  });
+
   it('rebuilds a missing index by scanning the directory', async () => {
     files.set(doc('a'), stringifyWorksheet(worksheet('a', '2024-01-01T00:00:00.000Z')));
     files.set(doc('b'), stringifyWorksheet(worksheet('b', '2025-01-01T00:00:00.000Z')));

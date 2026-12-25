@@ -1,3 +1,4 @@
+import { safeMentorUrl } from '@/ai/mentor';
 import { toHex } from '@/vault/bytes';
 import { sha256 } from '@/vault/kdf';
 import type { VaultCore } from './core';
@@ -348,10 +349,12 @@ export function createVaultApi(options: VaultApiOptions): VaultApi {
     },
     async confirmStart(action) {
       const b = await call('POST', '/vault/confirm', { body: { action } });
-      if (typeof b.token !== 'string' || typeof b.code !== 'string' || typeof b.url !== 'string') {
+      // It opens in the teacher's browser, to be signed in to: only ever a page of Mentor's.
+      const url = safeMentorUrl(b.url, options.api);
+      if (typeof b.token !== 'string' || typeof b.code !== 'string' || !url) {
         throw new VaultApiError(500, 'bad_answer');
       }
-      return { code: b.code, url: b.url, token: b.token, expiresAt: String(b.expiresAt ?? '') };
+      return { code: b.code, url, token: b.token, expiresAt: String(b.expiresAt ?? '') };
     },
     async confirmStatus(token) {
       const b = await call('GET', '/vault/confirm', { confirm: token });

@@ -344,7 +344,9 @@ class Executor {
         if (!this.report.conflicts.some((entry) => entry.copyId === action.copy.id)) {
           this.report.conflicts.push({ id: action.id, copyId: action.copy.id, name: action.copy.worksheet.name ?? '' });
         }
-        // This computer's version is safe in the copy; the id takes the remote's.
+        // This computer's version is safe in the copy; the id takes the remote's, read again: it goes
+        // over a version edited here, so not on the strength of an earlier read.
+        this.options.fetched?.drop(action.from.key);
         return this.pull(action.id, action.place, action.from, action.seen);
       }
       case 'purgeRemote': {

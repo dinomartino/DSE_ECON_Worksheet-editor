@@ -387,4 +387,12 @@ describe('a run goes only where the choice says (k-0527)', () => {
     expect(toGoogle(mentor)).toEqual([]);
     expect(toMentor(mentor).length).toBeGreaterThan(0);
   });
+
+  it('Sign out when the keychain will not give the sign-in: says where to end it', async () => {
+    const h = harness({});
+    h.deps.tokenUnread = async () => true;
+    const session = createMentorSession(h.deps);
+    await session.signOut();
+    expect(session.current()).toEqual({ kind: 'signedOut', revokeFailed: { accountUrl: MENTOR_BUY_URL } });
+  });
 });

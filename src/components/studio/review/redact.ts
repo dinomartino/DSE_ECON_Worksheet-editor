@@ -10,6 +10,7 @@ import { pictureId } from '../chat/chatPictures';
 const SECRETS: readonly RegExp[] = [
   /AIza[0-9A-Za-z_-]{20,}/g,
   /\bsk-(?:ant-|or-|proj-)?[0-9A-Za-z_-]{16,}/g,
+  /\bds[ml]_[0-9A-Za-z_-]{16,}/g,
   /\bBearer\s+[0-9A-Za-z._~+/=-]{8,}/gi,
   /\beyJ[0-9A-Za-z_-]{8,}\.[0-9A-Za-z_-]{8,}\.[0-9A-Za-z_-]{8,}/g,
   /([?&](?:key|api_key|apikey|token|access_token)=)[^&\s"']+/gi,

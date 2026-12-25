@@ -153,7 +153,8 @@ export function startCloseGuard(bridge: CloseBridge, store: GuardStore = useWork
     .onRequest(() => {
       void bridge.ack().catch(() => undefined);
       if (!unsaved(store.getState())) {
-        void sendLast(sync).then(() => bridge.answer(true)).catch(() => undefined);
+        if (sync.waiting()) void sendLast(sync).then(() => bridge.answer(true)).catch(() => undefined);
+        else void bridge.answer(true).catch(() => undefined);
         return;
       }
       // A second ⌘Q while the dialog is open: it is already asking.
