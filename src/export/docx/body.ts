@@ -1257,8 +1257,9 @@ const SOURCE_BODY_SHARE = 0.94;
 const SOURCE_CELL_MARGIN_TWIPS = 113;
 const SOURCE_CELL_MARGINS =
   '<w:tcMar>' +
-  `<w:top w:w="${SOURCE_CELL_MARGIN_TWIPS}" w:type="dxa"/><w:left w:w="${SOURCE_CELL_MARGIN_TWIPS}" w:type="dxa"/>` +
-  `<w:bottom w:w="${SOURCE_CELL_MARGIN_TWIPS}" w:type="dxa"/><w:right w:w="${SOURCE_CELL_MARGIN_TWIPS}" w:type="dxa"/>` +
+  // One template: the build's minifier drops the end of a constant one with another added after it
+  // (`scripts/check-minify.mjs`), and Word could not open the file.
+  `<w:top w:w="${SOURCE_CELL_MARGIN_TWIPS}" w:type="dxa"/><w:left w:w="${SOURCE_CELL_MARGIN_TWIPS}" w:type="dxa"/><w:bottom w:w="${SOURCE_CELL_MARGIN_TWIPS}" w:type="dxa"/><w:right w:w="${SOURCE_CELL_MARGIN_TWIPS}" w:type="dxa"/>` +
   '</w:tcMar>';
 
 /** A diagram: its pre-rendered PNG, emitted through the one picture path. */

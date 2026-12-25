@@ -88,6 +88,10 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **Word files of data-response questions open again.** A Word file with a framed Source in it was written with a fault
+  that can stop Word from opening it. Export the paper again to get a good file. PDFs and your saved papers were never affected.
+  <!-- zh: **資料回應題的 Word 檔案可正常開啟。** 以往含有加框資料的 Word 檔案有錯誤，可能令 Word 無法開啟。請重新匯出試卷，即可取得正常的檔案。PDF 及已儲存的試卷不受影響。 -->
+
 - **A paper that can't be saved is never lost when you leave it.** If saving failed (the disk was full, or a folder
   was busy) and you opened another paper, those edits were gone. Econ Studio now keeps them, says so, and
   offers "Try saving again" and "Go back to it"; closing the app asks first. It also tries again by itself while you
