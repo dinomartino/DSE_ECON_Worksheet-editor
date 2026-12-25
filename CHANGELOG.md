@@ -90,8 +90,9 @@ a version heading is edited afterwards.
 
 - **A paper that can't be saved is never lost when you leave it.** If saving failed (the disk was full, or a folder
   was busy) and you opened another paper, those edits were gone. Econ Studio now keeps them, says so, and
-  offers "Try saving again" and "Go back to it"; closing the app asks first. It also tries again by itself while you work. If the paper was changed some other way
-  meanwhile, both versions are kept. Going home from a paper that can't be saved now says why it stays open.
+  offers "Try saving again" and "Go back to it"; closing the app asks first. It also tries again by itself while you
+  work. If the paper was changed some other way meanwhile, both versions are kept. Going home from a paper that can't be
+  saved now says why it stays open.
   <!-- zh: **離開未能儲存的試卷，內容不會遺失。** 以往如儲存失敗（例如磁碟已滿或資料夾正被使用）而你開啟另一份試卷，該次修改便會遺失。現在 Econ Studio 會保留這些修改並提示你，可按「再試一次儲存」或「返回該試卷」；關閉程式前亦會先詢問。編輯期間程式亦會自動再試。如該試卷同時在其他地方有改動，兩個版本均會保留。如試卷未能儲存而你想返回主頁，程式現會說明試卷為何繼續開啟。 -->
 
 - **A paper that can't be shown no longer blanks the whole window.** You now get a short message with a way back to your
