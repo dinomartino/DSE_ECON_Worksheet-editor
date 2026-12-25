@@ -32,6 +32,7 @@ import { keepUnsaved, takeUnsaved, useUnsavedPapers, writeUnsavedPapers } from '
 import { HOST_MESSAGES } from './messages';
 
 const HELD_NOTICE = 'paper-not-saved';
+const STAY_NOTICE = 'paper-stays-open';
 
 /**
  * Client-only host for the editor.
@@ -366,6 +367,14 @@ export function EditorHost() {
       ],
     });
   }, [held, m]);
+  // "It stays open" is over once the paper is saved, or another one is on screen.
+  useEffect(
+    () =>
+      useWorksheetStore.subscribe((now, before) => {
+        if (before.dirty && !now.dirty) dismiss(STAY_NOTICE);
+      }),
+    [],
+  );
   // Web: closing the tab would lose it (the desktop app asks through the close guard).
   useEffect(() => {
     if (held.length === 0 || isDesktop()) return;
@@ -381,13 +390,20 @@ export function EditorHost() {
   const openPaperId = useWorksheetStore((s) => s.worksheet.id);
 
   const cameFromBank = useBankReturn((s) => s.saved !== null);
-  /** Before the editor goes: an AI run hands in what it has, then the paper is saved. */
-  const leavePaper = async () => {
+  /** Before the editor goes: an AI run hands in what it has, then the paper is saved. False, and said, when it can't be: it stays open. */
+  const leavePaper = async (): Promise<boolean> => {
     await settleAiRun();
-    await flushBeforeLeaving();
+    try {
+      await flushBeforeLeaving();
+      return true;
+    } catch {
+      const name = documentName(useWorksheetStore.getState().worksheet) ?? m.keptUntitled;
+      notify({ id: STAY_NOTICE, tone: 'error', body: m.staysOpen(name) });
+      return false;
+    }
   };
   const leave = async () => {
-    await leavePaper();
+    if (!(await leavePaper())) return;
     // Home the normal way forgets where the bank was.
     useBankReturn.getState().clear();
     setChosen(false);
@@ -401,7 +417,7 @@ export function EditorHost() {
   };
   // Back to the question bank: same flush, and the bank reads where it left off.
   const backToBank = async () => {
-    await leavePaper();
+    if (!(await leavePaper())) return;
     setChosen(false);
   };
   // The one leave that must not flush: the document on screen was just deleted.

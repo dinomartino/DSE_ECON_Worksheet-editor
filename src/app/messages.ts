@@ -13,6 +13,10 @@ export const HOST_MESSAGES = defineMessages({
     en: (name: string) => `The latest changes to “${name}” could not be saved. They are kept while the app stays open.`,
     zh: (name: string) => `未能儲存「${name}」的最新修改。在程式關閉前，這些修改會保留。`,
   },
+  staysOpen: {
+    en: (name: string) => `“${name}” could not be saved, so it stays open. Your changes are still here. Check that this computer has free space, then try again.`,
+    zh: (name: string) => `未能儲存「${name}」，因此試卷會繼續開啟，你的修改仍然保留。請確認這部電腦有足夠空間，然後再試。`,
+  },
   keptUntitled: { en: 'Untitled', zh: '未命名' },
   keptRetry: { en: 'Try saving again', zh: '再試一次儲存' },
   keptOpen: { en: 'Go back to it', zh: '返回該試卷' },
