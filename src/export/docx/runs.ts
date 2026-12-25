@@ -1,3 +1,4 @@
+import { plainValue } from '@/model/safeValues';
 import { hasFraction, textSegments } from '@/model/fraction';
 import { runLines } from '@/model/text';
 import type { BiText, FontPair, InlineRun, LanguageMode, RichText, TextFormat } from '@/model/types';
@@ -33,17 +34,17 @@ export interface RunOptions {
 
 export function runProperties(fonts: FontPair, options: RunOptions): string {
   const parts = [rFonts(fonts)];
-  if (options.styleId) parts.unshift(`<w:rStyle w:val="${options.styleId}"/>`);
+  if (options.styleId) parts.unshift(`<w:rStyle w:val="${plainValue(options.styleId)}"/>`);
   if (options.bold) parts.push('<w:b/>', '<w:bCs/>');
   if (options.italic) parts.push('<w:i/>', '<w:iCs/>');
   if (options.underline) parts.push('<w:u w:val="single"/>');
-  if (options.color) parts.push(`<w:color w:val="${options.color}"/>`);
+  if (options.color) parts.push(`<w:color w:val="${plainValue(options.color)}"/>`);
   if (options.fontSize !== undefined) {
     const halfPoints = Math.round(options.fontSize * 2);
     // `w:szCs` keeps complex-script runs the same size as Latin ones.
     parts.push(`<w:sz w:val="${halfPoints}"/>`, `<w:szCs w:val="${halfPoints}"/>`);
   }
-  if (options.vertAlign) parts.push(`<w:vertAlign w:val="${options.vertAlign}"/>`);
+  if (options.vertAlign) parts.push(`<w:vertAlign w:val="${plainValue(options.vertAlign)}"/>`);
   return `<w:rPr>${parts.join('')}</w:rPr>`;
 }
 

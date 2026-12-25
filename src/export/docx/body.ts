@@ -1,3 +1,4 @@
+import { plainValue } from '@/model/safeValues';
 import { hasFraction } from '@/model/fraction';
 import type {
   BiText,
@@ -624,7 +625,7 @@ function tableNodeXml(node: TableNode, context: BodyContext): string {
      * `left` writes nothing at all, being Word's own default, so a table nobody has
      * aligned exports byte-identically to what it did before alignment existed.
      */
-    (node.align !== 'left' ? `<w:jc w:val="${node.align}"/>` : '') +
+    (node.align !== 'left' ? `<w:jc w:val="${plainValue(node.align)}"/>` : '') +
     // Emitted only when the table is actually inset, so a full-width table's XML is
     // unchanged from before outer edges could be dragged.
     (tableIndent > 0 ? `<w:tblInd w:w="${tableIndent}" w:type="dxa"/>` : '') +
@@ -738,9 +739,9 @@ function tableNodeXml(node: TableNode, context: BodyContext): string {
           // `w:tcMar` in the `CT_TcPr` sequence. A covered continuation takes its merge's
           // fill, or Word paints the merged block's lower half white.
           const shading = mergedFrom ? mergedFrom.shading : cell.shading;
-          if (shading) props.push(`<w:shd w:val="clear" w:color="auto" w:fill="${shading}"/>`);
+          if (shading) props.push(`<w:shd w:val="clear" w:color="auto" w:fill="${plainValue(shading)}"/>`);
           props.push(cellMargins(cell.padding));
-          props.push(`<w:vAlign w:val="${cell.vAlign ?? 'center'}"/>`);
+          props.push(`<w:vAlign w:val="${plainValue(cell.vAlign ?? 'center')}"/>`);
 
           const runs = coveredVertically
             ? ''
@@ -957,7 +958,7 @@ function pictureXml(
     // property on the drawing itself. Centre is the default rather than `left` because
     // every figure in the reference papers is centred; `align` only records a teacher
     // who chose otherwise, so untouched documents keep exporting exactly as before.
-    `<w:jc w:val="${node.align ?? 'center'}"/>` +
+    `<w:jc w:val="${plainValue(node.align ?? 'center')}"/>` +
     '</w:pPr>' +
     `<w:r>${drawing}</w:r>` +
     '</w:p>';

@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { documentName } from '@/model/text';
 import type { Worksheet } from '@/model/types';
 import { isDesktop } from '@/platform';
+import { useUnsavedPapers } from '@/store/unsavedPapers';
 import { useWorksheetStore } from '@/store/worksheetStore';
 
 /**
@@ -65,6 +66,32 @@ export interface GuardStore {
   getState(): GuardState;
   subscribe(listener: (state: GuardState) => void): () => void;
   setState(patch: { dirty: false }): void;
+}
+
+/**
+ * What closing the app could lose: the open paper's unsaved edits, only while the editor shows
+ * it (the store keeps the last paper after going home, and asking about that one wrote an old copy
+ * over a newer), and any paper held because its save failed (`unsavedPapers.ts`).
+ */
+export function closingStore(isEditorOpen: () => boolean): GuardStore {
+  const getState = (): GuardState => {
+    const { dirty, readOnly, worksheet } = useWorksheetStore.getState();
+    if (dirty && !readOnly && isEditorOpen()) return { dirty, readOnly, worksheet };
+    const [held] = useUnsavedPapers.getState().papers;
+    return held ? { dirty: true, readOnly: false, worksheet: held } : { dirty: false, readOnly, worksheet };
+  };
+  return {
+    getState,
+    subscribe: (listener) => {
+      const tell = () => listener(getState());
+      const stops = [useWorksheetStore.subscribe(tell), useUnsavedPapers.subscribe(tell)];
+      return () => stops.forEach((stop) => stop());
+    },
+    setState: (patch) => {
+      useWorksheetStore.setState(patch);
+      useUnsavedPapers.setState({ papers: [] });
+    },
+  };
 }
 
 let active: { bridge: CloseBridge; store: GuardStore } | undefined;
@@ -159,14 +186,16 @@ export function cancelClose(): void {
 }
 
 /** Start the guard in the desktop app (`EditorHost`); nothing on the web. */
-export function useCloseGuard(): void {
+export function useCloseGuard(isEditorOpen: () => boolean): void {
+  // The latest one, so the guard is not restarted by a render.
+  const isOpen = useRef(isEditorOpen);
   useEffect(() => {
     if (!isDesktop()) return;
     let stop: (() => void) | undefined;
     let left = false;
     void tauriCloseBridge()
       .then((bridge) => {
-        if (!left) stop = startCloseGuard(bridge);
+        if (!left) stop = startCloseGuard(bridge, closingStore(() => isOpen.current()));
       })
       .catch(() => undefined);
     return () => {

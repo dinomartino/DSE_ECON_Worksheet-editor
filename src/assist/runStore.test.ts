@@ -6,7 +6,7 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { withFlow } from '@/test/fixtures';
 import { openAi, useAiMenu } from './menuStore';
 import { registerVerb, resetVerbsForTest } from './registry';
-import { resetAiRunForTest, useAiRun } from './runStore';
+import { resetAiRunForTest, settleAiRun, useAiRun } from './runStore';
 import type { AiVerb, VerbContext, VerbIO, VerbOutcome } from './types';
 
 const item = (id: string) => ({ id, tone: 'inserted' as const, where: id, notes: [] });
@@ -368,5 +368,36 @@ describe('useAiMenu', () => {
     expect(useAiMenu.getState().open?.scopeLabel).toBe('Everything');
     useAiMenu.getState().close();
     expect(useAiMenu.getState().open).toBeNull();
+  });
+});
+
+describe('settleAiRun', () => {
+  beforeEach(() => {
+    resetVerbsForTest();
+    resetAiRunForTest();
+    useWorksheetStore.getState().replaceWorksheet(createWorksheet());
+  });
+  afterEach(() => resetAiRunForTest());
+
+  it('stops the run and waits for what it had finished to land, so leaving saves it', async () => {
+    registerVerb(
+      fakeVerb('t.fill', async (_ctx, io) => {
+        await new Promise<void>((resolve) => io.signal.addEventListener('abort', () => setTimeout(resolve, 5)));
+        useWorksheetStore.getState().updateWorksheet({ name: 'Filled' });
+        return { kind: 'nothing', summary: 'Stopped' };
+      }),
+    );
+    void useAiRun.getState().startVerb('t.fill');
+    expect(useAiRun.getState().phase.kind).toBe('running');
+    await settleAiRun();
+    expect(useWorksheetStore.getState().worksheet.name).toBe('Filled');
+    expect(useAiRun.getState().phase.kind).toBe('idle');
+  });
+
+  it('does not keep the teacher waiting for a run that never answers', async () => {
+    registerVerb(fakeVerb('t.stuck', () => new Promise(() => undefined)));
+    void useAiRun.getState().startVerb('t.stuck');
+    await settleAiRun(10);
+    expect(useAiRun.getState().phase.kind).toBe('running');
   });
 });

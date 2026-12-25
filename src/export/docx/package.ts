@@ -1,6 +1,7 @@
+import { plainValue } from '@/model/safeValues';
 import JSZip from 'jszip';
 import type { FontPair } from '@/model/types';
-import { XML_DECL } from './xml';
+import { escapeXml, XML_DECL } from './xml';
 import { DEFAULT_TAB_STOP_TWIPS } from '@/model/tabStops';
 import type { ExportOrigin } from '@/export/origin';
 import {
@@ -230,7 +231,7 @@ export function buildSettingsXml(options: { justified?: boolean } = {}): string 
 
 export function buildFontTableXml(fonts: FontPair): string {
   const font = (name: string) =>
-    `<w:font w:name="${name}"><w:pitch w:val="variable"/><w:charset w:val="00"/></w:font>`;
+    `<w:font w:name="${escapeXml(name)}"><w:pitch w:val="variable"/><w:charset w:val="00"/></w:font>`;
   const unique = [...new Set([fonts.latin, fonts.eastAsia])];
   return (
     XML_DECL +
@@ -415,8 +416,8 @@ export function pageGeometryXml(
     `<w:pgSz w:w="${options.pageWidth}" w:h="${options.pageHeight}"` +
     (options.landscape ? ' w:orient="landscape"' : '') +
     '/>' +
-    `<w:pgMar w:top="${options.margins.top}" w:right="${options.margins.right}" ` +
-    `w:bottom="${options.margins.bottom}" w:left="${options.margins.left}" ` +
+    `<w:pgMar w:top="${plainValue(options.margins.top)}" w:right="${plainValue(options.margins.right)}" ` +
+    `w:bottom="${plainValue(options.margins.bottom)}" w:left="${plainValue(options.margins.left)}" ` +
     // Derived from the band heights so a tall header sits in the margin rather than
     // pushing the body text down the page (§ `headerFooterOffsets`). These were both a
     // hardcoded 720, which is what made adding a header cost content space.

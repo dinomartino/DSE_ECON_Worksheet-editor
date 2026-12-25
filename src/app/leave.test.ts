@@ -2,10 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createWorksheet } from '@/model/factories';
 import type { Worksheet } from '@/model/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
-import { clearSavedDocuments, flushBeforeLeaving } from './EditorHost';
+import { takeUnsaved, useUnsavedPapers, writeUnsavedPapers } from '@/store/unsavedPapers';
+import { clearSavedDocuments, flushBeforeLeaving, openDocument } from './EditorHost';
 
 const initial = useWorksheetStore.getState();
-afterEach(() => useWorksheetStore.setState(initial, true));
+afterEach(() => {
+  useWorksheetStore.setState(initial, true);
+  useUnsavedPapers.setState({ papers: [] });
+});
 
 const edit = (name: string) => useWorksheetStore.getState().updateWorksheet({ name });
 
@@ -80,6 +84,70 @@ describe('Clear saved documents leaves without saving', () => {
     useWorksheetStore.getState().replaceWorksheet(createWorksheet());
     edit('Quiz');
     await expect(clearSavedDocuments(() => Promise.reject(new Error('locked')))).rejects.toThrow('locked');
+    expect(useWorksheetStore.getState().dirty).toBe(true);
+  });
+});
+
+describe('opening another paper when the open one cannot be saved', () => {
+  /** A disk that refuses the ids in `refused`. */
+  const disk = () => {
+    const docs = new Map<string, Worksheet>();
+    const refused = new Set<string>();
+    const store = {
+      load: async (id: string) => docs.get(id),
+      save: async (w: Worksheet) => {
+        if (refused.has(w.id)) throw new Error('disk full');
+        docs.set(w.id, w);
+      },
+    };
+    return { docs, refused, store };
+  };
+
+  it('holds its edits, writes them later, and gives them back when it is opened again', async () => {
+    const { docs, refused, store } = disk();
+    const first = createWorksheet();
+    await store.save(first);
+    useWorksheetStore.getState().replaceWorksheet(first);
+    edit('Typed and not saved');
+    refused.add(first.id);
+
+    const second = createWorksheet();
+    await openDocument(second, true, () => undefined, store).catch(() => undefined);
+    expect(useWorksheetStore.getState().worksheet.id).toBe(second.id);
+    expect(docs.get(first.id)?.name).toBeUndefined();
+    expect(useUnsavedPapers.getState().papers.map((w) => w.name)).toEqual(['Typed and not saved']);
+
+    // Still refused: it stays held.
+    await expect(writeUnsavedPapers(store.save)).rejects.toThrow('disk full');
+    expect(useUnsavedPapers.getState().papers).toHaveLength(1);
+
+    // The stored, older copy is what the list hands over; the held edits are what opens.
+    await openDocument(first, true, () => undefined, store).catch(() => undefined);
+    expect(useWorksheetStore.getState().worksheet.name).toBe('Typed and not saved');
+    expect(useWorksheetStore.getState().dirty).toBe(true);
+    expect(takeUnsaved(first.id)).toBeUndefined();
+
+    refused.clear();
+    await flushBeforeLeaving(store.save);
+    expect(docs.get(first.id)?.name).toBe('Typed and not saved');
+  });
+
+  it('writes a held paper once the disk takes it again', async () => {
+    const { docs, refused, store } = disk();
+    const first = { ...createWorksheet(), name: 'Held' };
+    refused.add(first.id);
+    useUnsavedPapers.setState({ papers: [first] });
+    refused.clear();
+    await writeUnsavedPapers(store.save);
+    expect(docs.get(first.id)?.name).toBe('Held');
+    expect(useUnsavedPapers.getState().papers).toEqual([]);
+  });
+
+  it('leaves a new paper unsaved, so it is tried again, when its first save fails', async () => {
+    const { refused, store } = disk();
+    const paper = createWorksheet();
+    refused.add(paper.id);
+    await expect(openDocument(paper, false, () => undefined, store)).rejects.toThrow('disk full');
     expect(useWorksheetStore.getState().dirty).toBe(true);
   });
 });

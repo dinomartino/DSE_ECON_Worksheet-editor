@@ -1,3 +1,4 @@
+import { plainValue } from '@/model/safeValues';
 import { plain, runLines } from '@/model/text';
 import { figureLabelIndent, withLabelsAtFigure } from '@/render/figureLabel';
 import { hasFraction, linearFraction, textSegments } from '@/model/fraction';
@@ -84,8 +85,8 @@ function runHtml(runItem: InlineRun): string {
   // backend — pasting into Word must carry the same per-run formatting the
   // exported file would.
   const styles: string[] = [];
-  if (runItem.fontSize !== undefined) styles.push(`font-size:${runItem.fontSize}pt;`);
-  if (runItem.color) styles.push(`color:#${runItem.color};`);
+  if (runItem.fontSize !== undefined) styles.push(`font-size:${plainValue(runItem.fontSize)}pt;`);
+  if (runItem.color) styles.push(`color:#${plainValue(runItem.color)};`);
   if (runItem.fonts) {
     styles.push(`font-family:${cssFontFamilies(runItem.fonts, "'", ',')};`);
   }
@@ -177,15 +178,15 @@ const CSS_LEADER: Record<TabLeader, string> = { dot: 'dotted', hyphen: 'dashed',
 export function formatCss(format: TextFormat | undefined): string {
   if (!format) return '';
   const parts: string[] = [];
-  if (format.fontSize !== undefined) parts.push(`font-size:${format.fontSize}pt;`);
+  if (format.fontSize !== undefined) parts.push(`font-size:${plainValue(format.fontSize)}pt;`);
   if (format.bold !== undefined) parts.push(`font-weight:${format.bold ? 'bold' : 'normal'};`);
   if (format.italic !== undefined) parts.push(`font-style:${format.italic ? 'italic' : 'normal'};`);
   if (format.underline !== undefined)
     parts.push(`text-decoration:${format.underline ? 'underline' : 'none'};`);
-  if (format.align) parts.push(`text-align:${format.align};`);
-  if (format.color) parts.push(`color:#${format.color};`);
-  if (format.spaceBefore !== undefined) parts.push(`margin-top:${format.spaceBefore}pt;`);
-  if (format.spaceAfter !== undefined) parts.push(`margin-bottom:${format.spaceAfter}pt;`);
+  if (format.align) parts.push(`text-align:${plainValue(format.align)};`);
+  if (format.color) parts.push(`color:#${plainValue(format.color)};`);
+  if (format.spaceBefore !== undefined) parts.push(`margin-top:${plainValue(format.spaceBefore)}pt;`);
+  if (format.spaceAfter !== undefined) parts.push(`margin-bottom:${plainValue(format.spaceAfter)}pt;`);
   if (format.fonts) parts.push(`font-family:${cssFontFamilies(format.fonts, "'", ',')},serif;`);
   const stops = cleanTabStops(format.tabStops);
   if (stops.length) {
@@ -317,20 +318,20 @@ function nodeHtml(
                   `${rule} calc(50% - 0.5px),${rule} calc(50% + 0.5px),transparent calc(50% + 0.5px));`
                 : '') +
               // A teacher's grey fill (`TableCell.shading`), as `w:shd` writes it.
-              (cell.shading ? `background-color:#${cell.shading};` : '') +
+              (cell.shading ? `background-color:#${plainValue(cell.shading)};` : '') +
               // `CellAlign` wins over a stored `format.align`, as `cellParagraph` writes it.
-              `text-align:${cell.align};${cell.vAlign ? `vertical-align:${cell.vAlign};` : ''}` +
+              `text-align:${plainValue(cell.align)};${cell.vAlign ? `vertical-align:${plainValue(cell.vAlign)};` : ''}` +
               // The cell's own colour, set below, wins over the answer's.
               (node.inAnswer && !cell.format?.color ? `color:${ANSWER_COLOUR_TOKEN};` : '') +
               formatCss(cell.format && { ...cell.format, align: undefined });
             const span =
-              (cell.colSpan > 1 ? ` colspan="${cell.colSpan}"` : '') +
-              (cell.rowSpan > 1 ? ` rowspan="${cell.rowSpan}"` : '');
+              (cell.colSpan > 1 ? ` colspan="${plainValue(cell.colSpan)}"` : '') +
+              (cell.rowSpan > 1 ? ` rowspan="${plainValue(cell.rowSpan)}"` : '');
             // A picture inside the cell prints under its words, centred — the boxed
             // stimulus that frames an extract and a photograph together.
             const cellImage = cell.image
-              ? `<p style="text-align:center;margin:0"><img src="${cell.image.src}" ` +
-                `width="${cell.image.widthPx}" height="${cell.image.heightPx}" ` +
+              ? `<p style="text-align:center;margin:0"><img src="${escapeHtml(cell.image.src)}" ` +
+                `width="${plainValue(cell.image.widthPx)}" height="${plainValue(cell.image.heightPx)}" ` +
                 `alt="${escapeHtml(plain(cell.image.altText.en) || plain(cell.image.altText.zh) || 'Image')}"/></p>`
               : '';
             // A diagram's number at its picture's upper-left corner (k-0555, § `TableNodeCell.labelAtImage`):
@@ -445,8 +446,8 @@ function nodeHtml(
     // A data: URI survives the paste into Word as an embedded image.
     const alt = escapeHtml(plain(node.altText.en) || plain(node.altText.zh) || 'Image');
     const picture =
-      `<p style="text-align:${node.align}"><img src="${src}" width="${node.widthPx}" ` +
-      `height="${node.heightPx}" alt="${alt}"/></p>`;
+      `<p style="text-align:${plainValue(node.align)}"><img src="${escapeHtml(src)}" width="${plainValue(node.widthPx)}" ` +
+      `height="${plainValue(node.heightPx)}" alt="${alt}"/></p>`;
 
     // Only a picture has a caption beside it. A diagram's words are drawn inside its own
     // PNG, so it pastes as the image alone — there is nothing here that could arrive in
@@ -659,7 +660,7 @@ function columnsHtml(
 
 /** The paste font, at the document's body size (11pt, the QAB's 10pt), as on the page. */
 function fontCss(worksheet: Worksheet): string {
-  return `font-family:${cssFontFamilies(worksheet.fonts, "'", ',')},serif;font-size:${worksheet.baseFontSize ?? 11}pt;`;
+  return `font-family:${cssFontFamilies(worksheet.fonts, "'", ',')},serif;font-size:${plainValue(worksheet.baseFontSize ?? 11)}pt;`;
 }
 
 /** The whole worksheet as clipboard HTML: the start screen's thumbnail lays it out. */

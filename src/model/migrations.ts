@@ -4,6 +4,7 @@ import { normalizeCoverageReports } from './coverageReports';
 import { normalizeExamResults } from './examResults';
 import { foldLegacyCellJustify } from './legacyCellJustify';
 import { withGridFallbacks } from './figureGridFallback';
+import { withSafeValues } from './safeValues';
 import type { Worksheet } from './types';
 
 /**
@@ -214,7 +215,8 @@ export function migrate(input: unknown): Worksheet {
   }
   worksheet.__unknown = Object.keys(unknown).length > 0 ? unknown : undefined;
 
-  return normalize(worksheet);
+  // Values of the wrong type or form go here, before anything draws them (§ safeValues).
+  return normalize(withSafeValues(worksheet));
 }
 
 /**

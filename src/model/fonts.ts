@@ -15,7 +15,7 @@ const EAST_ASIA_FALLBACKS: Record<string, readonly string[]> = {
 
 /** The East-Asian face followed by its browser stand-ins, most specific first. */
 export function eastAsiaFamilies(eastAsia: string): readonly string[] {
-  return [eastAsia, ...(EAST_ASIA_FALLBACKS[eastAsia] ?? [])];
+  return [eastAsia, ...(Object.hasOwn(EAST_ASIA_FALLBACKS, eastAsia) ? EAST_ASIA_FALLBACKS[eastAsia] : [])];
 }
 
 /**
@@ -25,7 +25,8 @@ export function eastAsiaFamilies(eastAsia: string): readonly string[] {
  */
 export function cssFontFamilies(fonts: FontPair, quote = "'", sep = ', '): string {
   return [fonts.latin, ...eastAsiaFamilies(fonts.eastAsia)]
-    .map((name) => `${quote}${name}${quote}`)
+    // A name can't end the quoted string, or the attribute, it is put in.
+    .map((name) => `${quote}${String(name).replace(/["'<>;{}\\]/g, '')}${quote}`)
     .join(sep);
 }
 

@@ -6,9 +6,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWorksheet } from '@/model/factories';
 import type { Worksheet } from '@/model/types';
+import { useUnsavedPapers } from '@/store/unsavedPapers';
+import { useWorksheetStore } from '@/store/worksheetStore';
 import {
   cancelClose,
   closeWithoutSaving,
+  closingStore,
   saveAndClose,
   startCloseGuard,
   useCloseDialog,
@@ -194,5 +197,32 @@ describe('close guard: Save / Don\'t Save / Cancel', () => {
     await saving;
     expect(f.calls.filter((c) => c === 'close' || c === 'stay')).toEqual(['close']);
     expect(f.store.getState().dirty).toBe(true);
+  });
+});
+
+describe('what closing asks about', () => {
+  const initial = useWorksheetStore.getState();
+  afterEach(() => {
+    useWorksheetStore.setState(initial, true);
+    useUnsavedPapers.setState({ papers: [] });
+  });
+
+  it('is the open paper only while the editor shows it, and any paper held because its save failed', () => {
+    let open = true;
+    const store = closingStore(() => open);
+    useWorksheetStore.setState({ dirty: true, readOnly: false });
+    expect(store.getState().dirty).toBe(true);
+    // Home: the store still holds the last paper, and an old copy of it must not be offered.
+    open = false;
+    expect(store.getState().dirty).toBe(false);
+
+    const heard = vi.fn();
+    const stop = store.subscribe(heard);
+    const held = { ...createWorksheet(), name: 'Held' };
+    useUnsavedPapers.setState({ papers: [held] });
+    expect(heard).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: true, worksheet: held }));
+    store.setState({ dirty: false });
+    expect(store.getState().dirty).toBe(false);
+    stop();
   });
 });
