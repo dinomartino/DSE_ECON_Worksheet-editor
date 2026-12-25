@@ -58,6 +58,7 @@ export const AI_UI_MESSAGES = defineMessages({
     en: 'No API key? Sign in with DSEcon Mentor and pay only for what you use. New accounts get free trial credits.',
     zh: '沒有 API key？以 DSEcon Mentor 登入，按用量付費。新帳戶可獲免費試用點數。',
   },
+  orOtherKey: { en: 'Or set up another key:', zh: '或設定另一個 API key：' },
   orOwnKey: { en: 'Or use your own API key:', zh: '或使用你自己的 API key：' },
   // Before a run on the DSEcon Mentor account (k-0519, E4).
   creditsAbout: {

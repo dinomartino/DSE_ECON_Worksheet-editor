@@ -90,6 +90,14 @@ a version heading is edited afterwards.
 
 ### Changed
 
+- **A new Custom AI address asks for its own key.** If you change the server address of your Custom AI, the key saved for
+  the old address is never sent to the new one. Paste the new address's key, or change the address back to use the saved one.
+  <!-- zh: **更改自訂 AI 的位址後，會要求新的 API key。** 更改自訂 AI 的伺服器位址後，為舊位址儲存的 API key 不會傳送到新位址。請貼上新位址的 API key，或改回原來的位址以繼續使用已儲存的 API key。 -->
+
+- **AI asks before it uses your own paid key.** When DSEcon Mentor ends your sign-in, AI used to move to your own saved key
+  by itself. Now it waits: sign in again, or choose your own key. Signing out yourself works as before.
+  <!-- zh: **使用你自己的收費 API key 前，AI 會先詢問。** 以往 DSEcon Mentor 結束你的登入後，AI 會自行改用你已儲存的 API key。現在會先等待：你可重新登入，或選擇使用自己的 API key。自行登出的做法不變。 -->
+
 - **Settings → AI says more fully what is sent to AI services.** It now names pictures as well as text, covers every AI
   feature and not only translation, and says that DSEcon Mentor credits also send some text to TypeSafe when you tag
   topics or use the AI chat. What the app sends has not changed, only the words that describe it.

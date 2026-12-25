@@ -152,6 +152,14 @@ describe('the AI section state', () => {
     expect(savedKeys(settings({ keychainSaved: { qwen: true } }), web, () => null)).toEqual([]);
   });
 
+  it('a Custom key kept for another address: still listed, to forget, and its card asks for a key (k-1109)', () => {
+    const s = settings({ provider: 'custom', baseUrls: { custom: 'https://b.example/v1' }, customHost: 'https://a.example' });
+    const peek = { store: 'session', last4: '1234' } as const;
+    expect(savedKeys(s, web, (p) => (p === 'custom' ? peek : null))).toEqual([{ provider: 'custom', ...peek, heldFor: 'https://a.example' }]);
+    expect(cardState(s, web, 'custom', peek)).toMatchObject({ key: { kind: 'none' }, heldFor: 'https://a.example' });
+    expect(cardState(s, web, 'custom', null).heldFor).toBeUndefined();
+  });
+
   it('keeps model and base URL per provider', () => {
     const s = settings({ models: { gemini: 'gemini-3.8-flash', custom: 'mine' }, baseUrls: { custom: 'https://ai.example.org/v1' } });
     let state = initialAiSetup(s, web, undefined, noPeek);

@@ -3,6 +3,7 @@ import type { AiErrorInfo } from '@/ai/types';
 import type { ReviewItem } from '@/assist/types';
 import { openExternal } from '@/platform';
 import { errorActions, errorNote, runErrorAction } from './errorActions';
+import { unresolvedErrorInfo } from '@/ai/errors';
 
 vi.mock('@/platform', async (actual) => ({ ...(await actual<object>()), openExternal: vi.fn(async () => {}) }));
 import { markTones } from './pageMarks';
@@ -127,6 +128,39 @@ describe('Not enough credits → Use my own key (k-0527)', () => {
       expect(openSettings).toHaveBeenCalledWith(expect.objectContaining({ section: 'ai', focus: 'ownKey' }));
     } finally {
       openSettings.mockRestore();
+      appSettings.write(AI_SETTINGS, { provider: 'gemini' });
+    }
+  });
+});
+
+describe('Signed out of DSEcon Mentor → ask before the own key (k-1109)', () => {
+  const ended = unresolvedErrorInfo({ provider: 'mentor', reason: 'noKey' });
+
+  it('no key on the account is a sign-in that ended; anything else is still "set up a provider"', () => {
+    expect(ended).toMatchObject({ kind: 'signedOut', provider: 'mentor' });
+    expect(unresolvedErrorInfo({ provider: 'mentor', reason: 'secretError' }).kind).toBe('notConfigured');
+    expect(unresolvedErrorInfo({ provider: 'gemini', reason: 'noKey' }).kind).toBe('notConfigured');
+  });
+
+  it('offers Sign in and the saved own key, says who may charge, and switches only on the press', async () => {
+    const { appSettings } = await import('@/settings/store');
+    const { AI_SETTINGS } = await import('@/settings/aiSettings');
+    const { writeSecret, deleteSecret } = await import('@/platform/secrets');
+    const { copyMessages } = await import('@/components/translate/text');
+    appSettings.write(AI_SETTINGS, { provider: 'mentor' });
+    expect(errorActions(ended).map((a) => a.kind)).toEqual(['signIn']);
+    expect(errorNote(ended)).toBeUndefined();
+    await writeSecret('ai:gemini', 'AIzaSyTESTKEY000000000000007Qx4', { remember: false });
+    try {
+      expect(errorActions(ended).map((a) => a.kind)).toEqual(['signIn', 'useOwnKey']);
+      expect(errorNote(ended)).toBe(copyMessages().ownKeyPaidNote('Gemini'));
+      expect(appSettings.read(AI_SETTINGS).provider).toBe('mentor');
+      const retry = vi.fn();
+      runErrorAction(errorActions(ended)[1], ended, { retry, dismiss: () => {} });
+      expect(appSettings.read(AI_SETTINGS).provider).toBe('gemini');
+      expect(retry).toHaveBeenCalledTimes(1);
+    } finally {
+      await deleteSecret('ai:gemini');
       appSettings.write(AI_SETTINGS, { provider: 'gemini' });
     }
   });

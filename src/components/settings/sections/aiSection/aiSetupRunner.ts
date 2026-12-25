@@ -1,7 +1,7 @@
 import { presetFor } from '@/ai/providers';
 import { PROVIDER_IDS, type ConnectionTest, type ModelInfo, type ProviderConfig, type ProviderId } from '@/ai/types';
 import type { SecretAccount, SecretError, SecretRead, SecretStore, SecretWrite } from '@/platform/secrets';
-import { AI_SETTINGS, lightModelFor, providerChoice, type AiConfigResult, type AiSettings } from '@/settings/aiSettings';
+import { AI_SETTINGS, keyHeldFor, lightModelFor, providerChoice, serviceOf, type AiConfigResult, type AiSettings } from '@/settings/aiSettings';
 import { providerAfterForget } from '@/settings/aiChoice';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
@@ -88,8 +88,11 @@ export function createAiSetupRunner(deps: AiSetupDeps, initial: AiSetupState) {
     if (error.kind !== 'invalid' && shown(p)) send({ type: 'keychainError', kind: error.kind });
   };
 
-  /** Saves the key under `p`, and commits `p` if its card is still shown. True when both. */
-  const persistKey = async (p: ProviderId, key: string, remember: boolean): Promise<boolean> => {
+  /** Custom: the service a key saved now belongs to; nothing for a provider whose address is its own. */
+  const belongsTo = (p: ProviderId, address: string): Partial<AiSettings> => (p === 'custom' ? { customHost: serviceOf(address) ?? '' } : {});
+
+  /** Saves the key under `p`, for `address`, and commits `p` if its card is still shown. True when both. */
+  const persistKey = async (p: ProviderId, key: string, remember: boolean, address: string): Promise<boolean> => {
     const written = await deps.writeSecret(account(p), key, { remember });
     if (!written.ok) {
       report(p, written.error);
@@ -99,12 +102,26 @@ export function createAiSetupRunner(deps: AiSetupDeps, initial: AiSetupState) {
     patch((s) => ({
       keychainSaved: withFlag(s.keychainSaved, p, written.store === 'keychain'),
       ...(commit ? { provider: p } : {}),
+      ...belongsTo(p, address),
     }));
-    if (commit) send({ type: 'saved', store: written.store, last4: key.slice(-4) });
+    if (commit) {
+      send({ type: 'saved', store: written.store, last4: key.slice(-4) });
+      // The address was changed while it was tested or saved: the key stays the first one's.
+      showAddressKey(p, false);
+    }
     // A new key: its status is this card's test, if it just ran; otherwise untested.
     const tested = commit && (state.test.kind === 'ok' || state.test.kind === 'error');
     send({ type: 'savedTest', provider: p, test: tested ? state.test : { kind: 'idle' } });
     return commit;
+  };
+
+  const hasSavedKey = (p: ProviderId) => deps.peekSecret(account(p)) !== null || deps.readSettings().keychainSaved[p] === true;
+
+  /** Custom: the open card shows what its saved key is worth at the address in use. */
+  const showAddressKey = (p: ProviderId, moved: boolean): void => {
+    if (p !== 'custom' || !shown(p)) return;
+    const { key, heldFor } = cardState(deps.readSettings(), deps.env, p, deps.peekSecret(account(p)));
+    if (moved || heldFor !== state.heldFor) send({ type: 'addressKey', key, ...(heldFor ? { heldFor } : {}) });
   };
 
   /** Remember toggled: move an already-saved key to the matching store. */
@@ -116,7 +133,7 @@ export function createAiSetupRunner(deps: AiSetupDeps, initial: AiSetupState) {
     const written = await deps.writeSecret(account(p), read.value, { remember });
     if (!written.ok) return report(p, written.error);
     patch((s) => ({ keychainSaved: withFlag(s.keychainSaved, p, written.store === 'keychain') }));
-    if (shown(p)) send({ type: 'saved', store: written.store, last4: read.value.slice(-4) });
+    if (shown(p) && !keyHeldFor(deps.readSettings(), p)) send({ type: 'saved', store: written.store, last4: read.value.slice(-4) });
   };
 
   /**
@@ -131,13 +148,14 @@ export function createAiSetupRunner(deps: AiSetupDeps, initial: AiSetupState) {
     testing?.abort();
     const abort = (testing = new AbortController());
     const lightModel = lightModelFor(deps.readSettings(), p);
-    const config: ProviderConfig = { provider: p, apiKey: key || null, model: next.model, baseUrl: baseUrlFor(next), ...(lightModel ? { lightModel } : {}) };
+    const address = baseUrlFor(next);
+    const config: ProviderConfig = { provider: p, apiKey: key || null, model: next.model, baseUrl: address, ...(lightModel ? { lightModel } : {}) };
     const result = await deps.testConnection(config, abort.signal);
     if (abort.signal.aborted || !shown(p)) return false;
     testing = null;
     send({ type: 'testFinished', result });
     if (!shouldSaveAfterTest(result) || (opts.requireOk && !result.ok)) return false;
-    if (key) return persistKey(p, key, state.remember);
+    if (key) return persistKey(p, key, state.remember, address);
     patch(() => ({ provider: p }));
     return result.ok;
   };
@@ -187,20 +205,20 @@ export function createAiSetupRunner(deps: AiSetupDeps, initial: AiSetupState) {
     saveWithoutTesting(): Promise<boolean> {
       const { provider: p, remember } = state;
       const key = draftOf(state);
-      if (key) return persistKey(p, key, remember);
+      if (key) return persistKey(p, key, remember, baseUrlFor(state));
       patch(() => ({ provider: p }));
       return Promise.resolve(true);
     },
     useForSession(): Promise<boolean> {
       send({ type: 'useForSession' });
       const key = draftOf(state);
-      return key ? persistKey(state.provider, key, false) : Promise.resolve(false);
+      return key ? persistKey(state.provider, key, false, baseUrlFor(state)) : Promise.resolve(false);
     },
     /** Tries the keychain again: the typed key, or the saved key being moved. */
     retryKeychain(): Promise<unknown> {
       const { provider: p, remember } = state;
       const key = draftOf(state);
-      return key ? persistKey(p, key, remember) : moveSavedKey(p, remember);
+      return key ? persistKey(p, key, remember, baseUrlFor(state)) : moveSavedKey(p, remember);
     },
     remember(value: boolean): Promise<void> {
       send({ type: 'remember', value });
@@ -231,6 +249,7 @@ export function createAiSetupRunner(deps: AiSetupDeps, initial: AiSetupState) {
             ...Object.fromEntries(stuck.map((id) => [id, true])),
           },
           ...(next ? { provider: next } : {}),
+          ...(gone.includes('custom') && !stuck.includes('custom') ? { customHost: '' } : {}),
         };
       });
       send({ type: 'forgotten', which });
@@ -246,7 +265,13 @@ export function createAiSetupRunner(deps: AiSetupDeps, initial: AiSetupState) {
       const p = state.provider;
       const valid = url !== null && AI_SETTINGS.fields.baseUrls({ [p]: url })?.[p] !== undefined;
       send({ type: 'baseUrl', url: valid ? url : null });
-      if (valid) patch((s) => ({ baseUrls: { ...s.baseUrls, [p]: url } }));
+      if (valid) {
+        const before = deps.readSettings();
+        // A saved key keeps the address it was saved for, before that one is written over.
+        const owner = p === 'custom' && !before.customHost && hasSavedKey(p) ? serviceOf(before.baseUrls.custom ?? '') : undefined;
+        patch((s) => ({ baseUrls: { ...s.baseUrls, [p]: url }, ...(owner ? { customHost: owner } : {}) }));
+        showAddressKey(p, serviceOf(before.baseUrls[p] ?? '') !== serviceOf(url));
+      }
       return valid;
     },
     workspace: (value: string) => void send({ type: 'workspace', value }),
@@ -256,7 +281,8 @@ export function createAiSetupRunner(deps: AiSetupDeps, initial: AiSetupState) {
       if ((asked.key.kind === 'editing' && asked.key.shape) || asked.baseUrl === null) return null;
       const p = asked.provider;
       const typed = draftOf(asked);
-      const read = typed ? null : await deps.readSecret(account(p));
+      const held = !typed && keyHeldFor(deps.readSettings(), p) !== null;
+      const read = typed || held ? null : await deps.readSecret(account(p));
       const apiKey = typed || (read?.ok ? read.value : null);
       if ((presetFor(p).keyRequired && !apiKey) || !shown(p)) return null;
       listing?.abort();

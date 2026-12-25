@@ -3587,6 +3587,10 @@ with a dummy key or follows a documented shape.
 - **Status without the keychain.** `src/settings/aiSettings.ts:readAiStatus` reads settings
   and `peekSecret` only; on desktop `keychainSaved` is a presence flag, never key material.
   `resolveAiConfig` reads the key once per session and clears a stale flag.
+- **A key goes only where it was saved for.** A Custom key is bound to its address's origin
+  (`AiSettings.customHost`, `src/settings/aiSettings.ts:keyHeldFor`): at any other it is not read,
+  sent or counted as configured. A sign-in Mentor refuses leaves `provider` on `mentor`: a saved own
+  key is offered, never switched to (`src/settings/aiChoice.ts:ownKeyToOffer`).
 - **Keys**: `src/platform/secrets.ts` only. Web: `econgen.secret.ai:<provider>` in
   `sessionStorage`, or `localStorage` when *Remember* is ticked (off by default), memory if
   storage throws. Desktop: the OS keychain through `secret_get` / `secret_set` /

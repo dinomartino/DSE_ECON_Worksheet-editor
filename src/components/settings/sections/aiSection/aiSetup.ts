@@ -2,7 +2,7 @@ import { PRESETS, presetFor } from '@/ai/providers';
 import { keyShapeProblem } from '@/ai/keyShape';
 import { PROVIDER_IDS, type AiErrorInfo, type ConnectionTest, type ProviderId } from '@/ai/types';
 import type { SecretError, SecretStore } from '@/platform/secrets';
-import { providerChoice, type AiSettings } from '@/settings/aiSettings';
+import { keyHeldFor, providerChoice, type AiSettings } from '@/settings/aiSettings';
 import type { SettingsEnv } from '@/settings/types';
 
 /**
@@ -30,6 +30,8 @@ export interface AiSetupState {
   workspace?: string;
   remember: boolean;
   key: KeyState;
+  /** Custom: the saved key belongs to this other address, so the card asks for a new one (k-1109). */
+  heldFor?: string;
   test: TestState;
   /** Each saved key's last test this session, by provider. In memory only, never persisted. */
   savedTests: Partial<Record<ProviderId, TestState>>;
@@ -41,7 +43,7 @@ export interface AiSetupState {
 }
 export type KeychainErrorKind = Exclude<SecretError['kind'], 'invalid'>;
 /** What a card opens with, read from settings and the secrets peek by the pane. */
-export interface CardState { model: string; baseUrl?: string; key: KeyState }
+export interface CardState { model: string; baseUrl?: string; key: KeyState; heldFor?: string }
 export type AiSetupEvent =
   | ({ type: 'selectProvider'; id: ProviderId } & CardState)
   | { type: 'draft'; value: string }
@@ -61,6 +63,8 @@ export type AiSetupEvent =
   | { type: 'cancelForget' }
   | { type: 'model'; id: string }
   | { type: 'baseUrl'; url: string | null }
+  /** The address reaches another service, or the first one again: what the saved key is worth there. */
+  | { type: 'addressKey'; key: KeyState; heldFor?: string }
   | { type: 'workspace'; value: string }
   | { type: 'remember'; value: boolean };
 
@@ -82,7 +86,13 @@ export function savedKeyFor(
   return { kind: 'none' };
 }
 
-export interface SavedKeyRow { provider: ProviderId; store: SecretStore; last4?: string }
+export interface SavedKeyRow {
+  provider: ProviderId;
+  store: SecretStore;
+  last4?: string;
+  /** Custom: kept for this other address, never sent to the one in use. */
+  heldFor?: string;
+}
 
 /** Every provider with a saved key, in list order: "Your keys". Never key material beyond last4. */
 export function savedKeys(
@@ -94,7 +104,8 @@ export function savedKeys(
   return PROVIDER_IDS.filter((provider) => PRESETS[provider].group !== 'hosted').flatMap((provider) => {
     const key = savedKeyFor(settings, env, provider, peek(provider));
     if (key.kind !== 'saved') return [];
-    return [{ provider, store: key.store, ...(key.last4 ? { last4: key.last4 } : {}) }];
+    const heldFor = keyHeldFor(settings, provider);
+    return [{ provider, store: key.store, ...(key.last4 ? { last4: key.last4 } : {}), ...(heldFor ? { heldFor } : {}) }];
   });
 }
 
@@ -105,7 +116,9 @@ export function cardState(
   peek: { store: SecretStore; last4: string } | null,
 ): CardState {
   const { model } = providerChoice(settings, provider);
-  return { model, baseUrl: settings.baseUrls[provider], key: savedKeyFor(settings, env, provider, peek) };
+  const key = savedKeyFor(settings, env, provider, peek);
+  const heldFor = key.kind === 'saved' ? keyHeldFor(settings, provider) : null;
+  return { model, baseUrl: settings.baseUrls[provider], key: heldFor ? { kind: 'none' } : key, ...(heldFor ? { heldFor } : {}) };
 }
 
 export function initialAiSetup(
@@ -175,7 +188,7 @@ export function aiSetupReducer(state: AiSetupState, event: AiSetupEvent): AiSetu
       if (event.id === state.provider) return state;
       const { type: _type, id, ...card } = event;
       void _type;
-      return { ...state, ...card, provider: id, workspace: undefined, test: IDLE, confirmForget: null, keychainError: null };
+      return { ...state, heldFor: undefined, ...card, provider: id, workspace: undefined, test: IDLE, confirmForget: null, keychainError: null };
     }
     case 'draft': {
       const saved = savedOf(state.key);
@@ -209,7 +222,7 @@ export function aiSetupReducer(state: AiSetupState, event: AiSetupEvent): AiSetu
       };
     }
     case 'saved':
-      return { ...state, key: { kind: 'saved', store: event.store, last4: event.last4 }, keychainError: null };
+      return { ...state, key: { kind: 'saved', store: event.store, last4: event.last4 }, heldFor: undefined, keychainError: null };
     case 'savedTest':
       return { ...state, savedTests: { ...state.savedTests, [event.provider]: event.test } };
     case 'keychainError':
@@ -225,12 +238,20 @@ export function aiSetupReducer(state: AiSetupState, event: AiSetupEvent): AiSetu
       void _gone;
       const savedTests = event.which === 'all' ? {} : kept;
       if (event.which !== 'all' && event.which !== state.provider) return { ...state, savedTests, confirmForget: null };
-      return { ...state, key: { kind: 'none' }, test: IDLE, savedTests, confirmForget: null, keychainError: null };
+      return { ...state, key: { kind: 'none' }, heldFor: undefined, test: IDLE, savedTests, confirmForget: null, keychainError: null };
     }
     case 'model':
       return { ...state, model: event.id };
     case 'baseUrl':
       return { ...state, baseUrl: event.url };
+    case 'addressKey': {
+      // The typed key stays; clearing it goes back to the saved one only if that is this address's.
+      const saved = savedOf(event.key);
+      const key: KeyState = state.key.kind === 'editing' ? { kind: 'editing', draft: state.key.draft, ...(saved ? { saved } : {}) } : event.key;
+      const { [state.provider]: _old, ...savedTests } = state.savedTests;
+      void _old;
+      return { ...state, key, heldFor: event.heldFor, test: IDLE, savedTests };
+    }
     case 'workspace':
       return { ...state, workspace: event.value };
     case 'remember':

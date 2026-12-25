@@ -48,8 +48,9 @@ export function errorActions(error: AiErrorInfo): ErrorAction[] {
   if (!region && has('switchProvider')) out.push({ kind: 'settings', label: copy.switchProvider });
   if (region || has('openSettings')) out.push({ kind: 'settings', label: copy.openSettings });
   if (!region && has('retry')) out.push({ kind: 'retry', label: copy.tryAgain });
-  if (has('useOwnKey')) {
-    const own = ownKeyProvider(aiSettings(), keySaved);
+  const own = ownKeyProvider(aiSettings(), keySaved);
+  // Signed out of Mentor: a saved own key is a button too, never a switch by itself (k-1109).
+  if (has('useOwnKey') || (error.kind === 'signedOut' && own)) {
     out.push({ kind: 'useOwnKey', label: own ? copy.useOwnKeyNamed(providerShortName(own)) : copy.useOwnKey });
   }
   return out;
@@ -62,11 +63,16 @@ export const billingPage = (preset: ProviderPreset): string | undefined => prese
 const GEMINI_UNREACHED: ReadonlySet<AiErrorInfo['kind']> = new Set(['network', 'networkOrKey', 'timeout']);
 
 /**
- * Only Gemini's errors about location carry a note: its region refusal (keep the VPN on)
+ * Signed out of Mentor with an own key saved: who would be paid for using it (k-1109). Else only
+ * Gemini's errors about location carry a note: its region refusal (keep the VPN on)
  * and not being reached at all (Gemini needs a VPN in Hong Kong); either way DeepSeek and
  * Qwen work without one.
  */
 export function errorNote(error: AiErrorInfo): string | undefined {
+  if (error.kind === 'signedOut') {
+    const own = ownKeyProvider(aiSettings(), keySaved);
+    return own ? copyMessages().ownKeyPaidNote(providerShortName(own)) : undefined;
+  }
   if (error.provider !== 'gemini') return undefined;
   const copy = copyMessages();
   if (error.kind === 'region') return `${copy.regionGeminiNote} ${copy.hkProvidersNote}`;

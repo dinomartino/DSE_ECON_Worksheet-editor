@@ -72,6 +72,8 @@ export interface AiSectionViewProps {
   mentorServer?: string;
   /** Signed in AND an own key saved (k-0527): which one the AI uses, and the switch. */
   choice?: { using: AiChoice; own: string; credits: string | null; choose(choice: AiChoice): void } | null;
+  /** AI is set to the account, signed out, and this own key is saved (k-1109): offered in the account card. */
+  ownKeyOffer?: { name: string; use(): void };
   /** Parts of the AI tab (Your AI app), placed after the own key (k-0765). */
   parts?: readonly SettingsPartSlot[];
   /** The studio trial kit, under Development tools; absent while the trial is off. */
@@ -100,7 +102,7 @@ export function AiSectionView(props: AiSectionViewProps) {
   }, [regionFocus]);
 
   const selectedInMore = PRESETS[state.provider]?.group === 'more';
-  const keyed = new Set(props.keys.map((k) => k.provider));
+  const keyed = new Set(props.keys.filter((k) => !k.heldFor).map((k) => k.provider));
   const card = (id: ProviderId) => (
     <ProviderCard
       key={id}
@@ -142,6 +144,7 @@ export function AiSectionView(props: AiSectionViewProps) {
             focus={props.focus === 'account'}
             web={props.env.desktop ? undefined : { kept: props.mentorKept ?? null }}
             server={props.mentorServer}
+            ownKey={props.ownKeyOffer}
             actions={props.mentorActions}
           />
         </div>
@@ -323,10 +326,14 @@ function KeyRow({
           </span>
         ) : (
           <>
-            <SavedStatus test={test} />
-            <Button size="sm" variant="default" disabled={test.kind === 'testing'} onClick={() => actions.testSaved(row.provider)}>
-              {m.test}
-            </Button>
+            {!row.heldFor && (
+              <>
+                <SavedStatus test={test} />
+                <Button size="sm" variant="default" disabled={test.kind === 'testing'} onClick={() => actions.testSaved(row.provider)}>
+                  {m.test}
+                </Button>
+              </>
+            )}
             <span className="text-xs">
               <InlineAction tone="muted" onClick={() => actions.forgetAsked(row.provider)}>
                 {m.forget}
@@ -335,6 +342,7 @@ function KeyRow({
           </>
         )}
       </div>
+      {row.heldFor && <p className="mt-1 text-[11px] text-ink-muted">{m.keyHeldRow(row.heldFor)}</p>}
       {test.kind === 'error' && !open && <p className="mt-1 text-[11px] text-danger-ink">{localizedErrorMessage(test.error)}</p>}
     </li>
   );
@@ -527,6 +535,11 @@ function KeyStatus({ state, actions, platform }: AiSectionViewProps) {
   const keychain = storeLabel(m, 'keychain', platform);
   return (
     <div className="space-y-1 text-[11px]">
+      {state.heldFor && (
+        <p role="status" data-key-held className="text-warn-ink">
+          {m.keyHeld(state.heldFor)}
+        </p>
+      )}
       {shape && (
         <p className="text-warn-ink">
           {shape.message}{' '}

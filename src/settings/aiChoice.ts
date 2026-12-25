@@ -39,6 +39,19 @@ export function aiChoiceState(
   return { using: settings.provider === 'mentor' ? 'mentor' : 'own', own };
 }
 
+/**
+ * AI is still set to DSEcon Mentor but its sign-in is gone (Mentor refused it, or it ran out): the
+ * own key to offer beside Sign in, or null. Only offered: that key is the teacher's to pay for, so
+ * nothing moves to it until they press it (k-1109).
+ */
+export function ownKeyToOffer(
+  settings: Pick<AiSettings, 'provider' | 'ownProvider'>,
+  signedIn: boolean,
+  saved: (p: ProviderId) => boolean,
+): ProviderId | null {
+  return settings.provider === 'mentor' && !signedIn ? ownKeyProvider(settings, saved) : null;
+}
+
 /** The settings patch for a choice; null when that side doesn't exist (no own key saved). */
 export function choicePatch(
   settings: Pick<AiSettings, 'provider' | 'ownProvider'>,

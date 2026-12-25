@@ -75,6 +75,11 @@ export const AI_SECTION_MESSAGES = defineMessages({
     zh: (code: string) => `請在瀏覽器確認代碼是 ${code}，然後按「允許」。這裏會自動更新。`,
   },
   mentorOpenAgain: { en: 'Open the page again', zh: '再次開啟頁面' },
+  /** AI is set to the account and Mentor refused the sign-in (k-1109); `paidNote`: `ownKeyPaidNote`. */
+  mentorSignInEnded: {
+    en: (paidNote: string) => `You are signed out of DSEcon Mentor, so AI is waiting. Sign in again, or use your own key. ${paidNote}`,
+    zh: (paidNote: string) => `你已登出 DSEcon Mentor，AI 正等待你的選擇。請重新登入，或改用自己的 API key。${paidNote}`,
+  },
   mentorDenied: { en: 'Sign-in was not allowed.', zh: '登入未獲允許。' },
   mentorExpired: { en: 'The sign-in code expired. Sign in again.', zh: '登入代碼已過期，請重新登入。' },
   mentorKeychain: {
@@ -262,6 +267,15 @@ export const AI_SECTION_MESSAGES = defineMessages({
   notWorkspace: {
     en: (hint: string) => `That isn't a workspace for this region. ${hint}.`,
     zh: (hint: string) => `這不是此地區的 Workspace。${hint}。`,
+  },
+  /** The Custom key was saved for another address (k-1109): kept for it, never sent to the new one. */
+  keyHeld: {
+    en: (host: string) => `The server address has changed. Your saved key is for ${host}, so it is not sent to the new address. Paste the new address's key, or change the address back.`,
+    zh: (host: string) => `伺服器位址已更改。已儲存的 API key 屬於 ${host}，不會傳送到新位址。請貼上新位址的 API key，或改回原來的位址。`,
+  },
+  keyHeldRow: {
+    en: (host: string) => `Only for ${host}. Not sent to the new address.`,
+    zh: (host: string) => `只用於 ${host}，不會傳送到新位址。`,
   },
   serverAddress: { en: 'Server address', zh: '伺服器位址' },
   badAddress: {

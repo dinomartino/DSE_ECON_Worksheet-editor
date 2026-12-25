@@ -22,10 +22,13 @@ import { isDesktop, openExternal } from '@/platform';
 import { platformMessages } from '@/platform/text';
 import { peekSecret, secretStoreLabel } from '@/platform/secrets';
 import { AI_SETTINGS } from '@/settings/aiSettings';
+import { setAiChoice, useOwnKeyToOffer } from '@/settings/aiChoiceLive';
 import { mentorSession, useMentorAccount, type MentorState } from '@/settings/mentorAccount';
 import { AI_SECTION_MESSAGES } from '@/components/settings/sections/aiSection/messages';
 import { appSettings } from '@/settings/store';
 import { useAppDialogs } from '@/store/appDialogs';
+import { COPY_MESSAGES } from '@/components/translate/messages';
+import { providerShortName } from './aiChip';
 import { AI_UI_MESSAGES } from './messages';
 import { providerCopy } from './providerCopy';
 import { localizedErrorMessage } from './errorCopy';
@@ -59,6 +62,8 @@ export function SetupCard({ verb, onReady = closeMenu, onCancel = closeMenu }: S
   useEffect(() => {
     if (signingIn && mentor.kind === 'signedIn') onReady();
   }, [signingIn, mentor.kind, onReady]);
+  // AI is on DSEcon Mentor but signed out: the saved own key is asked about, never just used (k-1109).
+  const offered = useOwnKeyToOffer();
 
   return (
     <SetupCardView
@@ -80,6 +85,10 @@ export function SetupCard({ verb, onReady = closeMenu, onCancel = closeMenu }: S
       }}
       onMentorCancel={() => mentorSession().cancel()}
       onMentorReopen={(url) => void openExternal(url)}
+      ownKey={offered ? providerShortName(offered) : undefined}
+      onUseOwnKey={() => {
+        if (setAiChoice('own')) onReady();
+      }}
     />
   );
 }
@@ -98,6 +107,9 @@ export interface SetupCardViewProps {
   onMentorSignIn?(): void;
   onMentorCancel?(): void;
   onMentorReopen?(url: string): void;
+  /** AI is set to Mentor, signed out, and this own key is saved ("Gemini"): Sign in, or use it. */
+  ownKey?: string;
+  onUseOwnKey?(): void;
 }
 
 /** Where the key is kept, in one line under the header. */
@@ -123,7 +135,7 @@ export function SetupCardView(props: SetupCardViewProps) {
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">
             <span aria-hidden className="text-accent-ink">✦</span> {props.verbLabel ?? m.setUpAi}
           </span>
-          <span className="shrink-0 rounded-full bg-surface-hover px-1.5 py-px text-[10px] text-ink-subtle">{m.needsKey}</span>
+          {!props.ownKey && <span className="shrink-0 rounded-full bg-surface-hover px-1.5 py-px text-[10px] text-ink-subtle">{m.needsKey}</span>}
         </div>
         <p className="text-[11px] leading-snug text-ink-muted">{keepsLine(desktop, props.platform)}</p>
       </div>
@@ -169,9 +181,10 @@ export function SetupCardView(props: SetupCardViewProps) {
 }
 
 /** No key: sign in with DSEcon Mentor instead (k-0519). Shown above the own-key setup. */
-function MentorRow({ mentor, onMentorSignIn, onMentorCancel, onMentorReopen }: SetupCardViewProps & { mentor: MentorState }) {
+function MentorRow({ mentor, onMentorSignIn, onMentorCancel, onMentorReopen, ownKey, onUseOwnKey }: SetupCardViewProps & { mentor: MentorState }) {
   const m = useMessages(AI_UI_MESSAGES);
   const s = useMessages(AI_SECTION_MESSAGES);
+  const copy = useMessages(COPY_MESSAGES);
   const lang = useUiLanguage();
   const problem =
     mentor.kind !== 'signedOut'
@@ -207,19 +220,26 @@ function MentorRow({ mentor, onMentorSignIn, onMentorCancel, onMentorReopen }: S
           </>
         ) : (
           <>
-            <p className="text-[11px] leading-snug text-ink-muted">{m.mentorNoKey}</p>
-            {problem && (
+            <p className="text-[11px] leading-snug text-ink-muted">{ownKey ? s.mentorSignInEnded(copy.ownKeyPaidNote(ownKey)) : m.mentorNoKey}</p>
+            {problem && !(ownKey && mentor.kind === 'signedOut' && mentor.error?.kind === 'signedOut') && (
               <p role="alert" className="text-[11px] text-warn-ink">
                 {problem}
               </p>
             )}
-            <Button size="sm" variant="primary" onClick={() => onMentorSignIn?.()}>
-              {s.mentorSignIn}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="primary" onClick={() => onMentorSignIn?.()}>
+                {s.mentorSignIn}
+              </Button>
+              {ownKey && (
+                <Button size="sm" data-use-own-key onClick={() => onUseOwnKey?.()}>
+                  {copy.useOwnKeyNamed(ownKey)}
+                </Button>
+              )}
+            </div>
           </>
         )}
       </div>
-      <p className="text-[11px] font-medium text-ink-muted">{m.orOwnKey}</p>
+      <p className="text-[11px] font-medium text-ink-muted">{ownKey ? m.orOtherKey : m.orOwnKey}</p>
     </>
   );
 }

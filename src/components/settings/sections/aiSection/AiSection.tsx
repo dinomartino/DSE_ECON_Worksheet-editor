@@ -8,7 +8,7 @@ import { useMessages, useUiLanguage } from "@/i18n/language";
 import { providerShortName } from "@/components/ai/aiChip";
 import { routeLightFallbackNotice } from "@/components/ai/lightFallbackNotice";
 import { useNotices } from "@/components/ui/NoticeLayer";
-import { aiChoiceState, type AiChoice } from "@/settings/aiChoice";
+import { aiChoiceState, ownKeyToOffer, type AiChoice } from "@/settings/aiChoice";
 import { setAiChoice } from "@/settings/aiChoiceLive";
 import { AI_SETTINGS, useAiStatus } from "@/settings/aiSettings";
 import { MENTOR_BUY_URL, MENTOR_PRICING_URL } from "@/ai/mentor";
@@ -125,6 +125,8 @@ export default function AiSection({
     credits: mentor.kind === "signedIn" && mentor.account ? formatCredits(mentor.account.credits, lang) : null,
     choose: (next: AiChoice) => void setAiChoice(next),
   };
+  const offered = ownKeyToOffer(settings, signedIn, saved);
+  const ownKeyOffer = offered ? { name: providerShortName(offered), use: () => void setAiChoice("own") } : undefined;
 
   const guarded = needsCloseGuard(state);
   useEffect(() => {
@@ -185,6 +187,7 @@ export default function AiSection({
       mentorKept={mentorKept}
       mentorServer={MENTOR.production ? undefined : MENTOR.label}
       choice={choice}
+      ownKeyOffer={ownKeyOffer}
       parts={parts}
       devTools={trialOn ? <TrialKitBlock on /> : undefined}
       chatHistory={

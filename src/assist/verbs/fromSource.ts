@@ -1,4 +1,4 @@
-import { aiErrorInfo } from '@/ai/errors';
+import { unresolvedErrorInfo } from '@/ai/errors';
 import { recipeFor, sidesFor } from '@/generate/recipe';
 import { MIN_SOURCE_CHARS, type GenerateDeps, type Recipe } from '@/generate/types';
 import { computeNumbering } from '@/model/numbering';
@@ -14,12 +14,12 @@ import type { AiVerb, ReviewItem, VerbInput, VerbOutcome } from '../types';
  * items are reported, never inserted. The engine and the provider load on the first run.
  */
 
-type ResolveDeps = () => Promise<{ ok: true; deps: GenerateDeps } | { ok: false; provider: GenerateDeps['preset']['id'] }>;
+type ResolveDeps = () => Promise<{ ok: true; deps: GenerateDeps } | { ok: false; provider: GenerateDeps['preset']['id']; reason?: string }>;
 
 const defaultDeps: ResolveDeps = async () => {
   const { createRunDeps } = await import('@/translate/deps');
   const resolved = await createRunDeps();
-  return resolved.ok ? { ok: true, deps: resolved.deps } : { ok: false, provider: resolved.provider };
+  return resolved.ok ? { ok: true, deps: resolved.deps } : { ok: false, provider: resolved.provider, reason: resolved.reason };
 };
 
 function makes(recipe: Recipe): string {
@@ -48,7 +48,7 @@ export function makeFromSourceVerb(resolveDeps: ResolveDeps = defaultDeps): AiVe
       const source = (input ?? '').trim();
       if (source.length < MIN_SOURCE_CHARS) return { kind: 'nothing', summary: m.pasteAtLeast(MIN_SOURCE_CHARS) };
       const resolved = await resolveDeps();
-      if (!resolved.ok) return { kind: 'error', error: aiErrorInfo('notConfigured', resolved.provider) };
+      if (!resolved.ok) return { kind: 'error', error: unresolvedErrorInfo(resolved) };
       const recipe = recipeFor(ctx.worksheet);
       // The engine loads on the first run, not with the menu.
       const [{ generateFromSource }, { buildBatch }] = await Promise.all([import('@/generate/run'), import('@/generate/build')]);

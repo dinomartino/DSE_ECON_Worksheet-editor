@@ -4,7 +4,7 @@ import { MENTOR_BUY_URL, createMentorRelay } from '@/ai/mentor';
 import type { ProviderId } from '@/ai/types';
 import { AI_SETTINGS, type AiSettings } from './aiSettings';
 import { createMentorSession, ownProviderAfterSignOut, type MentorDeps } from './mentorAccount';
-import { aiChoiceState, choicePatch, ownKeyProvider, providerAfterForget } from './aiChoice';
+import { aiChoiceState, choicePatch, ownKeyProvider, ownKeyToOffer, providerAfterForget } from './aiChoice';
 
 /** The DSEcon Mentor account's sign-in, credits and sign-out (k-0519), against the fake relay. */
 
@@ -126,13 +126,31 @@ describe('Signed in', () => {
     expect(h.session.current()).toMatchObject({ kind: 'signedIn', account: { credits: 42 } });
   });
 
-  it('a token Mentor no longer accepts signs out here too, back to the own key', async () => {
+  it('a token Mentor no longer accepts signs out here too, and AI waits: the saved own key is offered, not used (k-1109)', async () => {
     const h = harness({ storedToken: 'dsm_revoked_0123456789', ownKeys: ['deepseek'], settings: { provider: 'mentor', keychainSaved: { mentor: true, deepseek: true } } });
     await h.session.refresh();
     expect(h.session.current()).toMatchObject({ kind: 'signedOut', error: { kind: 'signedOut' } });
     expect(h.token()).toBeNull();
-    expect(h.settings().provider).toBe('deepseek');
+    expect(h.settings().provider).toBe('mentor');
     expect(h.settings().keychainSaved).toEqual({ deepseek: true });
+    expect(ownKeyToOffer(h.settings(), false, h.deps.hasOwnKey)).toBe('deepseek');
+  });
+
+  it('a refused sign-in with no own key saved goes to Gemini to set up; an own key already in use stays in use', async () => {
+    const none = harness({ storedToken: 'dsm_revoked_0123456789', settings: { provider: 'mentor', keychainSaved: { mentor: true } } });
+    await none.session.refresh();
+    expect(none.settings().provider).toBe('gemini');
+    const own = harness({ storedToken: 'dsm_revoked_0123456789', ownKeys: ['qwen'], settings: { provider: 'qwen', keychainSaved: { mentor: true, qwen: true } } });
+    await own.session.refresh();
+    expect(own.settings().provider).toBe('qwen');
+  });
+
+  it('signing in again after a refusal puts AI back on the account', async () => {
+    const h = harness({ pendingPolls: 0, storedToken: 'dsm_revoked_0123456789', ownKeys: ['deepseek'], settings: { provider: 'mentor', keychainSaved: { mentor: true, deepseek: true } } });
+    await h.session.refresh();
+    await h.session.signIn();
+    expect(h.session.current().kind).toBe('signedIn');
+    expect(h.settings().provider).toBe('mentor');
   });
 
   it('Sign out tells Mentor, forgets the token and goes back to an own key (else Gemini)', async () => {
@@ -303,6 +321,13 @@ describe('the choice between Mentor credits and my own key', () => {
     expect(ownProviderAfterSignOut(base({ provider: 'mentor', ownProvider: 'qwen' }), savedOf('gemini', 'qwen'))).toBe('qwen');
     expect(ownProviderAfterSignOut(base({ provider: 'mentor' }), savedOf('deepseek'))).toBe('deepseek');
     expect(ownProviderAfterSignOut(base({ provider: 'openai' }), savedOf('deepseek'))).toBe('openai');
+  });
+
+  it('an own key is offered only while AI is on Mentor and signed out', () => {
+    expect(ownKeyToOffer(base({ provider: 'mentor', ownProvider: 'qwen' }), false, savedOf('gemini', 'qwen'))).toBe('qwen');
+    expect(ownKeyToOffer(base({ provider: 'mentor' }), true, savedOf('gemini'))).toBeNull();
+    expect(ownKeyToOffer(base({ provider: 'mentor' }), false, savedOf())).toBeNull();
+    expect(ownKeyToOffer(base({ provider: 'gemini' }), false, savedOf('gemini'))).toBeNull();
   });
 
   it('forgetting the own key in use while signed in falls back to Mentor; otherwise nothing changes', () => {

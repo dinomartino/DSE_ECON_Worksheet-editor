@@ -150,6 +150,14 @@ export function aiErrorInfo(kind: AiErrorKind, provider: ProviderId, ctx: ErrorC
   return info;
 }
 
+/**
+ * A run that could not start: Settings gave no config. No key on the DSEcon Mentor account is a
+ * sign-in that ended (k-1109), so it says that and offers Sign in, not "set up a provider".
+ */
+export function unresolvedErrorInfo(result: { provider: ProviderId; reason?: string }): AiErrorInfo {
+  return aiErrorInfo(result.provider === 'mentor' && result.reason === 'noKey' ? 'signedOut' : 'notConfigured', result.provider);
+}
+
 // `\b` keeps model names like `deepseek-reasoner` intact.
 const KEY_SHAPES = [/\bsk-ant-[\w-]+/g, /\bsk-[\w-]{8,}/g, /\bAIza[\w-]{20,}/g, /Bearer\s+[\w.~+/=-]+/gi];
 

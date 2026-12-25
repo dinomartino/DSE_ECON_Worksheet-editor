@@ -67,6 +67,11 @@ export const COPY_MESSAGES = defineMessages({
   useOwnKey: { en: 'Use my own key…', zh: '改用自己的 API key…' },
   // An own key is saved: the button switches to it and runs the job again (k-0527).
   useOwnKeyNamed: { en: (name: string) => `Use my own key (${name})`, zh: (name: string) => `改用自己的 API key（${name}）` },
+  // Signed out of DSEcon Mentor: AI waits for the teacher's choice (k-1109).
+  ownKeyPaidNote: {
+    en: (name: string) => `AI won't switch to your own key by itself. If you use it, ${name} may charge you.`,
+    zh: (name: string) => `AI 不會自行改用你自己的 API key。如你選擇使用，${name} 可能會向你收費。`,
+  },
   openSettings: { en: 'Open Settings', zh: '開啟設定' },
   chooseModel: { en: 'Choose a model…', zh: '選擇模型…' },
   switchProvider: { en: 'Switch provider…', zh: '轉換供應商…' },
