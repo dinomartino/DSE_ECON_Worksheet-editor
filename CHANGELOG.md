@@ -162,10 +162,6 @@ a version heading is edited afterwards.
   row, or a very long line of figures, could freeze the import for good.
   <!-- zh: **匯入 PDF 或貼上文字時，不會再因一長串數字而停頓。** 以往如表格內某一格有約四十個連續數字，或某一行數據很長，匯入可能會一直沒有反應。 -->
 
-- **Long papers feel lighter.** Typing measures each page once instead of twice, and scrolling redraws the page
-  thumbnails with much less work.
-  <!-- zh: **編輯長試卷更流暢。** 輸入文字時，每頁只需量度一次，不再重複；捲動時更新頁面縮圖所需的運算亦大為減少。 -->
-
 - **Small privacy fixes.** An email address typed in feedback is left out of a public GitHub report. "Forget" on an AI key
   says so if the keychain kept the key. "Reset all" in the past paper bank's Arrange view asks first in the desktop app too.
   <!-- zh: **私隱及其他小修正。** 在意見回饋輸入的電郵地址，不會寫入公開的 GitHub 報告。移除 AI key 時，如鑰匙圈未能移除，程式會提示。歷屆試題庫「排列」檢視的「全部還原」，在桌面版亦會先詢問。 -->
