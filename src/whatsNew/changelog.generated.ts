@@ -93,11 +93,11 @@ a version heading is edited afterwards.
 - **A paper that can't be saved is never lost when you leave it.** If saving failed (the disk was full, or a folder
   was busy) and you went back to the start screen, those edits were gone. Econ Studio now keeps them, says so, and
   offers "Try saving again" and "Go back to it"; closing the app asks first. It also tries again by itself while you work.
-  <!-- zh: **離開未能儲存的試卷，內容不會遺失。** 以往如儲存失敗（例如磁碟已滿或資料夾正被使用）而你返回開始畫面，該次修改便會遺失。現在程式會保留這些修改並提示你，可按「再試儲存」或「返回試卷」；關閉程式前亦會先詢問。編輯期間程式亦會自動再試。 -->
+  <!-- zh: **離開未能儲存的試卷，內容不會遺失。** 以往如儲存失敗（例如磁碟已滿或資料夾正被使用）而你返回開始畫面，該次修改便會遺失。現在程式會保留這些修改並提示你，可按「再試一次儲存」或「返回該試卷」；關閉程式前亦會先詢問。編輯期間程式亦會自動再試。 -->
 
-- **A paper that can't be shown no longer blanks the whole window.** You now get a short message with a way back to the
-  start screen and a copy of the file to download, and your other papers stay in reach.
-  <!-- zh: **無法顯示的試卷不會再令整個視窗變成空白。** 現在會顯示簡短訊息，可返回開始畫面，亦可下載該檔案的副本；其他試卷不受影響。 -->
+- **A paper that can't be shown no longer blanks the whole window.** You now get a short message with a way back to your
+  papers, and the saved paper is not deleted.
+  <!-- zh: **無法顯示的試卷不會再令整個視窗變成空白。** 現在會顯示簡短訊息，可返回試卷列表；已儲存的試卷不會刪除。 -->
 
 - **Worksheet files from someone else are checked as they open.** A damaged or badly made .json, backup or Word file
   can no longer stop the app, stop your list of papers from showing, or fetch pictures from the internet. Words are never
@@ -109,9 +109,9 @@ a version heading is edited afterwards.
   request it was still making, so no more credits are used for it.
   <!-- zh: **復原 AI 修改時，只會復原該次修改。** 以往如你其後曾修改該題，在對話或「改寫」按「復原」可能會一併移除你的修改。另外，刪除擬題工作室的對話或開啟另一個對話，現在會停止尚在進行的要求，不會再為此使用點數。 -->
 
-- **The answer key for spreadsheets opens safely.** An answer starting with "=", "+" or "@" is now shown as text, never
-  run as a formula.
-  <!-- zh: **以試算表開啟答案檔更安全。** 以「=」、「+」或「@」開頭的答案現會顯示為文字，不會當作公式執行。 -->
+- **The answer key for spreadsheets opens safely.** An answer written like a spreadsheet formula is now shown as
+  text, never run.
+  <!-- zh: **以試算表開啟答案檔更安全。** 寫法與試算表公式相同的答案現會顯示為文字，不會執行。 -->
 
 - **Your folders on the start screen stay when their file can't be read for a moment.** The desktop app used to start
   again with no folders. It now leaves the file alone and tries again.
