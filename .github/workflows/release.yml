@@ -31,20 +31,22 @@ jobs:
     runs-on: ${{ matrix.platform }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           targets: ${{ matrix.rust-targets }}
 
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
+      # No Rust cache here: a release is compiled from its tag's source, never from a cache another
+      # run wrote.
 
       - run: npm ci
 
@@ -58,7 +60,7 @@ jobs:
           dir=$(node scripts/fetch-onnxruntime.mjs "$target" "$RUNNER_TEMP/ort")
           echo "ORT_LIB_LOCATION=$dir" >> "$GITHUB_ENV"
 
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -110,7 +112,7 @@ jobs:
       # (RELEASING.md § Checking a download). It never blocks a release: a failure here leaves the
       # draft as it was, and the release notes simply have no attestation for that file.
       - name: Attest the installers
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         continue-on-error: true
         with:
           subject-path: |
