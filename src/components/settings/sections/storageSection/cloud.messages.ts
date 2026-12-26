@@ -208,8 +208,8 @@ export const CLOUD_MESSAGES = defineMessages({
   turnOff: { en: 'Turn off on this computer', zh: '在這部電腦關閉' },
   turnOffTitle: { en: 'Turn off Encrypted cloud on this computer?', zh: '在這部電腦關閉「加密雲端」？' },
   turnOffBody: {
-    en: 'This computer stops syncing and forgets its key. Your papers here and the cloud copy are both kept. To turn it on again here, you will need your cloud storage password.',
-    zh: '這部電腦會停止同步並忘記金鑰。這部電腦上的試卷和雲端副本都會保留。日後要在這部電腦重新開啟，便需要你的雲端儲存密碼。',
+    en: 'This computer stops syncing, forgets its key and ends its cloud sign-in at DSEcon Mentor. Your papers here and the cloud copy are both kept. To turn it on again here, you will need your cloud storage password.',
+    zh: '這部電腦會停止同步、忘記金鑰，並結束在 DSEcon Mentor 的雲端登入。這部電腦上的試卷和雲端副本都會保留。日後要在這部電腦重新開啟，便需要你的雲端儲存密碼。',
   },
   turnOffConfirm: { en: 'Turn off', zh: '關閉' },
   turnOffFailed: { en: "Couldn't turn it off. Try again.", zh: '未能關閉，請再試。' },

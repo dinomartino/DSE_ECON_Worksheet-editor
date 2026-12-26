@@ -92,6 +92,11 @@ a version heading is edited afterwards.
   the old address is never sent to the new one. Paste the new address's key, or change the address back to use the saved one.
   <!-- zh: **更改自訂 AI 的位址後，會要求新的 API key。** 更改自訂 AI 的伺服器位址後，為舊位址儲存的 API key 不會傳送到新位址。請貼上新位址的 API key，或改回原來的位址以繼續使用已儲存的 API key。 -->
 
+- **Turning Encrypted cloud off also ends its sign-in.** "Turn off on this computer" now tells DSEcon Mentor to end the cloud
+  sign-in this computer used, instead of leaving it valid. If DSEcon Mentor can't be reached, the app says so and where to
+  end it. Your papers and the cloud copy are kept, as before.
+  <!-- zh: **關閉「加密雲端」時，會同時結束它的登入。** 「在這部電腦關閉」現會通知 DSEcon Mentor 結束這部電腦的雲端登入，不再讓它保持有效。如未能連上 DSEcon Mentor，程式會告訴你，並說明在哪裏結束。你的試卷和雲端副本會照舊保留。 -->
+
 - **A reply that is cut off part-way is no longer asked for twice.** If the connection drops while AI is answering, the part
   that arrived may already be charged. The app now stops, says so and offers Try again, instead of asking for the whole reply
   again by itself.

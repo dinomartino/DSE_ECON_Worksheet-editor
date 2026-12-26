@@ -39,6 +39,8 @@ export interface CloudDeps {
   core: VaultCore;
   api: VaultApi;
   deviceName(): string;
+  /** Ends a sign-in at Mentor (tests; else Mentor's own sign-out). */
+  endSignIn?(token: string, signal: AbortSignal): Promise<'revoked' | 'failed'>;
 }
 
 function deviceLabel(): string {
@@ -141,11 +143,46 @@ async function forgetHere(deps: CloudDeps, sourceId: string): Promise<void> {
   await createStateStore(sourceId).clear();
   await deps.core.forget();
   keptFlag.set(false);
-  await deleteSecret('ai:vault').catch(() => undefined);
+  const signIn = await takeSignIn();
   unwatch?.();
   unwatch = undefined;
   current = undefined;
   setCloudView({ on: false, papers: null, computers: null, refusal: null });
+  await endSignIn(deps, signIn);
+}
+
+/** How long Turn off waits to hear that Mentor ended the sign-in. */
+const END_SIGN_IN_MS = 10_000;
+
+type TakenSignIn = { token: string | null; unread: boolean };
+
+/** The vault sign-in, taken off this computer; `unread`: the keychain would not say what it was. */
+async function takeSignIn(): Promise<TakenSignIn> {
+  const read = await readSecret('ai:vault').catch(() => ({ ok: false as const }));
+  await deleteSecret('ai:vault').catch(() => undefined);
+  return { token: read.ok ? read.value : null, unread: !read.ok };
+}
+
+/**
+ * Ends that sign-in at Mentor too (k-1132), so a copy of it is worth nothing. After everything here is
+ * forgotten: a slow or failing Mentor never keeps the cloud on. When it can't be confirmed, a notice
+ * says where to end it, as the AI account's Sign out does.
+ */
+async function endSignIn(deps: CloudDeps, { token, unread }: TakenSignIn): Promise<void> {
+  if (!token && !unread) return;
+  const line = new AbortController();
+  const timer = setTimeout(() => line.abort(), END_SIGN_IN_MS);
+  const end = deps.endSignIn ?? ((t: string, signal: AbortSignal) => createMentorRelay().signOut(t, signal));
+  const out = token ? await end(token, line.signal).catch(() => 'failed' as const) : 'failed';
+  clearTimeout(timer);
+  if (out === 'revoked') return;
+  const text = resolveMessages(SYNC_MESSAGES, uiLanguage());
+  notify({
+    id: CLOUD_NOTICE_IDS.signIn,
+    tone: 'warning',
+    body: text.cloudSignInStays,
+    actions: [{ label: text.openMentorAccount, run: () => void openExternal(MENTOR.buyUrl), primary: true }],
+  });
 }
 
 /** For `startLibrarySync`: the target if this computer kept a vault key, else none. */
@@ -286,7 +323,7 @@ async function turnOn(deps: CloudDeps): Promise<void> {
 
 /**
  * Settings → Turn off on this computer: sync stops, and this computer forgets the key, the index
- * state, the base and the vault sign-in. Papers here and the cloud copy are both left as they are.
+ * state, the base and the vault sign-in, which Mentor is told to end (k-1132). Papers here and the cloud copy are both left as they are.
  */
 export async function turnOffHere(deps: CloudDeps = liveDeps()): Promise<void> {
   const target = cloudTarget();
@@ -297,8 +334,9 @@ export async function turnOffHere(deps: CloudDeps = liveDeps()): Promise<void> {
   else {
     await deps.core.forget();
     keptFlag.set(false);
-    await deleteSecret('ai:vault').catch(() => undefined);
+    const signIn = await takeSignIn();
     setCloudView({ on: false, papers: null, computers: null, refusal: null });
+    await endSignIn(deps, signIn);
   }
 }
 
@@ -468,7 +506,7 @@ export async function setCloudRememberOn(on: boolean, deps: CloudDeps = liveDeps
 
 // ── Reminders while the app is open (k-0858) ─────────────────────────────────────────
 
-export const CLOUD_NOTICE_IDS = { remember: 'cloud-remember', records: 'cloud-records' } as const;
+export const CLOUD_NOTICE_IDS = { remember: 'cloud-remember', records: 'cloud-records', signIn: 'cloud-sign-in' } as const;
 
 let checks: ReturnType<typeof setInterval> | undefined;
 

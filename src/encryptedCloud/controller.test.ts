@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readSecret, writeSecret } from '@/platform/secrets';
+import { useNoticeStore } from '@/store/notices';
 import { TEST_KDF, TEST_PASSWORD, seededServer, testVault } from '@/test/encryptedCloudFixture';
 import { createVaultApi } from './api';
-import { cloudSourceId, checkVault, createAndTurnOn, keptCloudTarget, targetFor, unlockAndTurnOn, type CloudDeps } from './controller';
+import { CLOUD_NOTICE_IDS, cloudSourceId, checkVault, createAndTurnOn, keptCloudTarget, targetFor, turnOffHere, unlockAndTurnOn, type CloudDeps } from './controller';
 import { fakeVaultServer } from './fakeVaultServer';
 import { memoryShelf, tsVaultCore } from './tsCore';
 import type * as StateModule from './state';
@@ -34,6 +36,8 @@ function computer(server: ReturnType<typeof fakeVaultServer>, name: string): Clo
   const token = `token-${name}`;
   return { core, shelf, api: createVaultApi({ api: server.api, token: async () => token, core, send: server.fetchFor(token) }), deviceName: () => name };
 }
+
+const signInNotice = () => useNoticeStore.getState().notices.find((n) => n.id === CLOUD_NOTICE_IDS.signIn);
 
 describe('controller', () => {
   it('a sync source made after the computer got a new id goes on from the kept state', async () => {
@@ -95,6 +99,38 @@ describe('controller', () => {
     await expect(out).resolves.toEqual({ status: 'cancelled' });
     expect(a.shelf.get()).toBeNull();
     expect(await checkVault(a)).toBe('none');
+  });
+
+  it('Turn off ends the sign-in at Mentor, after this computer has forgotten everything (k-1132)', async () => {
+    const { a } = await seededServer(await testVault());
+    await writeSecret('ai:vault', 'dsl_vault_sign_in', { remember: true });
+    const ended: { token: string; keyHere: boolean; signInHere: unknown }[] = [];
+    const deps: CloudDeps = {
+      api: a.api,
+      core: a.core,
+      deviceName: () => 'Mac',
+      endSignIn: async (token) => {
+        const here = await readSecret('ai:vault');
+        ended.push({ token, keyHere: (await a.core.status()).kept, signInHere: here.ok && here.value });
+        return 'revoked';
+      },
+    };
+    await turnOffHere(deps);
+    expect(ended).toEqual([{ token: 'dsl_vault_sign_in', keyHere: false, signInHere: null }]);
+    expect(signInNotice()).toBeUndefined();
+    // Nothing kept to end: Mentor isn't asked again.
+    await turnOffHere(deps);
+    expect(ended).toHaveLength(1);
+  });
+
+  it('Turn off with Mentor out of reach is still off here, and says the sign-in may go on (k-1132)', async () => {
+    const { a } = await seededServer(await testVault());
+    await writeSecret('ai:vault', 'dsl_vault_sign_in', { remember: true });
+    await turnOffHere({ api: a.api, core: a.core, deviceName: () => 'Mac', endSignIn: async () => Promise.reject(new Error('offline')) });
+    expect((await a.core.status()).kept).toBe(false);
+    expect(await readSecret('ai:vault')).toMatchObject({ value: null });
+    expect(signInNotice()).toMatchObject({ tone: 'warning', actions: [{ primary: true }] });
+    useNoticeStore.setState({ notices: [] });
   });
 
   it('is not attached anywhere but the desktop; its source id names the vault and this computer', async () => {
