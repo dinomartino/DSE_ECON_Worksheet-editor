@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PROVIDER_IDS } from '@/ai/types';
 import {
   deleteSecret,
   peekSecret,
@@ -287,4 +289,11 @@ describe('secrets on desktop', () => {
     await writeSecret('ai:mentor', 'dsm_token_0123456789', { remember: true, idleMs: 1000 });
     expect(local.getItem('econgen.secret.ai:mentor')).toBeNull();
   });
+});
+
+it('the shell moves every key the page can save to this computer (k-1132)', () => {
+  // The Rust list has no other guard: an account missing from it would go on travelling until it is read.
+  const rust = readFileSync('src-tauri/src/secrets.rs', 'utf8');
+  const listed = /const ACCOUNTS[^=]*= \[([^\]]*)\]/.exec(rust)![1].match(/ai:[a-z]+/g)!;
+  expect(listed.sort()).toEqual([...PROVIDER_IDS.map((p) => `ai:${p}`), 'ai:vault'].sort());
 });

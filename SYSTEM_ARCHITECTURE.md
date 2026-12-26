@@ -3602,7 +3602,10 @@ with a dummy key or follows a documented shape.
   `secret_delete` (`src-tauri/src/secrets.rs`, keyring with `apple-native` +
   `windows-native`; Linux would fall back to keyring's mock store and is not shipped). A
   refused prompt is `denied`, a missing keychain or command `unavailable`, anything else
-  `failed`; each offers session-only use — never a silent plaintext fallback. Unsigned builds prompt for Keychain access; signed releases don't.
+  `failed`; each offers session-only use — never a silent plaintext fallback. On Windows the items are written for this computer only
+  (`vault_wincred.rs`; `keyring`'s own would roam with the profile), and one saved by an earlier build
+  is moved at the start or when read: the old item goes only once the new one reads back the same. A
+  flagged key that is not there clears the flag and raises a notice (`aiSettings.ts:resolveAiConfig`). Unsigned builds prompt for Keychain access; signed releases don't.
 - **The DSEcon Mentor sign-in** (`ai:mentor`, k-0519/k-0521) is a secret like a key, with three
   differences. Web: always remembered, but written with `idleMs` (`src/settings/mentorAccount.ts:MENTOR_WEB_IDLE_MS`,
   14 days), so it is dropped once unread that long (its last use sits beside it in

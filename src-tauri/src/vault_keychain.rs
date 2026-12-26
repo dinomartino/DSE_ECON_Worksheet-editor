@@ -4,7 +4,7 @@
 //! `{vaultId, generation, deviceId, minGeneration, vk, passwordWrapSha256}` (`vk` in hex). macOS:
 //! the Keychain through `keyring`. Windows: Credential Manager through `vault_wincred.rs`, which
 //! persists on this machine only (`keyring` would write an enterprise credential that roams).
-//! Everything else: `keyring` as `secrets.rs` uses it. Tests use [`MemoryShelf`].
+//! The same module keeps the AI keys there (`secrets.rs`). Everything else: `keyring`. Tests use [`MemoryShelf`].
 //!
 //! Errors are the platform's message, never the item.
 
@@ -18,7 +18,7 @@ pub const ACCOUNT: &str = "vault:key";
 
 #[cfg(windows)]
 #[path = "vault_wincred.rs"]
-mod wincred;
+pub mod wincred;
 
 /// The keychain slot, as the vault core sees it.
 pub trait Shelf: Send + Sync {

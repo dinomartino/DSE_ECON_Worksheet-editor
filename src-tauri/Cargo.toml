@@ -92,7 +92,7 @@ objc2-web-kit = { version = "0.3", default-features = false, features = ["std", 
 webview2-com = "0.38"
 # `cloud.rs` lists fixed drives and reads their labels with "no disk" dialogs off.
 windows = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug"] }
-# `vault_wincred.rs` (k-0857): the vault key's Credential Manager item, written with
+# `vault_wincred.rs` (k-0857, k-1132): the vault key's and the AI keys' Credential Manager items, written with
 # CRED_PERSIST_LOCAL_MACHINE (keyring's default roams with school profiles). Version already in the lock.
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
 # One running copy (`src/lib.rs`): a second start hands over to the first. Windows only; macOS already

@@ -161,6 +161,10 @@ pub fn run() {
       use tauri::Manager;
       app.state::<mcp::commands::McpState>().hold_presence();
 
+      // Keys an earlier build saved where a roaming profile carries them (k-1132).
+      #[cfg(windows)]
+      secrets::keep_on_this_computer();
+
       // Desktop-only: the updater plugin has no mobile implementation.
       #[cfg(desktop)]
       app

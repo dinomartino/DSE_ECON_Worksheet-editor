@@ -220,4 +220,18 @@ describe('the AI status on desktop', () => {
     expect(m.appSettings.read(m.AI_SETTINGS).keychainSaved).toEqual({ deepseek: true });
     expect(m.readAiStatus().configured).toBe(false);
   });
+
+  it('says so when a saved key is not there any more, once, and never for a key nobody saved (k-1132)', async () => {
+    const m = await fresh(true, { keychainSaved: { gemini: true } });
+    const { useNoticeStore } = await import('@/store/notices');
+    await m.resolveAiConfig('deepseek');
+    expect(useNoticeStore.getState().notices).toEqual([]);
+    await m.resolveAiConfig();
+    await m.resolveAiConfig();
+    const told = useNoticeStore.getState().notices;
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ id: 'ai-key-gone:gemini', tone: 'warning' });
+    expect(told[0].body).toContain('Gemini');
+    expect(told[0].actions).toHaveLength(1);
+  });
 });

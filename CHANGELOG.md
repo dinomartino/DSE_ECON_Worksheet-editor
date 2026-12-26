@@ -97,6 +97,12 @@ a version heading is edited afterwards.
   end it. Your papers and the cloud copy are kept, as before.
   <!-- zh: **關閉「加密雲端」時，會同時結束它的登入。** 「在這部電腦關閉」現會通知 DSEcon Mentor 結束這部電腦的雲端登入，不再讓它保持有效。如未能連上 DSEcon Mentor，程式會告訴你，並說明在哪裏結束。你的試卷和雲端副本會照舊保留。 -->
 
+- **On Windows, a saved AI key stays on the computer where you typed it.** On some school networks, saved keys travelled with
+  your Windows account to every computer you signed in to. Keys you have already saved are moved over by themselves on the
+  first computer where you open this version. If you use a second computer, the app tells you there that the key is gone and
+  asks you to type it once more. The DSEcon Mentor sign-in works the same way.
+  <!-- zh: **在 Windows 上，已儲存的 AI API key 只會留在你輸入它的那部電腦。** 在部分學校網絡，已儲存的 API key 會隨你的 Windows 帳戶帶到你登入的每部電腦。你已儲存的 API key 會在你首次開啟這個版本的電腦上自動轉存。如你使用另一部電腦，程式會在那裏告訴你 API key 已不在，並請你再輸入一次。DSEcon Mentor 的登入亦一樣。 -->
+
 - **A reply that is cut off part-way is no longer asked for twice.** If the connection drops while AI is answering, the part
   that arrived may already be charged. The app now stops, says so and offers Try again, instead of asking for the whole reply
   again by itself.
