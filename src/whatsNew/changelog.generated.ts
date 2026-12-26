@@ -94,6 +94,11 @@ a version heading is edited afterwards.
   the old address is never sent to the new one. Paste the new address's key, or change the address back to use the saved one.
   <!-- zh: **更改自訂 AI 的位址後，會要求新的 API key。** 更改自訂 AI 的伺服器位址後，為舊位址儲存的 API key 不會傳送到新位址。請貼上新位址的 API key，或改回原來的位址以繼續使用已儲存的 API key。 -->
 
+- **A reply that is cut off part-way is no longer asked for twice.** If the connection drops while AI is answering, the part
+  that arrived may already be charged. The app now stops, says so and offers Try again, instead of asking for the whole reply
+  again by itself.
+  <!-- zh: **AI 回應中途中斷時，不會再自動重複要求。** AI 回應期間如連線中斷，已收到的部分可能已經計費。程式現會停下並說明情況，由你決定是否按「再試一次」，不會自行重新要求整個回應。 -->
+
 - **AI asks before it uses your own paid key.** When DSEcon Mentor ends your sign-in, AI used to move to your own saved key
   by itself. Now it waits: sign in again, or choose your own key. Signing out yourself works as before.
   <!-- zh: **使用你自己的收費 API key 前，AI 會先詢問。** 以往 DSEcon Mentor 結束你的登入後，AI 會自行改用你已儲存的 API key。現在會先等待：你可重新登入，或選擇使用自己的 API key。自行登出的做法不變。 -->

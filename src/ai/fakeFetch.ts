@@ -41,6 +41,24 @@ export function fakeFetch(replies: Reply[]) {
   return { fetch, calls };
 }
 
+/** Every request gets a 200 whose body breaks off after `sent`, as a dropped connection does. */
+export function droppingFetch(sent: string) {
+  let asked = 0;
+  const fetch = (async () => {
+    asked += 1;
+    let given = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (given) return c.error(new TypeError('network error'));
+        given = true;
+        c.enqueue(new TextEncoder().encode(sent));
+      },
+    });
+    return new Response(body, { status: 200 });
+  }) as typeof globalThis.fetch;
+  return { fetch, asked: () => asked };
+}
+
 /** Deps whose sleeps return at once (recorded) and whose clock ticks 5 ms per read. */
 export function instantDeps(fetch: typeof globalThis.fetch) {
   const sleeps: number[] = [];

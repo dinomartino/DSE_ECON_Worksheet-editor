@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fakeFetch, instantDeps, replyOf } from './fakeFetch';
+import { droppingFetch, fakeFetch, instantDeps, replyOf } from './fakeFetch';
 import { MAX_BODY_BYTES, STREAM_SILENCE_MS, STREAM_TIMEOUT_MS, defaultHttpDeps, send, sendStream, type HttpRequest } from './http';
 import { isAiError, type AiErrorInfo } from './types';
 
@@ -156,6 +156,15 @@ describe('send', () => {
     const aborted = sleep(60_000, controller.signal);
     controller.abort();
     await expect(aborted).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('an AI answer that breaks off while it is read is asked for once; any other answer is tried again (k-1132)', async () => {
+    const paid = droppingFetch('{"half":');
+    expect(await failure(send(instantDeps(paid.fetch).deps, { ...request(), paid: true }))).toMatchObject({ kind: 'server', cutOff: true, actions: ['retry'] });
+    expect(paid.asked()).toBe(1);
+    const list = droppingFetch('{"half":');
+    expect((await failure(send(instantDeps(list.fetch).deps, request()))).kind).toBe('network');
+    expect(list.asked()).toBe(2);
   });
 
   it('stops a retry wait when the user aborts', async () => {

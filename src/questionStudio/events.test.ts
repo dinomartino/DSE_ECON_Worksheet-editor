@@ -84,6 +84,20 @@ describe('streaming events', () => {
     const { outcome } = await run(client, {}, 1);
     expect(outcome.ok && outcome.drafts).toHaveLength(1);
   });
+  it('a stream cut off part-way is not asked for again: the run ends with what to do next (k-1132)', async () => {
+    const base = scriptedClient([writeReply([A]), solver()]);
+    const cut = aiErrorInfo('server', 'gemini', { cutOff: true });
+    const client: AiClient = {
+      ...base,
+      stream: async (_req, onText) => {
+        onText(writeReply([A]).slice(0, 60));
+        throw new AiError(cut);
+      },
+    };
+    const { outcome } = await run(client, {}, 1);
+    expect(outcome).toMatchObject({ ok: false, error: { cutOff: true, actions: ['retry'] } });
+    expect(base.requests).toHaveLength(0);
+  });
   it('a stream that timed out is never asked for again by the studio (k-1039)', async () => {
     const base = scriptedClient([writeReply([A]), solver()]);
     const late = aiErrorInfo('timeout', 'gemini');
