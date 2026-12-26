@@ -88,6 +88,10 @@ a version heading is edited afterwards.
 
 ### Changed
 
+- **Typing in a long paper is quicker.** Each key now redraws only the question you are typing in. Before, the frame
+  around every question, every header and footer, and every page in the side rail were redrawn too.
+  <!-- zh: **在長試卷中輸入文字更快。** 現在每次按鍵只會重新繪製正在輸入的題目；以往每條題目的外框、所有頁首頁尾及側欄的每一頁縮圖都會一併重新繪製。 -->
+
 - **Settings → AI says more fully what is sent to AI services.** It now names pictures as well as text, covers every AI
   feature and not only translation, and says that DSEcon Mentor credits also send some text to TypeSafe when you tag
   topics or use the AI chat. What the app sends has not changed, only the words that describe it.

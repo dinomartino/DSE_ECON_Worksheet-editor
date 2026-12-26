@@ -3833,20 +3833,37 @@ The AI door's `check.quality` verb (`src/assist/verbs/quality.ts`) over the engi
 Typing commits per input, so the pipeline — `renderWorksheet`, the sheets *and* the
 pagination probe — used to run twice per keystroke over the whole document. The pure
 walk is not the cost (≈0.5ms at 70 questions); reconciling two full React trees is.
-Five rules bound it:
+Seven rules bound it:
 
 - **`renderWorksheet` caches per question, keyed on the question object** (`WeakMap`).
   Commits replace only the touched object (`mapQuestion`, and `mapAllBlocks` for a block
   found by id: a question it does not reach comes back as itself), so identity *is*
   "unchanged". A hit also requires mode, derived number, list stream and leading-gap
   count to match (`renderCache.test.ts`). Identity only, never content: a cold cache is
-  byte-identical. Contract: questions are immutable.
+  byte-identical. Contract: questions are immutable. Layout elements are cached the same
+  way (`layoutRenderCache`), with the section total and question count they print in the key.
 - **`ItemBody` is the memo boundary** (`Preview.tsx`): skipped when its nodes array,
   selection, language and `ctxStamp` are unchanged. The comparator ignores ctx/handler
   identity, safe under two contracts: everything ctx closures **read at render time**
   is flattened into `ctxStamp` (a missing value is a silent staleness bug), and host
   handlers close over stable things (`useCallback` over store actions, fresh state via
   `getState()`).
+- **`FlowItem` is the same boundary one level out** (k-1131): the frame that drags, drops and
+  inserts around each item is skipped with its body, on the sheet and in the probe. Drawn on
+  every key, those frames were 4,000 components on a 170-question paper. What a frame reads at
+  render time is a value in `FlowItemFrame`; what it *does* goes through `act`
+  (`useLatestCallback`), so a frame not drawn since still acts on the page as it is now. The
+  same holds for a sheet's `SheetBand`, whose `layoutKey` names everything that moves a row's
+  text from outside its markup, and for the page rail and its cards. Objects given to these are
+  kept while their content is (`setup`, `header`, `footer`, `sheetNumbers`): a new one each
+  render undoes the memo, and a new *context* value makes React search the whole paper. Proof:
+  `scripts/typing-redraw-verify.mjs`.
+- **The probe reads the inside of a block only when it can have moved**
+  (`preview/blockMeasure.ts:blockReader`): heights are read for every block each time; line
+  bottoms, heading rows and gap margins are kept until the block's DOM changes (an observer,
+  so what counts is what is drawn), its size does, a font arrives, or anything it sits in is
+  restyled. Page breaks come from these numbers, so a new way to move a line without one of
+  those must be added there.
 - **A header or footer row is laid out only when it changed** (`preview/bandRow.tsx`): every
   render renders every row of every sheet, and `layoutBandRow` writes then measures, one page
   layout per row. `bandRowState` is everything the layout reads: the markup, and where the

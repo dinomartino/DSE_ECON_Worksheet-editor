@@ -334,8 +334,12 @@ function useBandRowLayout() {
     }
     let live = true;
     document.fonts?.ready.then(() => live && layout());
+    // A font chosen later loads after the render that asked for it, and no other render of
+    // the row need follow (k-1131). Optional call: a test's `document.fonts` is a stand-in.
+    document.fonts?.addEventListener?.('loadingdone', layout);
     return () => {
       live = false;
+      document.fonts?.removeEventListener?.('loadingdone', layout);
       row.removeEventListener('input', layout);
       observer?.disconnect();
     };
