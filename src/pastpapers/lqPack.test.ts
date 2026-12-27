@@ -438,6 +438,13 @@ describe('the long-question card (design § 3.2 item 2)', () => {
     const card = pastPaperPreviewHtml(excerpt(10, NOTE), topicOf(lqEntry('opportunity-cost')).doc, 'en')!.html.replace(/<[^>]+>/g, ' ').replace(/&#9;|&nbsp;|\s+/g, ' ');
     expect(card).toMatch(/\(a\)\s+Discuss the two plans\./);
     expect(card).not.toContain('(b)');
+    // A mark after (ii) for (i) and (ii) only, then (iii) with its own: the warning names the two.
+    const run = excerpt(10);
+    const [part] = (run.question as StructuredQuestion).parts;
+    delete part.marks;
+    part.subParts![1].marks = 10;
+    part.subParts![2].marks = 4;
+    expect(schemeFacts(run)!.mismatches).toEqual([{ label: '(a)(i)–(ii)', scheme: 11, printed: 10 }]);
   });
 
   it('a narrow card reads the paper at its own type size; a wide one keeps the page, as before', () => {

@@ -113,6 +113,9 @@ derive them at render time, which is what makes reordering and undo/redo trivial
   (`model/markScheme.ts:sharedMarkCheck`; one check for the bank card, paper check, quality
   review and editor chip). More than the mark is fine only when the scheme states the part's
   maximum ("Maximum for (b) is 10 marks", or `contentMax`) and the mark equals it.
+- A mark can be shared by only a **run** of sub-parts: none on (i), one after (ii) for both, then
+  (iii) with its own (DSE 2013 Q14(a)). The run's schemes are added up the same way, at the
+  sub-part that prints the mark; the part's own scheme and stated maximum are not read for it.
 
 ### Document flow (`src/model/flow.ts`)
 

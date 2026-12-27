@@ -3,7 +3,7 @@ import type { AnswerVisitor } from '@/model/answerLeaves';
 import type { DocumentShape } from '@/model/documentShape';
 import type { TextWalker } from '@/model/textSlots';
 import type { BiText, ContentBlock, Question } from '@/model/types';
-import type { SchemeMismatch } from '@/model/markScheme';
+import type { SharedMarkCheck } from '@/model/markScheme';
 import type { MarkScheme } from '@/model/markSchemeTypes';
 import type { EditTarget, RenderContext, RenderNode } from '@/render/ir';
 import type { AnswerKeyContext, AnswerKeyEntry } from '@/render/answerKey';
@@ -156,8 +156,12 @@ export interface QualityAnchor {
   marksTotal?: true;
   /** Teacher-only marking scheme, checked against `marks` unless `sharedMark` says otherwise. */
   scheme?: MarkScheme;
-  /** One mark for all of a part's sub-parts (`sharedMarkCheck`): the part carries the check, its last sub-part 'onPart'. */
-  sharedMark?: { mismatch?: SchemeMismatch } | 'onPart';
+  /**
+   * One mark several sub-parts share (`sharedMarkCheck`). For all of a part's: the part carries the
+   * check, its last sub-part 'onPart'. For a run of them: the sub-part printing it carries the check,
+   * with a `label` naming the run.
+   */
+  sharedMark?: (SharedMarkCheck & { label?: string }) | 'onPart';
   /** The option set as the answer. */
   keyed?: true;
 }
