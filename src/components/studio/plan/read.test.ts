@@ -224,6 +224,33 @@ describe('reader.read: rules, then Jev, then the main read (k-0876)', () => {
     expect(out).toMatchObject({ route: 'plan', plan: { kind: 'new', qtype: 'lq', count: 2, marks: 8 } });
   });
 
+  describe('the type the words name (k-1137)', () => {
+    const says = (qkind: string) => async () => reply(JSON.stringify({ kind: 'new', targets: [], like: 0, count: 0, qkind, how: 'change', parts: [], others: [] }));
+    const read = (text: string, qkind: string, over: Parameters<typeof contextOf>[2] = {}) => reader.read(contextOf(text, PAPER, over), { client: client({ complete: says(qkind) }), preset, jev: false }, signal());
+
+    it('wins over the AI read, both ways', async () => {
+      // In view: Q2, so the words alone are not sure and the model reads them.
+      expect(await read('the output of a firm at P = MC, long question', 'mc', { focus: [2] })).toMatchObject({ plan: { kind: 'new', qtype: 'lq' } });
+      expect(await read('the output of a firm there, multiple choice', 'lq', { focus: [2] })).toMatchObject({ plan: { kind: 'new', qtype: 'mc' } });
+    });
+
+    it('an "MC" the model took for the question, where the words had marginal cost, does not make it one', async () => {
+      const text = 'why does a firm stop where P = MC';
+      expect(await read(text, 'mc', { lqHint: true })).toMatchObject({ by: 'main', plan: { kind: 'new', qtype: 'lq' } });
+    });
+
+    it('can’t be told: asked at once, no call made, nothing to pay', async () => {
+      for (const jev of [true, false]) {
+        const deps = { client: client({ decide: async () => null, complete: says('mc') }), preset, jev };
+        const ctx = contextOf('write something with MC', PAPER);
+        const out = await reader.read(ctx, deps, signal());
+        expect(out).toMatchObject({ route: 'ask', choices: [{ kind: 'new', qtype: 'mc' }, { kind: 'new', qtype: 'lq' }] });
+        expect(reader.readJob(ctx, deps)).toBeNull();
+      }
+      expect(calls).toEqual({ decide: 0, complete: 0 });
+    });
+  });
+
   describe('a DRQ in other words (k-1037)', () => {
     const text = 'write a question with four sources on tourism, then an essay on two policies, with a 6-mark part';
     const mainSays = (qkind: string) => async () => reply(JSON.stringify({ kind: 'new', targets: [], like: 0, count: 0, qkind, how: 'change', parts: [], others: [] }));

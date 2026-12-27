@@ -97,6 +97,12 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **Ask ✦ for a long question on "P = MC" and you get a long question.** "MC" for marginal cost was read as "multiple
+  choice", so a request for a long question could come back as an MC. The type you name now always wins. When "MC" could
+  mean either, ✦ asks which you want before spending anything. "Turn it into an LQ" now writes a new one like it and
+  leaves the original as it is.
+  <!-- zh: **向 ✦ 要一條關於「P = MC」的長題目，得到的就是長題目。** 以往邊際成本的「MC」會被當作選擇題，要求長題目時可能得到 MC。現在以你指明的題型為準；如「MC」兩種意思都有可能，✦ 會先問你想要哪一種，才使用點數。「改成 LQ」現會仿照原題另寫一條，原題維持不變。 -->
+
 - **A paper that can't be saved is never lost when you leave it.** If saving failed (the disk was full, or a folder
   was busy) and you opened another paper, those edits were gone. Econ Studio now keeps them, says so, and
   offers "Try saving again" and "Go back to it"; closing the app asks first. It also tries again by itself while you

@@ -38,9 +38,10 @@ export const partsWords = (parts: readonly TurnPart[], m: M, options: readonly n
 /**
  * What a plan does, in one sentence (k-0876 step 3, DESIGN.md § 3): the plan card's first line,
  * the plan line under the box ("→ Make Q2 harder"), a choice in "Not that" and the question back.
- * `empty`: whether a paper question has no words yet (a change to it drafts it).
+ * `empty`: whether a paper question has no words yet (a change to it drafts it), as its type when
+ * known, so that every plan that writes a question names MC or LQ before it runs (k-1137).
  */
-export function planWords(plan: Plan, m: M, empty: (t: Target) => boolean = () => false): string {
+export function planWords(plan: Plan, m: M, empty: (t: Target) => boolean | 'mc' | 'lq' = () => false): string {
   switch (plan.kind) {
     case 'new': {
       const like = plan.like ? targetWords(plan.like, m) : undefined;
@@ -53,7 +54,8 @@ export function planWords(plan: Plan, m: M, empty: (t: Target) => boolean = () =
     }
     case 'change': {
       const q = targetWords(plan.target, m);
-      if (plan.target.kind === 'question' && empty(plan.target)) return m.draftInto(q);
+      const blank = plan.target.kind === 'question' && empty(plan.target);
+      if (blank) return blank === true ? m.draftInto(q) : m.draftIntoKind(q, blank === 'mc' ? 'MC' : 'LQ');
       if (plan.how === 'harder') return m.harder(q);
       if (plan.how === 'easier') return m.easier(q);
       if (plan.how === 'reword') return m.reword(q);

@@ -34,6 +34,13 @@ describe('onlyHowToWrite: the words name no topic and no setting', () => {
   ])('something to be about: %s', (text) => expect(onlyHowToWrite(text)).toBe(false));
 });
 
+describe('"MC" that is marginal cost is a topic (k-1137)', () => {
+  it('so the question picked does not decide it', () => {
+    expect(onlyHowToWrite('a question on P = MC')).toBe(false);
+    expect(onlyHowToWrite('another MC like this')).toBe(true);
+  });
+});
+
 describe('asksNewFigures: the same question, other figures', () => {
   it.each([
     USER,

@@ -3,6 +3,7 @@ import { AiError } from '@/ai/types';
 // Not from '../chat/engine': that loads the registry and the editor, 270 files for one number (k-1097).
 import { READ_TIMEOUT_MS } from '@/questionStudio/jevRead';
 import { DRQ_CHAT } from '../drq/flag';
+import { readKind, spellOutCost } from '@/questionStudio/questionKind';
 import type { ListedItem } from './paperList';
 import { buildPlanRead, routePlanRead } from './readJev';
 import { buildIntentRequest, readIntent } from './readMain';
@@ -65,6 +66,7 @@ export function numContext(ctx: ReadContext): NumContext {
     focus: nos(ctx.focus),
     ...(hint !== undefined ? { hint } : {}),
     ...(ctx.kind === 'lq' ? { lqHint: true } : {}),
+    ...(ctx.kind === 'mc' ? { mcHint: true } : {}),
     ...(ctx.paper === 'paper1' ? { paper1: true } : {}),
     ...(DRQ_CHAT ? { drq: true } : {}),
     ...(ctx.refs > 0 ? { refs: ctx.refs } : {}),
@@ -118,7 +120,7 @@ export function plansOf(p: NumPlan, ctx: ReadContext): Plan[] {
 export const targetsIn = (p: Plan): Target[] => ('target' in p ? [p.target] : 'targets' in p ? p.targets : p.like ? [p.like] : []);
 
 const planKey = (p: Plan): string =>
-  [p.kind, ...targetsIn(p).map((t) => (t.kind === 'question' ? `q:${t.questionId}` : `${t.kind}:${t.draftId}`)), 'how' in p ? p.how : '', 'parts' in p && Array.isArray(p.parts) ? p.parts.join(',') : '', ...('drq' in p && p.drq ? ['drq'] : [])].join('|');
+  [p.kind, ...targetsIn(p).map((t) => (t.kind === 'question' ? `q:${t.questionId}` : `${t.kind}:${t.draftId}`)), 'how' in p ? p.how : '', 'parts' in p && Array.isArray(p.parts) ? p.parts.join(',') : '', ...(p.kind === 'new' ? [p.qtype] : []), ...('drq' in p && p.drq ? ['drq'] : [])].join('|');
 
 const uniqPlans = (ps: readonly Plan[]): Plan[] => ps.filter((p, i) => ps.findIndex((q) => planKey(q) === planKey(p)) === i);
 
@@ -127,7 +129,7 @@ function toRulesRead(r: Reading, ctx: ReadContext): RulesRead {
   const others = uniqPlans(r.others.flatMap((o) => plansOf(o, ctx)));
   // One plan: the plan line, or the plan card. Several (a number printed twice): ask which.
   if (best.length === 1) return { plan: best[0], sure: r.sure, ...(r.confirm ? { confirm: true } : {}), others: others.filter((o) => planKey(o) !== planKey(best[0])) };
-  return { sure: false, others: uniqPlans([...best, ...others]) };
+  return { sure: false, others: uniqPlans([...best, ...others]), ...(r.askKind ? { askKind: true } : {}) };
 }
 
 function toResult(r: Reading, ctx: ReadContext): ReadResult {
@@ -142,7 +144,8 @@ function withWords(r: Reading, local: Reading, text: string): Reading {
   // "For my weaker students" (k-0908): the level is the words', whoever read the plan.
   const level = levelOf(text);
   // Its name in the words settles a DRQ (k-1029); without it, the AI read says (k-1037), unless the words say MC.
-  const drq = DRQ_CHAT && saysDrq(text);
+  const said = readKind(text);
+  const drq = DRQ_CHAT && saysDrq(text) && said.kind !== 'mc';
   const fill = (p: NumPlan): NumPlan => {
     if (p.kind !== 'new') return p;
     if (drq) return { ...p, qkind: 'lq', drq: true, ...(guess?.count ? { count: guess.count } : {}), ...(guess?.marks ? { marks: guess.marks } : {}), ...(level ? { level } : {}) };
@@ -152,10 +155,13 @@ function withWords(r: Reading, local: Reading, text: string): Reading {
       const marks = drqMarksOf(text);
       return { ...rest, ...(marks ? { marks } : {}), ...(level ? { level } : {}) };
     }
-    const { drq: _drq, ...asked } = p;
+    const { drq: _drq, qkind: _read, ...asked } = p;
     void _drq;
+    void _read;
     const count = p.count ?? countOf(text);
-    const qkind = p.drq ? 'mc' : (p.qkind ?? guess?.qkind);
+    // The type the words name wins over the read; an "MC" that is marginal cost can't have made it one (k-1137).
+    const read = p.qkind === 'mc' && !said.kind && spellOutCost(text) !== text ? undefined : p.qkind;
+    const qkind = p.drq ? 'mc' : (said.kind ?? read ?? guess?.qkind);
     const marks = p.marks ?? marksOf(text);
     return { ...asked, ...(count !== undefined ? { count } : {}), ...(qkind ? { qkind } : {}), ...(marks ? { marks } : {}), ...(level ? { level } : {}) };
   };
@@ -189,8 +195,8 @@ export const reader: Reader = {
     }
     const nctx = numContext(ctx);
     const local = readRules(text, nctx);
-    // Sure, or sure but for which part (k-0964 D): the rules' plan, nothing read or spent.
-    if (local.sure || local.confirm) return toResult(local, ctx);
+    // Sure, sure but for which part (k-0964 D), or MC or LQ to be asked (k-1137): nothing read or spent.
+    if (local.sure || local.confirm || local.askKind) return toResult(local, ctx);
 
     if (deps.jev && typeof deps.client.decide === 'function') {
       try {
@@ -212,7 +218,7 @@ export const reader: Reader = {
     if (!ctx.text.trim()) return null;
     const nctx = numContext(ctx);
     const local = readRules(ctx.text, nctx);
-    if (local.sure || local.confirm) return null;
+    if (local.sure || local.confirm || local.askKind) return null;
     const signal = new AbortController().signal;
     if (deps.jev) {
       // Jev bills the state and each question's own words once per question, no output.

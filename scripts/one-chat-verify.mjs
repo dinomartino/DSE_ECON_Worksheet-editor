@@ -55,6 +55,7 @@ import { startBank } from './ref-scope-fixture.mjs';
  * attached, each suggestion with its cost; 15 (d406adcf) the plan line, the read, the plan card's Go and
  * Not that, the question back; 16 (63db72a1) an answer, new explanations (several in one request since
  * k-0907, 82923680) and Improve wording from words, ⚙ Auto, the card's MC | LQ, what each reply cost.
+ * 17 (k-1137): "MC" that is marginal cost never makes an MC; when it can't be told, one question first.
  *
  * Mac (1440) EN and 中文, small laptop (1366×768) EN, narrow desktop window (1024×700) EN and 中文.
  * Shots to --out.
@@ -63,7 +64,7 @@ import { startBank } from './ref-scope-fixture.mjs';
  * made-up pack in `src/test/pastpaper-lq/`, every provider host is blocked, and a check fails if
  * a request escaped.
  *
- *   node scripts/one-chat-verify.mjs [--out=/home/workspace/Outbox/k-0827/step4] [--port=3827] [--only=mac,zh,laptop,narrow,narrowzh] [--steps=main,10,11,12,13,14,15,16] [--bank-port=8873]
+ *   node scripts/one-chat-verify.mjs [--out=/home/workspace/Outbox/k-0827/step4] [--port=3827] [--only=mac,zh,laptop,narrow,narrowzh] [--steps=main,10,11,12,13,14,15,16,17] [--bank-port=8873]
  *   (parallel runs need different --bank-port values; step 10's Past paper bank is `ref-scope-fixture.mjs`)
  *
  * Starts `next dev` itself when the URL is not serving. Needs Chrome.
@@ -75,7 +76,7 @@ const OUT = opt('out', '/home/workspace/Outbox/k-0827/step5');
 const PORT = opt('port', '3827');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
 const ONLY = opt('only', 'mac,zh,laptop,narrow,narrowzh').split(',');
-const STEPS = opt('steps', 'main,10,11,12,13,14,15,16').split(',');
+const STEPS = opt('steps', 'main,10,11,12,13,14,15,16,17').split(',');
 const BANK_PORT = Number(opt('bank-port', '8873'));
 mkdirSync(OUT, { recursive: true });
 
@@ -441,6 +442,8 @@ const NEW = {
   bank: `https://${BANK_HOST}/pastpaper-bank/`,
   reply: (body, raw) => (body.feature === 'studio.pick' ? (ANSWER_ASKED.test(raw) ? ANSWER_Q2 : pickOf(raw)) : raw.includes('Task: question-rewrite.') ? REWORD : viaMock(body)),
 };
+/** Step 17's: step 12's paper, and an LQ write is answered with a long question. */
+const NEW17 = { ...NEW, reply: (body, raw) => (raw.includes('long-question-draft') ? LONG : NEW.reply(body, raw)) };
 /** Step 16's paper: step 12's and a sixth question that has an explanation too, for two new explanations in one request (k-0907). */
 const NEW16 = {
   ...NEW,
@@ -1878,6 +1881,53 @@ async function step15({ page, relay, device, L, shot }) {
   check(`${L} 15.6 the question back fits the panel`, Boolean(box6) && box6.x + box6.width <= device.viewport.width + 1, JSON.stringify(box6));
 }
 
+/**
+ * Step 17 (k-1137, user u-ld86): "MC" that is marginal cost. A long question on P = MC says "LQ"
+ * under the box and is written as one; "write something with MC" is asked about with nothing read or
+ * spent, and the button pressed writes that type.
+ */
+async function step17({ page, relay, device, L, shot }) {
+  const zh = device.lang === 'zh';
+  const panel = page.locator('aside [data-write-panel]');
+  const composer = panel.locator('[data-chat-composer]');
+  const box = composer.locator('[data-chat-input]');
+  const line = composer.locator('[data-plan-line]');
+  const tab = page.locator('[data-sidebar-tab="write"]').first();
+  if ((await tab.getAttribute('aria-selected')) !== 'true') await press(tab);
+  await panel.waitFor();
+  await page.waitForTimeout(600);
+  const longWrites = () => relay.raws.filter((r) => r.includes('long-question-draft')).length;
+
+  await box.fill(zh ? '寫啲有 MC 嘅嘢' : 'write something with MC');
+  await page.waitForTimeout(700);
+  check(`${L} 17.1 the line says it will ask, nothing spent`, (await line.getAttribute('data-plan-line')) === 'kind', await line.innerText().catch(() => ''));
+  await shot('17-1-line');
+  await press(composer.locator('[data-chat-send]'));
+  const ask = panel.locator('[data-plan-card][data-plan-state="ask"]').last();
+  await ask.waitFor({ timeout: 20_000 });
+  await page.waitForTimeout(500);
+  check(`${L} 17.2 one short question: MC or long question`, (zh ? /選擇題還是長題目/ : /multiple-choice question or a long question/).test(await ask.innerText()), await ask.innerText());
+  check(`${L} 17.2 two buttons, nothing read or written`, (await ask.locator('[data-plan-choice]').count()) === 2 && !relay.reads.length && !relay.generates.length && !relay.decides.length);
+  const at = await ask.boundingBox();
+  check(`${L} 17.2 the question fits the panel`, Boolean(at) && at.x + at.width <= device.viewport.width + 1, JSON.stringify(at));
+  await shot('17-2-ask');
+  await press(ask.locator('[data-plan-choice]').nth(1));
+  await page.waitForTimeout(500);
+  await idle(page);
+  check(`${L} 17.3 the long question's button wrote a long question`, longWrites() === 1, `${longWrites()} of ${relay.generates.length}`);
+
+  await box.fill(zh ? '出一條新長題目，考 P = MC，價格同 MC 都變' : 'Make a new long question, testing P = MC when both price and MC change');
+  await page.waitForTimeout(700);
+  check(`${L} 17.4 the line names a long question before Send`, (await line.getAttribute('data-plan-line')) === 'sure' && (await line.innerText()).includes('LQ'), await line.innerText().catch(() => ''));
+  await shot('17-4-line');
+  await press(composer.locator('[data-chat-send]'));
+  await page.waitForTimeout(500);
+  await idle(page);
+  await page.waitForTimeout(800);
+  check(`${L} 17.5 P = MC wrote a long question, no MC`, longWrites() === 2 && !relay.reads.length, `${longWrites()} long writes, ${relay.reads.length} reads`);
+  await shot('17-5-written');
+}
+
 // --- step 16 (k-0876 step 4): Answer, New explanation and Improve wording from words, ⚙ Auto, the card's MC | LQ, what each reply cost ---
 async function step16({ page, relay, device, L, w, shot }) {
   const zh = device.lang === 'zh';
@@ -2020,6 +2070,7 @@ try {
     if (STEPS.includes('14')) await ownStep(name, '14', RW, step14);
     if (STEPS.includes('15')) await ownStep(name, '15', NEW, step15);
     if (STEPS.includes('16')) await ownStep(name, '16', NEW16, step16);
+    if (STEPS.includes('17')) await ownStep(name, '17', NEW17, step17);
   }
 } finally {
   await browser.close();

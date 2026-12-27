@@ -122,6 +122,8 @@ export interface RulesRead {
    * away, and reads nothing (nothing is spent).
    */
   confirm?: boolean;
+  /** MC or LQ can't be told from the words (k-1137): `others` holds one of each; Send asks, and reads nothing. */
+  askKind?: boolean;
 }
 
 /** What Send's read ends in: a plan card (Go / Not that), or a question back. */

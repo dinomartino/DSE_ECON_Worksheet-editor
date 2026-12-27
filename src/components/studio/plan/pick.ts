@@ -129,7 +129,8 @@ export function chipsOf(ctx: ReadContext, rules: RulesRead): { target: Target; p
 export function pickedPlan(ctx: ReadContext, rules: RulesRead): { plan: Plan; others: Plan[] } | undefined {
   const target = chipTarget(ctx, rules);
   const tapped = target ? tappedFor(target) : undefined;
-  if (!target || !tapped) return undefined;
+  // ＋ New on a message whose type can't be told: still asked (k-1137).
+  if (!target || !tapped || (tapped.mode === 'new' && rules.askKind)) return undefined;
   const plan = planOfPick(tapped, target, rules);
   const key = JSON.stringify(plan);
   const others = [rules.plan, ...rules.others].filter((p): p is Plan => p !== undefined && JSON.stringify(p) !== key);

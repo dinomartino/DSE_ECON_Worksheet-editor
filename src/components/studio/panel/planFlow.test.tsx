@@ -659,3 +659,31 @@ describe('the target chips and the one-line confirm (k-0964 B, D, the 18 Dec exp
     expect(renderToStaticMarkup(<WritePanel />)).toContain(W.nowOn(P.q('1')));
   });
 });
+
+describe('MC or long question can’t be told (k-1137)', () => {
+  it('Send asks with nothing read or spent; the button pressed runs that type', async () => {
+    const { runs } = setup();
+    const { reader } = await import('../plan/read');
+    setPaperChatReader({ reader, items, resolve: async () => ({ ok: true, deps: { client: { complete: () => Promise.reject(new Error('no call')) } as never, preset: PRESETS.mentor, jev: true } }) });
+    const Probe = ({ text }: { text: string }) => <>{usePlanLine(text, {}, 'en', () => {})}</>;
+    expect(renderToStaticMarkup(<Probe text="write something with MC" />)).toContain(P.lineAskKind);
+    expect(sendPlanned('write something with MC', {})).toBe(true);
+    await settle();
+    await settle();
+    expect(runs).toEqual([]);
+    const card = lastPlan();
+    expect(card.plan).toMatchObject({ state: 'waiting', others: [{ kind: 'new', qtype: 'mc' }, { kind: 'new', qtype: 'lq' }] });
+    choosePlan(card.id, 1);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ job: { kind: 'new', qtype: 'lq', count: 1 }, text: 'write something with MC' });
+  });
+
+  it('a new long question on P = MC runs as an LQ at once', async () => {
+    const { runs } = setup();
+    const { reader } = await import('../plan/read');
+    setPaperChatReader({ reader, items, resolve: async () => ({ ok: true, deps: { client: {} as never, preset: PRESETS.mentor, jev: true } }) });
+    sendPlanned('Make a new long question, testing P = MC when both price and MC change', {});
+    await settle();
+    expect(runs[0]).toMatchObject({ job: { kind: 'new', qtype: 'lq' } });
+  });
+});

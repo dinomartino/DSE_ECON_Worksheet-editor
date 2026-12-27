@@ -2,6 +2,7 @@ import { plainOf } from '@/diagramGen/text';
 import type { DraftDiagram } from '@/questionStudio/types';
 import type { DraftBrief, TurnPart, TurnRead } from '@/questionStudio/understand';
 import { toTraditional } from '@/translate/simplified';
+import { spellOutCost } from '@/questionStudio/questionKind';
 import type { AiTurn, Chat, ChatDraft } from './chatTypes';
 
 /**
@@ -102,7 +103,7 @@ export const num = (s: string) => (/^\d+$/.test(s) ? Number(s) : s.length === 2 
 
 export const HARDER = /\b(harder|more difficult|tougher|more challenging|too easy|too simple)\b|更難|難啲|難一點|難一些|難些|太易|太容易|太簡單|太淺|深啲|深一點|加深|難度高啲/i;
 export const EASIER = /\b(easier|simpler|less difficult|too hard|too difficult)\b|更易|易啲|容易啲|容易一點|簡單啲|簡單一點|太難|太深|淺啲|淺一點|降低難度/i;
-export const EDIT = /\b(change|changes|make|fix|edit|modify|revise|rethink|rework|tweak|alter|amend|rewrite|reword|replace|swap|shorten|lengthen|simplify|remove|delete|drop|add|use|turn|convert|correct|update|adjust|improve|translate|instead|wrong|should be|too long|too short|redo)\b|改|換|轉|調|加|刪|減|增|唔好|不要|用|變成|修正|更正|翻譯|譯|錯|太長|太短|唔啱|不對/i;
+export const EDIT = /\b(change|changes|make|fix|edit|modify|revise|rethink|rework|tweak|alter|amend|rewrite|reword|replace|swap|shorten|lengthen|simplify|remove|delete|drop|add|use|turn|convert|correct|update|adjust|improve|translate|instead|wrong|should be|too long|too short|redo)\b|改|換|轉|調|加|刪|減|增|唔好|不要|(?<![費效作信引])用|變成|修正|更正|翻譯|譯|錯|太長|太短|唔啱|不對/i;
 export const NEW = /\b(new|more|write|give me|generate|create|another)\b|再出|再擬|再寫|再嚟|再來|多[幾一兩三]?題|出\s*[0-9一二兩三四五]*\s*題|新題|另外|另一題/i;
 export const LIKE = /\b(like|similar to|based on)\b|似|一樣|咁嘅|這樣的|像|仿照|仿/i;
 export const QUESTION = /[?？]|^\s*(why|what|which|how|is|are|does|do|can|could|would|should|explain)\b|\b(explain|why)\b|點解|為什麼|為何|係咪|是不是|是否|嗎|解釋下|咩意思/i;
@@ -115,8 +116,8 @@ export const WITH_DIAGRAM = /(the one|the question|the draft|one) with (a |the )
 export const PARTS: Array<[TurnPart, RegExp]> = [
   // Dictated and misspelt too ("discrtor", the 18 Dec export, k-0964).
   ['options', /\b(options?|choices?|distractors?)\b|\bdis[a-z]{2,6}t[eo]rs?\b|選項|干擾|答案選擇/i],
-  ['diagram', /\b(diagram|graph|curve|chart|figure|axis|axes)\b|圖|曲線|座標|軸/i],
-  ['table', /\btable\b|表格|表/i],
+  ['diagram', /\b(diagram|graph|curve|chart|figure|axis|axes)\b|(?<![意企試])圖|曲線|座標|軸/i],
+  ['table', /\btable\b|表格|(?<![代發外])表(?!示|達|現|明|面|決)/i],
   ['statements', /\bstatements?\b|陳述|敍述|\(\d\)/i],
   ['numbers', /\b(numbers?|figures?|values?|prices?|quantit(y|ies))\b|數字|數值|價格|數量/i],
   ['answer', /\b(answer|key)\b|答案/i],
@@ -132,6 +133,12 @@ export const PARTS: Array<[TurnPart, RegExp]> = [
  */
 export const BARE_PLACE = /\bthe\s+(?:first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th)\b(?!\s+(?:time|step|place|thing|of|questions?|q|drafts?|mcq?s?|lqs?|long questions?)\b)|第\s*(?:[0-9]+|十?[一二兩三四五六七八九十])\s*(?:個|份)/i;
 
+/** "Quantity falls from Q1 to Q2", "at P1 and Q1", 「產量由 Q1 跌至 Q2」: labels on a diagram's axis, no question numbers (k-1137). */
+const QUANTITY_BEFORE =
+  /(?:\bquantit(?:y|ies)|\boutputs?|產量|數量|交易量|需求量|供應量)(?:\s|\bq\s*\d+\b|\b(?:supplied|demanded|traded|transacted|exchanged|sold|is|was|will|be|equals?|at|falls?|fell|falling|rises?|rose|rising|drops?|increases?|increasing|decreases?|decreasing|changes?|goes|moves?|from|to|level|up|down|should|must)\b|=|:|由|從|至|到|下降|上升|減少|增加|跌|升|為|是|會|應)*$|\bP\d?\s*(?:,|、|and|&|\/|和|同|及)\s*$/i;
+export const isQuantity = (text: string, at: number, word: string): boolean =>
+  /^q\s*\d/i.test(word) && (QUANTITY_BEFORE.test(text.slice(0, at)) || /^\s*(?:,|、|and|&|和|同|及)\s*P\d/i.test(text.slice(at + word.length)));
+
 /** Draft numbers written out ("draft 2", "drafts 2 and 3", "Q2", "第二題", "#3", "2號"). */
 export function namedNumbers(text: string): number[] {
   const out: number[] = [];
@@ -139,7 +146,7 @@ export function namedNumbers(text: string): number[] {
   // order later. A bare one ("the second one", "the first", "第二個") names no draft (u-n9ez, u-ay7u).
   const add = (n: number) => Number.isInteger(n) && n !== 0 && !out.includes(n) && out.push(n);
   const list = /(?:drafts?|草稿|questions?|\bq|no\.?|#)\s*(\d+(?:\s*(?:,|and|&|、|同|和|及|與|or|\/)\s*\d+)*)/gi;
-  for (const m of text.matchAll(list)) for (const d of m[1].match(/\d+/g) ?? []) add(Number(d));
+  for (const m of text.matchAll(list)) if (!isQuantity(text, m.index, m[0])) for (const d of m[1].match(/\d+/g) ?? []) add(Number(d));
   for (const m of text.matchAll(/第\s*([0-9]+|十?[一二兩三四五六七八九十])\s*(?:題|條|道|號)/g)) add(num(m[1]));
   for (const m of text.matchAll(/(\d+)\s*(?:號)(?:題)?/g)) add(Number(m[1]));
   for (const m of text.matchAll(/\b(first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th)\s+(?:questions?|drafts?|mcq?s?|q)\b/gi)) add(-EN_ORD[m[1].toLowerCase()]);
@@ -152,7 +159,8 @@ export function namedNumbers(text: string): number[] {
  */
 export function readLocally(textIn: string, drafts: readonly DraftBrief[], opts: { chip?: number; recent?: readonly number[] } = {}): LocalRead {
   // Simplified Chinese reads as Traditional (the rules hold Traditional words only).
-  const text = toTraditional(textIn.normalize('NFKC')).trim();
+  // "P = MC" is marginal cost, not an MC (k-1137).
+  const text = spellOutCost(toTraditional(textIn.normalize('NFKC'))).trim();
   const out = (kind: IntentKind, nos: number[], sure: boolean): LocalRead => ({ kind, drafts: nos, how, parts, sure });
   const parts = PARTS.filter(([, re]) => re.test(text)).map(([p]) => p);
   const harder = HARDER.test(text);
@@ -166,7 +174,7 @@ export function readLocally(textIn: string, drafts: readonly DraftBrief[], opts:
   const order = live.map((d) => d.no);
   const level = harder || easier;
   const edits = level || EDIT.test(text) || parts.length > 0;
-  const asks = QUESTION.test(text) && !level && !/\b(make|change|rewrite|replace|use|add|remove)\b|改|換|加|刪|用/i.test(text);
+  const asks = QUESTION.test(text) && !level && !/\b(make|change|rewrite|replace|use|add|remove)\b|改|換|加|刪|(?<![費效作信引])用/i.test(text);
   const wantsNew = NEW.test(text);
 
   // The chip: the draft is known.

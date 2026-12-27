@@ -150,6 +150,16 @@ export function PlanLine({
         </span>
       </>
     );
+  // An "MC" that may be marginal cost (k-1137): Send asks which, and reads nothing.
+  if (!sure && read.rules.askKind)
+    return (
+      <>
+        {chipRow}
+        <span className={cls} data-plan-line="kind">
+          {m.lineAskKind}
+        </span>
+      </>
+    );
   if (!sure)
     return (
       <>

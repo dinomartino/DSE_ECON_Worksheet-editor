@@ -110,24 +110,25 @@ describe('what a plan costs: the estimates the engines\' own buttons show', () =
   });
 });
 
-describe('the plan card', () => {
-  const turn = (plan: SavedPlan): AiTurn => ({ id: 't', role: 'ai', steps: [], notes: [], draftIds: [], plan });
-  const props = (plan: SavedPlan, over: Partial<PlanCardProps> = {}): PlanCardProps => ({
-    turn: turn(plan),
-    language: 'en',
-    where: 'after Q1',
-    reading: false,
-    busy: false,
-    onGo: () => {},
-    onChoose: () => {},
-    onSomethingElse: () => {},
-    onStop: () => {},
-    onReadAgain: () => {},
-    ...over,
-  });
-  const NEW: Plan = { kind: 'new', qtype: 'mc', count: 1 };
-  const base: SavedPlan = { text: 'pie chart', attached: [], plan: NEW, others: [{ kind: 'change', target: q('1'), how: 'change', parts: [] }], by: 'jev', state: 'waiting' };
+/** The card's props around a saved plan, and a plain waiting one. */
+const turn = (plan: SavedPlan): AiTurn => ({ id: 't', role: 'ai', steps: [], notes: [], draftIds: [], plan });
+const props = (plan: SavedPlan, over: Partial<PlanCardProps> = {}): PlanCardProps => ({
+  turn: turn(plan),
+  language: 'en',
+  where: 'after Q1',
+  reading: false,
+  busy: false,
+  onGo: () => {},
+  onChoose: () => {},
+  onSomethingElse: () => {},
+  onStop: () => {},
+  onReadAgain: () => {},
+  ...over,
+});
+const NEW: Plan = { kind: 'new', qtype: 'mc', count: 1 };
+const base: SavedPlan = { text: 'pie chart', attached: [], plan: NEW, others: [{ kind: 'change', target: q('1'), how: 'change', parts: [] }], by: 'jev', state: 'waiting' };
 
+describe('the plan card', () => {
   it('waiting: the sentence, where it goes, Go and Not that ▾ (the other readings fold until asked for)', () => {
     const html = renderToStaticMarkup(<PlanCard {...props(base)} />);
     expect(html).toContain(EN.cardTitle);
@@ -215,5 +216,41 @@ describe('the plan card', () => {
     expect(greyed).toContain('Question 3: Set the answer first');
     // Several drafts run (a new version each): nothing to say.
     expect(renderToStaticMarkup(<PlanCard {...props({ ...base, plan: { kind: 'explanation', targets: [draft('16'), draft('17')] } })} />)).not.toContain('Set the answer first');
+  });
+});
+
+describe('the type is asked or named, never switched in silence (k-1137)', () => {
+  const EITHER: Plan[] = [{ kind: 'new', qtype: 'mc', count: 1 }, { kind: 'new', qtype: 'lq', count: 1 }];
+  const show = (plan: SavedPlan, over: Partial<PlanCardProps> = {}) => renderToStaticMarkup(<PlanCard {...props(plan, over)} />);
+
+  it('"MC" that may be either: one short question and why, a button for each; both asked for: which first', () => {
+    const ask: SavedPlan = { ...base, text: 'write something with MC', plan: undefined, others: EITHER, state: 'waiting' };
+    const html = show(ask);
+    expect(html).toContain(EN.askKind);
+    expect(html).toContain(EN.askKindWhy);
+    expect(html).toContain(EN.newMc(1));
+    expect(html).toContain(EN.newLq(1));
+    const both = show({ ...ask, text: '3 MC and 2 LQs on tax' });
+    expect(both).toContain(EN.askBoth);
+    expect(both).not.toContain(EN.askKindWhy);
+  });
+
+  it('a long question where only MC goes says so before Go; a plan of the type asked for says nothing', () => {
+    const lqAsked: SavedPlan = { ...base, text: 'a long question on P = MC', plan: EITHER[0], others: [] };
+    expect(show(lqAsked)).toContain(EN.onlyMcPaper);
+    expect(show(lqAsked, { studio: {} as PlanCardProps['studio'] })).toContain(EN.onlyMcStudio);
+    expect(show({ ...lqAsked, plan: EITHER[1] })).not.toContain('data-plan-kind-note');
+  });
+
+  it('"turn it into an LQ": a new one like it, and the question stays', () => {
+    const html = show({ ...base, text: 'turn it into an LQ', plan: { kind: 'new', qtype: 'lq', count: 1, like: draft('3') }, others: [] });
+    expect(html).toContain(EN.newKindOf(targetWords(draft('3'), EN)));
+  });
+
+  it('an empty question’s draft names its type', () => {
+    const plan: Plan = { kind: 'change', target: q('5'), how: 'change', parts: [] };
+    expect(planWords(plan, EN, () => 'lq')).toBe('Draft Q5 (LQ)');
+    expect(planWords(plan, EN, () => 'mc')).toBe('Draft Q5 (MC)');
+    expect(planWords(plan, ZH, () => 'lq')).toContain('（LQ）');
   });
 });
