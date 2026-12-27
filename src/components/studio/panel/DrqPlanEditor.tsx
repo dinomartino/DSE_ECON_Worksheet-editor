@@ -204,7 +204,7 @@ export function DrqPlanEditor({ plan, fonts, sides, language, marks, news, disab
                 marks={<span data-drq-row-marks={part.marks}>({m.marks(part.marks)})</span>}
                 note={
                   <>
-                    {[essay && m.essay, part.sources.length === 0 ? m.noSource : part.sources.length === 1 ? m.source(letters) : m.sourceMany(letters), keyPointName(part.keyPoint, language)].filter(Boolean).join(' · ')}
+                    {[essay && m.essay, keyPointName(part.keyPoint, language), part.sources.length === 0 ? m.noSource : part.sources.length === 1 ? m.source(letters) : m.sourceMany(letters)].filter(Boolean).join(' · ')}
                     {essay && say(plan.essay.aim, side) && <span className="block">{m.aim(say(plan.essay.aim, side))}</span>}
                     {essay && plan.essay.criteria.length > 0 && <span className="block">{m.judgedBy(plan.essay.criteria.map((c) => say(c, side)).filter(Boolean).join(m.listSep))}</span>}
                   </>

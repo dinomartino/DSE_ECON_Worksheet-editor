@@ -183,7 +183,6 @@ export const DRQ_CHAT_MESSAGES = defineMessages({
   putIn: { en: (n: string) => `Put it in Q${n}`, zh: (n: string) => `放入第 ${n} 題` },
   putInTitle: { en: 'Only what changed goes in; the rest of the question stays as it is (⌘Z takes it out)', zh: '只放入改動的部分；題目其餘部分保持不變（⌘Z 可取消）' },
   notInYet: { en: (n: string) => `This version is not in the paper yet. Q${n} still reads as before.`, zh: (n: string) => `這一版尚未放入試卷。第 ${n} 題仍與之前一樣。` },
-  notInChip: { en: 'Not in the paper yet', zh: '尚未放入試卷' },
   putInLost: { en: (places: string) => `It writes over what you typed yourself in: ${places}.`, zh: (places: string) => `會覆蓋你自行輸入的內容：${places}。` },
   putInFailed: { en: 'Could not put it in: open the paper again and retry', zh: '未能放入：請重新開啟試卷再試' },
   undoChange: { en: 'Undo this change', zh: '取消這次修改' },

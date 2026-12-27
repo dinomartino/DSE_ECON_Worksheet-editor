@@ -90,6 +90,11 @@ a version heading is edited afterwards.
 
 ### Changed
 
+- **Data-response questions look like the rest of the app.** In a question's panel, Sources are now plain lines
+  instead of green cards. In preview builds, a DRQ's plan is set out like the printed question, and its card is as plain
+  as a past paper question's: one line on top, the paper, and what to check in plain words.
+  <!-- zh: **資料回應題的外觀與程式其他部分一致。** 題目面板中的資料現以簡單的一行顯示，不再是綠色方格。在預覽版本中，資料回應題的計劃按題目列印的樣子排列；題目卡亦與歷屆試題一樣簡潔：頂部一行、試卷內容，以及以文字列出的檢查事項。 -->
+
 - **Settings → AI says more fully what is sent to AI services.** It now names pictures as well as text, covers every AI
   feature and not only translation, and says that DSEcon Mentor credits also send some text to TypeSafe when you tag
   topics or use the AI chat. What the app sends has not changed, only the words that describe it.

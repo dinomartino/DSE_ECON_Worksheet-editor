@@ -2801,7 +2801,7 @@ arrive knowing, and the one the table panel already followed.
 
 The user found the question text, sources, parts and answers all one colour, told apart
 only by borders. Each is now a **panel kind** (`components/editor/panelKinds.tsx`):
-`stem` grey, `source` green (`ok`), `part` blue (`accent`), `subPart` lighter blue,
+`stem` grey, `source` plain, without a tint (k-1148; green until then), `part` blue (`accent`), `subPart` lighter blue,
 `scheme` amber (`warn-ink`, "Teacher only"). They are made from theme tokens only, so
 every theme gets them. A card sets two variables (`--kind`, `--kind-ink`), and
 `globals.css` § Panel kinds draws the tinted body and header, the matching border all
