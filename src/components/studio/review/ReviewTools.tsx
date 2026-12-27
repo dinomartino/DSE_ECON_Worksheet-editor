@@ -8,7 +8,7 @@ import { useDismiss } from '../dismiss';
 import { reviewAvailable } from './available';
 import type { ExportChat } from './exportFiles';
 import { chatsFor, exportForReview, type ReviewScope } from './exportReview';
-import { useReviewNotes } from './notes';
+import { noteKey, useReviewNotes } from './notes';
 import { REVIEW_MESSAGES } from './review.messages';
 import { TURN_TAGS, type TurnTag } from './types';
 
@@ -61,9 +61,42 @@ function Grow({ value, onChange, placeholder, autoFocus, label }: { value: strin
   );
 }
 
-/** Under one reply: the quick tags and the Note box (open once it has words). */
-export function TurnNoteBox({ chatId, turnId }: { chatId: string; turnId: string }) {
+/** What an export takes: the chat on screen, its list, and the chats of that list. */
+interface ExportFrom {
+  chat: Chat;
+  chats: readonly Chat[];
+  list: ExportChat['list'];
+}
+
+/** The one export both buttons run (the header's, and each note box's since k-1137), with its notice. */
+function useExport({ chat, chats, list }: ExportFrom): { busy: boolean; run(scope: ReviewScope): Promise<void> } {
   const r = useMessages(REVIEW_MESSAGES);
+  const [busy, setBusy] = useState(false);
+  const run = async (scope: ReviewScope) => {
+    const picked = chatsFor(scope, chat, chats, list);
+    if (picked.every((c) => c.chat.turns.length === 0)) {
+      notify({ id: 'studio-review', tone: 'info', body: r.exportEmpty });
+      return;
+    }
+    setBusy(true);
+    try {
+      const done = await exportForReview(picked);
+      if (done) notify({ id: 'studio-review', tone: 'success', body: r.exported(done.built.chats, done.built.recorded, done.built.replies) });
+    } catch {
+      notify({ id: 'studio-review', tone: 'error', body: r.exportFailed });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, run };
+}
+
+/** Under one reply: the quick tags and the Note box (open once it has words); once there is either, whether it is saved and Export (k-1137). */
+export function TurnNoteBox({ turnId, disabled, ...from }: ExportFrom & { turnId: string; disabled?: boolean }) {
+  const r = useMessages(REVIEW_MESSAGES);
+  const chatId = from.chat.id;
+  const { busy, run } = useExport(from);
+  const unsaved = useReviewNotes((s) => s.unsaved[noteKey(chatId, turnId)]);
   const note = useReviewNotes((s) => s.byChat[chatId]?.turns[turnId]);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -108,6 +141,23 @@ export function TurnNoteBox({ chatId, turnId }: { chatId: string; turnId: string
           <Grow value={note?.text ?? ''} onChange={(text) => set(chatId, turnId, { text })} placeholder={r.notePlaceholder} autoFocus={open && !note?.text} label={r.note} />
         </div>
       )}
+      {note && (
+        <div className="mt-1.5 flex items-center gap-2">
+          <span role="status" className={`min-w-0 flex-1 text-[11.5px] leading-snug ${unsaved === 'failed' ? 'text-danger-ink' : 'text-ink-subtle'}`} data-review-saved={unsaved ?? 'saved'}>
+            {unsaved === 'failed' ? r.saveFailed : unsaved ? r.saving : `✓ ${r.saved}`}
+          </span>
+          <button
+            type="button"
+            title={r.exportHereTitle}
+            disabled={disabled || busy}
+            onClick={() => void run('this')}
+            className="shrink-0 cursor-pointer rounded-md border border-dashed border-line-strong px-2 py-0.5 text-[12px] text-ink-muted hover:bg-surface-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            data-review-note-export
+          >
+            {busy ? r.exporting : r.exportHere}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -144,31 +194,18 @@ export function ChatNoteBox({ chatId }: { chatId: string }) {
 }
 
 /** Export for review ▾: this chat, or every chat of both lists, into one .zip. */
-export function ExportReviewButton({ chat, chats, list, disabled }: { chat: Chat; chats: readonly Chat[]; list: ExportChat['list']; disabled?: boolean }) {
+export function ExportReviewButton({ chat, chats, list, disabled }: ExportFrom & { disabled?: boolean }) {
   const r = useMessages(REVIEW_MESSAGES);
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useExport({ chat, chats, list });
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   useDismiss(open, () => setOpen(false), [box], button);
   // Read only while the menu is open: the other list comes from this computer's storage.
   const all = open ? chatsFor('all', chat, chats, list) : [];
-  const go = async (scope: ReviewScope) => {
+  const go = (scope: ReviewScope) => {
     setOpen(false);
-    const picked = chatsFor(scope, chat, chats, list);
-    if (picked.every((c) => c.chat.turns.length === 0)) {
-      notify({ id: 'studio-review', tone: 'info', body: r.exportEmpty });
-      return;
-    }
-    setBusy(true);
-    try {
-      const done = await exportForReview(picked);
-      if (done) notify({ id: 'studio-review', tone: 'success', body: r.exported(done.built.chats, done.built.recorded, done.built.replies) });
-    } catch {
-      notify({ id: 'studio-review', tone: 'error', body: r.exportFailed });
-    } finally {
-      setBusy(false);
-    }
+    return run(scope);
   };
   const item = 'block w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50';
   return (

@@ -74,6 +74,9 @@ try {
   await check('a request against the mock AI: the reply gets a Note box with quick tags; the chat gets its note; the header Export for review', async () => {
     await page.locator('[data-chat-input]').fill('2 MC on price elasticity of demand with numbers');
     await page.locator('[data-chat-send]').click();
+    // Words the rules are not sure of wait on a plan card since k-0905: Go, as a teacher would.
+    await page.locator('[data-plan-go], [data-chat-draft]').first().waitFor({ timeout: 60_000 });
+    if (await page.locator('[data-plan-go]').count()) await page.locator('[data-plan-go]').click();
     await page.locator('[data-chat-draft]').first().waitFor({ timeout: 60_000 });
     await page.locator('[data-chat-send]').waitFor({ timeout: 60_000 });
     await page.locator('[data-review-note]').first().waitFor();
@@ -92,7 +95,21 @@ try {
     await chatNote.getByRole('button').click();
     await chatNote.locator('textarea').fill(CHAT_NOTE);
     await page.waitForTimeout(800);
+    await box.locator('[data-review-saved="saved"]').waitFor();
     await shot(page, 'A2-note-and-tag');
+  });
+
+  await check('Export in the note box (k-1137): there once the reply has a note or a tag; this chat in one .zip, with the note', async () => {
+    expect((await page.locator('[data-review-note-export]').count()) === 1, 'not one Export in the note boxes');
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), page.locator('[data-review-note-export]').click()]);
+    const path = `${OUT}/from-note-box.zip`;
+    await download.saveAs(path);
+    const zip = await JSZip.loadAsync(readFileSync(path));
+    const names = Object.keys(zip.files).filter((n) => n.endsWith('/conversation.md'));
+    expect(names.length === 1, `conversations: ${names.length}`);
+    const all = (await Promise.all(Object.keys(zip.files).filter((n) => !n.endsWith('/')).map((n) => zip.file(n).async('string')))).join('\n');
+    expect(all.includes(`> ${NOTE}`), 'the note is not in it');
+    expect(!all.includes('sk-mock-verify-0000') && !all.includes('data:image'), 'a key or picture data went into the export');
   });
 
   let zipPath = '';
@@ -169,6 +186,10 @@ try {
     await box.locator('[data-review-note-toggle]').click();
     const text = await box.innerText();
     expect(text.includes('備註') && text.includes('有錯') && text.includes('不清楚'), `words: ${text}`);
+    expect((await box.locator('[data-review-note-export]').count()) === 0, 'Export with no note or tag');
+    await box.locator('[data-review-tag="unclear"]').click();
+    await box.locator('[data-review-saved="saved"]').waitFor();
+    expect((await box.innerText()).includes('已儲存') && (await box.locator('[data-review-note-export]').innerText()).includes('匯出'), `words: ${await box.innerText()}`);
     await zh.page.locator('[data-review-export]').click();
     expect((await zh.page.locator('[data-review-export-menu]').innerText()).includes('所有對話'), 'menu not in Chinese');
     await shot(zh.page, 'B1-zh');

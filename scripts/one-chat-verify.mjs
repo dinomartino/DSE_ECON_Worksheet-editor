@@ -1926,6 +1926,21 @@ async function step17({ page, relay, device, L, shot }) {
   await page.waitForTimeout(800);
   check(`${L} 17.5 P = MC wrote a long question, no MC`, longWrites() === 2 && !relay.reads.length, `${longWrites()} long writes, ${relay.reads.length} reads`);
   await shot('17-5-written');
+
+  // Part B of k-1137: the Dev note box in the narrow sidebar has its own Export once there is a note.
+  await page.evaluate(() => localStorage.setItem('econgen.studioReview.web', '1'));
+  await box.fill('x');
+  const notes = panel.locator('[data-review-note]').last();
+  await notes.waitFor();
+  check(`${L} 17.6 no Export before a note or a tag`, (await notes.locator('[data-review-note-export]').count()) === 0);
+  await notes.locator('[data-review-note-toggle]').click();
+  await notes.locator('textarea').fill(zh ? '我要長題目，唔係 MC。' : 'I asked for a long question, not an MC.');
+  await notes.locator('[data-review-saved="saved"]').waitFor();
+  await notes.scrollIntoViewIfNeeded();
+  const outer = await notes.boundingBox();
+  const inner = await notes.locator('[data-review-note-export]').boundingBox();
+  check(`${L} 17.6 saved is said, and Export fits the note box`, Boolean(outer && inner) && inner.x >= outer.x && inner.x + inner.width <= outer.x + outer.width && outer.x + outer.width <= device.viewport.width, JSON.stringify([outer, inner]));
+  await shot('17-6-note-box');
 }
 
 // --- step 16 (k-0876 step 4): Answer, New explanation and Improve wording from words, ⚙ Auto, the card's MC | LQ, what each reply cost ---

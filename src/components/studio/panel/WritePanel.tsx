@@ -347,7 +347,7 @@ export function WritePanel() {
               onChangePick={(code) => store.changePick(code)}
               onAnswer={(turnId, answer) => void store.answerRewrite(turnId, answer)}
               onWhich={(turnId, choice) => void store.answerWhich(turnId, choice)}
-              noteSlot={review ? (turnId) => <TurnNoteBox chatId={mine.id} turnId={turnId} /> : undefined}
+              noteSlot={review ? (turnId) => <TurnNoteBox chat={mine} chats={chats} list="panel" turnId={turnId} disabled={running} /> : undefined}
               longCard={(id) => {
                 const draft = mine.longDrafts?.find((d) => d.id === id);
                 return draft ? <LongDraftCard draft={draft} number={numberOf(id, draft.state === 'added')} worksheet={worksheet} language={mine.settings.language} busy={running} readOnly={readOnly} onJump={jumpTo} /> : null;

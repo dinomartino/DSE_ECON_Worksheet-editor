@@ -353,7 +353,9 @@ happened behind them, so an agent can read the export and change the studio.
   Note box with quick tags Good / Wrong / Unclear (`TurnNoteBox`, through `ChatTurns`'
   `noteSlot`); at the top of the chat a Note on this chat (`ChatNoteBox`); in the studio header
   **Export for review ▾** → This chat / All chats (`ExportReviewButton`). The ✦ Write panel has
-  the same notes, and its export button beside the chat note. Words in
+  the same notes, and its export button beside the chat note. A reply with a note or a tag also
+  says whether it is saved and has its own **Export** (k-1137: This chat, the same export; a note
+  the store refused is exported from the screen). Words in
   `src/components/studio/review/review.messages.ts:REVIEW_MESSAGES`.
 - **The record** (`src/components/studio/review/recorder.ts:createRecorder`, wired as the chat
   store's `trace` dep, `src/components/studio/review/live.ts:liveTrace`): the chat store opens a

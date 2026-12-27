@@ -18,6 +18,12 @@ export const REVIEW_MESSAGES = defineMessages({
   tagUnclear: { en: 'Unclear', zh: '不清楚' },
   tagsLabel: { en: 'Quick tag', zh: '快速標記' },
   noted: { en: 'Noted', zh: '已備註' },
+  saving: { en: 'Saving…', zh: '正在儲存……' },
+  saved: { en: 'Saved', zh: '已儲存' },
+  saveFailed: { en: 'Couldn’t save. Export now to keep it.', zh: '未能儲存，請立即匯出以保留。' },
+  /** In the note box: this chat, at once. */
+  exportHere: { en: 'Export', zh: '匯出' },
+  exportHereTitle: { en: 'Export this chat for review, with every note in it', zh: '匯出這個對話以供檢討，連同其中所有備註' },
   exportButton: { en: 'Export for review', zh: '匯出以供檢討' },
   exportTitle: { en: 'Save the chats with what happened behind each reply and your notes, for improving the studio', zh: '儲存對話、每個回覆背後的過程和你的備註，用來改進工作室' },
   exportThis: { en: 'This chat', zh: '這個對話' },

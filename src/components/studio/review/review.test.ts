@@ -13,7 +13,7 @@ import { computerPick, type StudioEngine } from '../chat/engine';
 import { reviewAvailable } from './available';
 import { buildReviewFiles, HOW_TO_READ } from './exportFiles';
 import { chatsFor, gather, zipReview } from './exportReview';
-import { createNotesStore } from './notes';
+import { createNotesStore, noteKey } from './notes';
 import { createRecorder, PROMPT_REF_MIN } from './recorder';
 import { lean, redactSecrets } from './redact';
 import { createMemoryReviewStore } from './reviewStore';
@@ -194,6 +194,32 @@ describe('the notes (k-0598)', () => {
     const again = createNotesStore(() => review);
     await again.getState().load('c1');
     expect(again.getState().byChat.c1.turns.t1.tag).toBe('wrong');
+  });
+
+  it('says a note is saved only once the store has it; one refused says so, is still exported, and is saved with the next write (k-1137)', async () => {
+    const review = createMemoryReviewStore();
+    let full = true;
+    const notes = createNotesStore(() => ({ ...review, putNotes: async (n) => (full ? false : review.putNotes(n)) }), () => new Date('2026-12-27T10:00:00Z'), 1);
+    const state = (turn: string) => notes.getState().unsaved[noteKey('c1', turn)];
+    notes.getState().setTurn('c1', 't1', { text: 'Asked for a long question' });
+    expect(state('t1')).toBe('saving');
+    await notes.getState().flush();
+    expect(state('t1')).toBe('failed');
+    const chat: Chat = { v: 1, id: 'c1', createdAt: 'a', updatedAt: 'a', refs: [], drafts: [], picks: [], settings: { count: 1, level: 'same', language: 'en' }, lastText: '', turns: [{ id: 'u', role: 'user', text: 'x', refs: [] }, { id: 't1', role: 'ai', steps: [], notes: [], draftIds: [] }] };
+    const built = await gather([{ chat, list: 'panel' }], review, new Date(), '1', notes.getState().byChat);
+    expect([...built.files.values()].join()).toContain('> Asked for a long question');
+    full = false;
+    notes.getState().setTurn('c1', 't2', { tag: 'good' });
+    await notes.getState().flush();
+    expect([state('t1'), state('t2')]).toEqual([undefined, undefined]);
+    // Typed again while the write is on its way: not "saved" yet.
+    notes.getState().setTurn('c1', 't1', { text: 'Asked for' });
+    const writing = notes.getState().flush();
+    notes.getState().setTurn('c1', 't1', { text: 'Asked for an LQ' });
+    await writing;
+    expect(state('t1')).toBe('saving');
+    await notes.getState().flush();
+    expect(state('t1')).toBeUndefined();
   });
 });
 

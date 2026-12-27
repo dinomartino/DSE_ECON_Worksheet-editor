@@ -9,12 +9,16 @@ import type { ChatNotes, TurnNote, TurnTag } from './types';
  */
 export interface NotesState {
   byChat: Record<string, ChatNotes>;
+  /** Replies whose note is not in the store yet, by `noteKey`: on its way, or refused. Absent = kept (k-1137). */
+  unsaved: Record<string, 'saving' | 'failed'>;
   load(chatId: string): Promise<void>;
   setTurn(chatId: string, turnId: string, patch: { text?: string; tag?: TurnTag | null }): void;
   setChat(chatId: string, text: string): void;
   /** Every note typed so far, written now (the export waits for it). */
   flush(): Promise<void>;
 }
+
+export const noteKey = (chatId: string, turnId: string): string => `${chatId}:${turnId}`;
 
 export function createNotesStore(store: () => ReviewStore, now: () => Date = () => new Date(), delay = 500): UseBoundStore<StoreApi<NotesState>> {
   return create<NotesState>((set, get) => {
@@ -31,6 +35,19 @@ export function createNotesStore(store: () => ReviewStore, now: () => Date = () 
       const p = store()
         .putNotes(notes)
         .catch(() => false)
+        .then((kept) => {
+          // A reply typed in again meanwhile stays "saving": its own write follows.
+          const { byChat, unsaved } = get();
+          const next = { ...unsaved };
+          for (const key of Object.keys(next)) {
+            if (!key.startsWith(`${chatId}:`)) continue;
+            const turnId = key.slice(chatId.length + 1);
+            if (byChat[chatId]?.turns[turnId] !== notes.turns[turnId]) continue;
+            if (kept) delete next[key];
+            else next[key] = 'failed';
+          }
+          set({ unsaved: next });
+        })
         .finally(() => writes.delete(p));
       writes.add(p);
     };
@@ -43,6 +60,7 @@ export function createNotesStore(store: () => ReviewStore, now: () => Date = () 
 
     return {
       byChat: {},
+      unsaved: {},
       load: (chatId) => {
         if (get().byChat[chatId]) return Promise.resolve();
         const was = loading.get(chatId);
@@ -69,7 +87,7 @@ export function createNotesStore(store: () => ReviewStore, now: () => Date = () 
         const turns = { ...notes.turns };
         if (next.text || next.tag) turns[turnId] = next;
         else delete turns[turnId];
-        set({ byChat: { ...get().byChat, [chatId]: { ...notes, turns } } });
+        set({ byChat: { ...get().byChat, [chatId]: { ...notes, turns } }, unsaved: { ...get().unsaved, [noteKey(chatId, turnId)]: 'saving' } });
         later(chatId);
       },
       setChat: (chatId, text) => {
