@@ -15,7 +15,7 @@ import { ChevronRightIcon } from '@/components/ui/icons';
  * | kind      | colour                 | reads as                         |
  * |-----------|------------------------|----------------------------------|
  * | `stem`    | neutral (`line-strong`)| the question's own text          |
- * | `source`  | green (`ok`)           | data the students read           |
+ * | `source`  | none (`line`)          | data the students read: plain rows of the question's text (k-1148; green until then) |
  * | `part`    | blue (`accent`)        | what the students answer         |
  * | `subPart` | lighter blue           | nested inside its part           |
  * | `scheme`  | amber (`warn-ink`)     | teacher only: answer and marking |
@@ -36,7 +36,7 @@ export type PanelKind = 'stem' | 'source' | 'part' | 'subPart' | 'scheme';
 /** The two variables a kind sets; everything else in § Panel kinds reads them. */
 const KIND_VARS: Record<PanelKind, string> = {
   stem: '[--kind:var(--line-strong)] [--kind-ink:var(--ink-muted)]',
-  source: '[--kind:var(--ok)] [--kind-ink:var(--ok)]',
+  source: '[--kind:var(--line-strong)] [--kind-ink:var(--ink)]',
   part: '[--kind:var(--accent)] [--kind-ink:var(--accent-ink)]',
   subPart: '[--kind:color-mix(in_oklab,var(--accent)_50%,var(--surface))] [--kind-ink:var(--accent-ink)]',
   scheme: '[--kind:var(--warn-ink)] [--kind-ink:var(--warn-ink)]',

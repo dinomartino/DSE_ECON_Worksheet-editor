@@ -49,6 +49,7 @@ export const DRQ_CHAT_MESSAGES = defineMessages({
   parts: { en: 'Parts', zh: '分題' },
   source: { en: (letter: string) => `Source ${letter}`, zh: (letter: string) => `資料${letter}` },
   sourceMany: { en: (letters: string) => `Sources ${letters}`, zh: (letters: string) => `資料${letters}` },
+  sourceLine: { en: (source: string, caption: string) => `${source}: ${caption}`, zh: (source: string, caption: string) => `${source}：${caption}` },
   essay: { en: 'essay', zh: '論述題' },
   noCaption: { en: 'no caption', zh: '沒有標題' },
   noSource: { en: 'no Source', zh: '沒有資料' },

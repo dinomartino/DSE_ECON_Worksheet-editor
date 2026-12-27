@@ -22,7 +22,8 @@ export function DrqRowInserts({ row, parts, held, disabled, onInsert }: { row: B
       disabled={disabled}
       onTicked={() => setAsked(true)}
       onInsert={onInsert}
-      className="border-b border-line bg-surface-sunken px-3.5 pb-2.5 pt-2"
+      // Part of its row (k-1148): over the line under the row, in step with its words.
+      className="relative -mt-px border-b border-line bg-surface pb-2.5 pl-5 pr-3.5"
     />
   );
 }
