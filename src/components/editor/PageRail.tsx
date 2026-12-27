@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { PageComposition } from '@/components/preview/Preview';
 import { pageDimensions, pageSetupOf } from '@/model/page';
 import { useWorksheetStore } from '@/store/worksheetStore';
@@ -48,7 +48,8 @@ const RAIL_WIDTH_PX = 152;
 const RAIL_PADDING_PX = 8;
 const CARD_WIDTH_PX = RAIL_WIDTH_PX - RAIL_PADDING_PX * 2 - 8; // Leaves room for the scrollbar.
 
-export function PageRail({
+/** Memoised: it follows the page through `railWatch.ts`, so a key press gives it nothing to draw. */
+export const PageRail = memo(function PageRail({
   pages,
   cover,
   activeIndex,
@@ -76,7 +77,6 @@ export function PageRail({
   onToggle?: () => void;
 }) {
   const m = useMessages(PAGE_RAIL_MESSAGES);
-  const worksheet = useWorksheetStore((s) => s.worksheet);
   const removeMany = useWorksheetStore((s) => s.removeMany);
   const movePage = useWorksheetStore((s) => s.movePage);
 
@@ -98,8 +98,11 @@ export function PageRail({
 
   // Only the ratio matters, so the raw twips serve — and the card follows a paper or
   // orientation change for free, which a hard-coded A4 aspect would not.
-  const { width, height } = pageDimensions(pageSetupOf(worksheet));
-  const cardHeight = Math.round((CARD_WIDTH_PX * height) / width);
+  const cardHeight = useWorksheetStore((s) => {
+    const { width, height } = pageDimensions(pageSetupOf(s.worksheet));
+    return Math.round((CARD_WIDTH_PX * height) / width);
+  });
+  const devicePixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 
   /*
    * Re-clone the thumbnails once the preview's DOM settles.
@@ -225,6 +228,7 @@ export function PageRail({
                     width={CARD_WIDTH_PX}
                     height={cardHeight}
                     revision={revisionOf(revisions, -1)}
+                    devicePixelRatio={devicePixelRatio}
                   />
                 </button>
                 <span
@@ -335,6 +339,7 @@ export function PageRail({
                       width={CARD_WIDTH_PX}
                       height={cardHeight}
                       revision={revisionOf(revisions, index)}
+                      devicePixelRatio={devicePixelRatio}
                     />
 
                     {/* Deleting is destructive and permanent-feeling, so it stays
@@ -391,7 +396,7 @@ export function PageRail({
       )}
     </>
   );
-}
+});
 
 /**
  * Confirmation for deleting a page.

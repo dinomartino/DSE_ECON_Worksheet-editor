@@ -47,6 +47,10 @@ a version heading is edited afterwards.
   by itself. Now it waits: sign in again, or choose your own key. Signing out yourself works as before.
   <!-- zh: **使用你自己的收費 API key 前，AI 會先詢問。** 以往 DSEcon Mentor 結束你的登入後，AI 會自行改用你已儲存的 API key。現在會先等待：你可重新登入，或選擇使用自己的 API key。自行登出的做法不變。 -->
 
+- **Typing in a long paper is quicker.** Each key now redraws only the question you are typing in. Before, the frame
+  around every question, every header and footer, and every page in the side rail were redrawn too.
+  <!-- zh: **在長試卷中輸入文字更快。** 現在每次按鍵只會重新繪製正在輸入的題目；以往每條題目的外框、所有頁首頁尾及側欄的每一頁縮圖都會一併重新繪製。 -->
+
 ### Fixed
 
 - **No false mark warning when a mark is printed before a part's last sub-part.** Where one mark after (ii) is for
