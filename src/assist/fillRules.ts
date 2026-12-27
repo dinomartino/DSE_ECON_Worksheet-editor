@@ -1,3 +1,4 @@
+import { unresolvedErrorInfo } from '@/ai/errors';
 import { presetFor } from '@/ai/providers';
 import type { AiErrorInfo, ProviderId } from '@/ai/types';
 import * as copy from '@/components/translate/copy';
@@ -120,6 +121,7 @@ export function depsError(result: Extract<RunDepsResult, { ok: false }>, desktop
         actions: ['retry', 'openSettings'],
       };
     case 'noKey':
+      if (result.provider === 'mentor') return unresolvedErrorInfo(result);
       return { ...base, kind: 'notConfigured', message: copy.noKeyError(label, desktop), actions: ['openSettings'] };
   }
 }

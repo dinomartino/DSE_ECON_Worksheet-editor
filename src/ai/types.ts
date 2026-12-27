@@ -194,6 +194,8 @@ export interface AiErrorInfo {
   /** Stops a run: region, badKey, keyBlocked, quota, billing, model, policy, notConfigured. */
   fatal: boolean;
   actions: AiAction[];
+  /** Part of the reply had arrived when it broke off (k-1132): it may be charged, so only the teacher asks again. */
+  cutOff?: true;
 }
 export class AiError extends Error {
   constructor(readonly info: AiErrorInfo) {

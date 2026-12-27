@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { aiErrorInfo } from '@/ai/errors';
+import { aiErrorInfo, unresolvedErrorInfo } from '@/ai/errors';
 import { addJobs, type CreditJob } from '@/ai/credits';
 import type { AiErrorInfo, AiFeature } from '@/ai/types';
 import { RECREATE_AVAILABLE } from '@/diagramRecreate/available';
@@ -88,7 +88,7 @@ export const liveMakeEnv: MakeEnv = {
     try {
       const { createRunDeps } = await import('@/translate/deps');
       const resolved = await createRunDeps({ glossary: false });
-      if (!resolved.ok) return { ok: false, error: aiErrorInfo('notConfigured', resolved.provider) };
+      if (!resolved.ok) return { ok: false, error: unresolvedErrorInfo(resolved) };
       return { ok: true, deps: { client: resolved.deps.client, preset: resolved.deps.preset, page: (key) => pagePictureOf(key) } };
     } catch {
       return { ok: false, error: aiErrorInfo('notConfigured', provider) };

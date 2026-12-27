@@ -5,7 +5,9 @@ import { fail, VaultError } from '@/vault/errors';
 import {
   acceptIndex,
   buildNextIndex,
+  buildRepublishedIndex,
   indexObjectId,
+  openIndex,
   sealIndex,
   type ParsedIndex,
 } from '@/vault/index';
@@ -32,6 +34,7 @@ import {
   type NextIndexInput,
   type PairJoined,
   type RekeyStart,
+  type RepublishInput,
   type Sealed,
   type UnlockInfo,
   type UnlockedVault,
@@ -115,6 +118,9 @@ export interface TsCoreOptions {
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
+
+const plainEntries = (index: ParsedIndex) =>
+  index.entries.map(({ key, objectId: oid, sha256: sha, size, deleted }) => ({ key, objectId: oid, sha256: sha, size, deleted }));
 
 export function tsVaultCore(options: TsCoreOptions = {}): VaultCore & { held(): KeptVault | null } {
   const shelf = options.shelf ?? memoryShelf();
@@ -461,13 +467,7 @@ export function tsVaultCore(options: TsCoreOptions = {}): VaultCore & { held(): 
         state: result.state,
         revision: result.index.revision,
         sha256: result.sha256,
-        entries: result.index.entries.map(({ key, objectId: oid, sha256: sha, size, deleted }) => ({
-          key,
-          objectId: oid,
-          sha256: sha,
-          size,
-          deleted,
-        })),
+        entries: plainEntries(result.index),
         devices: { ...result.index.devices },
         wraps: { passwordWrap: result.index.passwordWrap, codeWrap: result.index.codeWrap },
         note: result.note,
@@ -527,6 +527,35 @@ export function tsVaultCore(options: TsCoreOptions = {}): VaultCore & { held(): 
         size: sealed.bytes.length,
         revision: document.revision as number,
       };
+    },
+
+    async readIndex({ bytes }) {
+      const { index } = await openIndex(fromBase64(bytes), need());
+      return { entries: plainEntries(index), devices: { ...index.devices } };
+    },
+
+    async sealRepublish({ state, head, serverRevision, upserts, vouch }: RepublishInput): Promise<Sealed & { revision: number }> {
+      const h = need();
+      if (state.deviceId !== h.deviceId) fail('index_foreign_writer');
+      const opened = await openIndex(fromBase64(head), {
+        vk: h.vk,
+        vaultId: h.vaultId,
+        generation: h.generation,
+        minGeneration: Math.max(h.minGeneration, state.minGeneration),
+      });
+      const withIds = await Promise.all(
+        upserts.map(async (u) => ({ ...u, objectId: toHex(await objectId(h.vk, h.vaultId, h.generation, 1, u.key)) })),
+      );
+      const document = buildRepublishedIndex({ head: opened, serverRevision, state, upserts: withIds, vouch });
+      const sealed = await sealIndex({
+        document,
+        vk: h.vk,
+        vaultId: h.vaultId,
+        generation: h.generation,
+        reuse: { dk: opened.dk, wrap: opened.wrap },
+        random,
+      });
+      return { bytes: toBase64(sealed.bytes), sha256: sealed.sha256, size: sealed.bytes.length, revision: document.revision as number };
     },
 
     async requestProof({ nonce, method, path, bodySha256 }) {

@@ -3,7 +3,7 @@ import type { SignInOutcome, VaultCheck } from '@/encryptedCloud/controller';
 import type { ApproveHooks, ApproveOutcome, JoinHooks, JoinOutcome } from '@/encryptedCloud/pairing';
 import type { CloudOverview, PasswordOutcome, PendingCode, RecordsCheck, ResealOutcome, UnlockAgainOutcome } from '@/encryptedCloud/manage';
 import type { CreateOutcome, CodeUnlockOutcome, UnlockOutcome } from '@/encryptedCloud/setup';
-import type { RekeyOutcome } from '@/encryptedCloud/source';
+import type { RekeyOutcome, RepublishOutcome } from '@/encryptedCloud/source';
 import type { Meter } from '@/encryptedCloud/strength';
 
 /**
@@ -50,6 +50,9 @@ export interface CloudActions {
   skipRemember(forever: boolean): Promise<void>;
   /** Mentor lost VAULT_SEAL_KEY (Mentor docs/VAULT.md § 13): give it back the records, after a website confirmation. */
   reseal(password: string, show: Show, signal: AbortSignal): Promise<ResealOutcome>;
+
+  /** Mentor's list went back to an earlier one (esv1 § 8.7): make one new list from this computer's papers and Mentor's. */
+  republish(show: Show, signal: AbortSignal): Promise<RepublishOutcome>;
 
   // k-0864: adding a computer by approval (esv1 § 11.4). The hooks are what the screens show; the promises they return end when the teacher presses Join / Approve.
   /** The new computer: no password. `joined` has turned sync on. */

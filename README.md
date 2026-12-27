@@ -321,7 +321,7 @@ A translation of a paper, a question or a larger figure states its counts before
 sent. Please leave out students' names.
 
 **Keys and sign-ins stay on the device:** in the browser's storage or the desktop's system
-keychain. A key is never written into a worksheet, a backup, an export or the saved
+keychain (on Windows, Credential Manager, set not to follow you to another computer). A key is never written into a worksheet, a backup, an export or the saved
 settings, and is sent only in a request header to its own provider. The DSEcon Mentor sign-in
 is dropped from a browser after 14 days unused.
 

@@ -62,6 +62,10 @@ export const ERROR_COPY_MESSAGES = defineMessages({
   },
   badRequest: { en: (p: string) => `${p} couldn't read the request.`, zh: (p: string) => `${p} 未能讀取這個要求。` },
   server: { en: (p: string) => `${p} is having trouble right now.`, zh: (p: string) => `${p} 目前出現問題。` },
+  cutOff: {
+    en: "The reply was cut off part-way. It wasn't asked for again by itself, because the part that arrived may already be charged.",
+    zh: '回應中途中斷。由於已收到的部分可能已經計費，程式沒有自動再次發送要求。',
+  },
   timeout: { en: (p: string) => `${p} took too long to answer.`, zh: (p: string) => `${p} 回應逾時。` },
   cancelled: { en: 'Stopped.', zh: '已停止。' },
   safety: { en: 'The provider declined to translate this text.', zh: '供應商拒絕翻譯這段文字。' },

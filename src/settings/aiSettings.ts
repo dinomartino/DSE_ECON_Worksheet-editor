@@ -3,8 +3,11 @@ import { looksLikeKey } from '@/ai/keyShape';
 import { GEMINI_LIGHT_MODEL } from '@/ai/lightJobs';
 import { presetFor } from '@/ai/providers';
 import { PROVIDER_IDS, type ProviderConfig, type ProviderId, type ProviderPreset } from '@/ai/types';
-import { isDesktop } from '@/platform';
+import { isDesktop, isWindowsPlatform } from '@/platform';
 import { peekSecret, readSecret, subscribeSecrets, type SecretError, type SecretStore } from '@/platform/secrets';
+import { platformMessages } from '@/platform/text';
+import { useAppDialogs } from '@/store/appDialogs';
+import { notify } from '@/store/notices';
 import { appSettings } from './store';
 import type { SettingsSchema } from './types';
 import { baseUrl, bool, oneOf, recordOf, text, trueFlag } from './validators';
@@ -37,6 +40,12 @@ export interface AiSettings {
    * `ai/lightJobs.ts`). Absent → off: every job on the chosen model.
    */
   geminiLight?: boolean;
+  /**
+   * The service (origin) the saved Custom credential belongs to (k-1109): its address can be
+   * changed, and the old one's must never go to the new one. Absent or '' → not
+   * changed since it was saved (or saved by a build before this): it belongs to the address in use.
+   */
+  customHost?: string;
 }
 
 const modelId = text(128, /^[A-Za-z0-9._:/@-]+$/);
@@ -66,6 +75,7 @@ export const AI_SETTINGS: SettingsSchema<AiSettings> = {
     includeTeacherText: bool,
     ownProvider: oneOf(PROVIDER_IDS.filter((p) => p !== 'mentor')),
     geminiLight: bool,
+    customHost: (raw) => (raw === '' ? '' : baseUrl(raw)),
   },
 };
 
@@ -99,6 +109,21 @@ export function providerChoice(settings: AiSettings, provider: ProviderId): { mo
   };
 }
 
+/** The service an address reaches: scheme, host and port. A changed path is the same service. */
+export function serviceOf(address: string): string | undefined {
+  try {
+    return new URL(address).origin;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The other service `provider`'s saved key belongs to, or null: it goes to the address in use (k-1109). Custom only. */
+export function keyHeldFor(settings: Pick<AiSettings, 'baseUrls' | 'customHost'>, provider: ProviderId): string | null {
+  if (provider !== 'custom' || !settings.customHost) return null;
+  return serviceOf(settings.baseUrls.custom ?? '') === settings.customHost ? null : settings.customHost;
+}
+
 /** The model `provider`'s easy jobs run on, or undefined: only an own Gemini key with the switch on (u-zso2). */
 export function lightModelFor(settings: Pick<AiSettings, 'geminiLight'>, provider: ProviderId): string | undefined {
   return provider === 'gemini' && settings.geminiLight === true ? GEMINI_LIGHT_MODEL : undefined;
@@ -111,13 +136,15 @@ export function readAiStatus(): AiStatus {
   const settings = appSettings.read(AI_SETTINGS);
   const desktop = isDesktop();
   const provider = settings.provider;
-  const peek = peekSecret(`ai:${provider}`);
+  // A key kept for another address is no key for this one.
+  const held = keyHeldFor(settings, provider) !== null;
+  const peek = held ? null : peekSecret(`ai:${provider}`);
   const inputs = [settings, desktop, peek?.store, peek?.last4];
   if (memo && memo.inputs.every((value, i) => value === inputs[i])) return memo.status;
 
   const preset = presetFor(provider);
   const { model, baseUrl } = providerChoice(settings, provider);
-  const inKeychain = desktop && settings.keychainSaved[provider] === true;
+  const inKeychain = !held && desktop && settings.keychainSaved[provider] === true;
   const hasKey = !preset.keyRequired || peek !== null || inKeychain;
   const status: AiStatus = {
     provider,
@@ -162,8 +189,27 @@ export function useAiStatus(): AiStatus {
   return useSyncExternalStore(subscribeStatus, readAiStatus, readServerStatus);
 }
 
+function tellKeyGone(provider: ProviderId, name: string): void {
+  const m = platformMessages();
+  const mentor = provider === 'mentor';
+  notify({
+    id: `ai-key-gone:${provider}`,
+    tone: 'warning',
+    body: [mentor ? m.signInGone : m.keyGone(name), ...(!mentor && isWindowsPlatform() ? [m.keysStayHere] : [])].join(' '),
+    actions: [
+      {
+        label: m.openAiSettings,
+        primary: true,
+        run: () =>
+          useAppDialogs.getState().openSettings({ section: 'ai', focus: mentor ? 'account' : 'key', params: { provider } }),
+      },
+    ],
+  });
+}
+
 /** Reads the secret (one keychain read per session, then cached in memory). A missing
- *  keychain item clears keychainSaved. */
+ *  keychain item clears keychainSaved, and the teacher is told: on Windows a key an earlier build let
+ *  travel with the profile stays on the first computer that opens this one (k-1132). */
 export async function resolveAiConfig(provider?: ProviderId): Promise<AiConfigResult> {
   const settings = appSettings.read(AI_SETTINGS);
   const id = provider ?? settings.provider;
@@ -171,6 +217,8 @@ export async function resolveAiConfig(provider?: ProviderId): Promise<AiConfigRe
   const { model, baseUrl } = providerChoice(settings, id);
   if (!model) return { ok: false, provider: id, reason: 'noModel' };
   if (!baseUrl) return { ok: false, provider: id, reason: 'noBaseUrl' };
+  // Not even read: the key belongs to the address it was saved for.
+  if (keyHeldFor(settings, id)) return { ok: false, provider: id, reason: 'noKey' };
 
   const saved = settings.keychainSaved[id] === true;
   // A keyless provider never prompts the keychain for a key it may not have.
@@ -181,6 +229,7 @@ export async function resolveAiConfig(provider?: ProviderId): Promise<AiConfigRe
     const { [id]: _gone, ...rest } = settings.keychainSaved;
     void _gone;
     appSettings.write(AI_SETTINGS, { keychainSaved: rest });
+    tellKeyGone(id, preset.label);
   }
   if (apiKey === null && preset.keyRequired) return { ok: false, provider: id, reason: 'noKey' };
   const lightModel = lightModelFor(settings, id);

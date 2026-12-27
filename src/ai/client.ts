@@ -223,8 +223,8 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
   };
   type Wire = { url: string; headers: Record<string, string>; body?: string };
   const request = (wire: Wire, signal: AbortSignal, timeoutMs: number) =>
-    namingHost(send(http, { provider, url: wire.url, method: wire.body === undefined ? 'GET' : 'POST', headers: wire.headers, body: wire.body, signal, timeoutMs }));
-  /** One streamed request, its events gathered; `onText` gets the reply so far. Without `onText` it is unwatched: `send`'s retries, each from nothing. */
+    namingHost(send(http, { provider, url: wire.url, method: wire.body === undefined ? 'GET' : 'POST', headers: wire.headers, body: wire.body, signal, timeoutMs, paid: wire.body !== undefined }));
+  /** One streamed request, its events gathered; `onText` gets the reply so far. Without `onText` it is unwatched: `send`'s retries, until some of the reply has arrived (k-1132). */
   const requestStream = async (wire: Wire, req: CompletionRequest, note: RelayOutcome, onText?: (reply: string) => void) => {
     let got: Streamed = { text: '' };
     const onData = (data: string) => {
@@ -253,8 +253,8 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
       if (piece.finish) got.finish = piece.finish;
       if (piece.usage) got.usage = { ...got.usage, ...Object.fromEntries(Object.entries(piece.usage).filter(([, v]) => v !== undefined)) };
     };
-    const unwatched: Unwatched | undefined = onText ? undefined : { begin: () => (got = { text: '' }), broke: () => got.failed !== undefined || got.finish === undefined };
-    const res = await namingHost(sendStream(http, { provider, url: wire.url, method: 'POST', headers: wire.headers, body: wire.body, signal: req.signal, ...streamLimits(req) }, onData, unwatched));
+    const unwatched: Unwatched | undefined = onText ? undefined : { begin: () => (got = { text: '' }), broke: () => got.text === '' && (got.failed !== undefined || got.finish === undefined) };
+    const res = await namingHost(sendStream(http, { provider, url: wire.url, method: 'POST', headers: wire.headers, body: wire.body, signal: req.signal, ...streamLimits(req) }, onData, unwatched, () => got.text !== ''));
     return { res, got };
   };
 
@@ -303,7 +303,7 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
         noteFailure(note, res);
         throw httpFailure(res, m);
       }
-      if (long && (long.got.failed !== undefined || long.got.finish === undefined)) throw new AiError(aiErrorInfo('server', provider, { status: res.status, detail: long.got.failed ?? 'stream ended early' }));
+      if (long && (long.got.failed !== undefined || long.got.finish === undefined)) throw new AiError(aiErrorInfo('server', provider, { status: res.status, detail: long.got.failed ?? 'stream ended early', cutOff: long.got.text !== '' }));
       const out = long ? wholeOf(long.got) : adapter.extract(res.body);
       if (out?.balance !== undefined) note.balance = out.balance;
       if (!out) throw new AiError(aiErrorInfo('badOutput', provider, { status: res.status }));
@@ -352,11 +352,13 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
       }
       // Mentor stopped a long call at its limit: charged, the text so far incomplete (CONTRACT v1.3).
       if (failed === 'deadline' && preset.relay) throw new AiError(aiErrorInfo('timeout', provider, { status: res.status, relay: { code: failed, charged: failedCharged } }));
-      if (failed !== undefined) throw new AiError(aiErrorInfo('server', provider, { status: res.status, detail: failed }));
+      // Mentor's own error event says the credits went back; another provider's leaves the part that arrived charged.
+      if (failed !== undefined) throw new AiError(aiErrorInfo('server', provider, { status: res.status, detail: failed, cutOff: text !== '' && !preset.relay }));
       // Not resent: `onText` has already shown part of this reply.
       if (schemaFailed) throw new AiError(aiErrorInfo('badOutput', provider, { status: res.status }));
       // A relay stream closed without its receipt was cut off: nothing it said can be trusted as whole.
-      if (adapter.mustSettle && !settled) throw new AiError(aiErrorInfo('server', provider, { status: res.status, detail: 'stream ended early' }));
+      // So was any other that began and gave no reason for ending (k-1132).
+      if (adapter.mustSettle ? !settled : text !== '' && finish === undefined) throw new AiError(aiErrorInfo('server', provider, { status: res.status, detail: 'stream ended early', cutOff: text !== '' }));
       workingRung.set(cacheKey, dialect);
       return { text, finish: finish ?? 'stop', dialect, model: m, ms: http.now() - started, ...(usage ? { usage } : {}), ...(charged !== undefined ? { charged } : {}), ...(grounding ? { grounding } : {}) } satisfies CompletionResult;
     }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AI_SETTINGS, readAiStatus, resolveAiConfig } from './aiSettings';
+import { AI_SETTINGS, readAiStatus, resolveAiConfig, keyHeldFor } from './aiSettings';
 
 describe('AI_SETTINGS', () => {
   it('defaults to Gemini, remembers keys on desktop only, and includes teacher text', () => {
@@ -128,6 +128,44 @@ describe('the AI status in a browser', () => {
   });
 });
 
+describe('a Custom key and its address (k-1109)', () => {
+  const custom = (address: string, customHost?: string) => ({ provider: 'custom', models: { custom: 'my-model' }, baseUrls: { custom: address }, ...(customHost === undefined ? {} : { customHost }) });
+
+  it('is never given to another address, and is not configured there', async () => {
+    const m = await fresh(false, custom('https://b.example/v1', 'https://a.example'));
+    await m.writeSecret('ai:custom', 'fake-key-of-a-1234', { remember: false });
+    await expect(m.resolveAiConfig()).resolves.toEqual({ ok: false, provider: 'custom', reason: 'noKey' });
+    expect(m.readAiStatus()).toMatchObject({ configured: false, keyStore: null });
+    expect(m.readAiStatus().keyLast4).toBeUndefined();
+    m.appSettings.write(m.AI_SETTINGS, { baseUrls: { custom: 'https://a.example/v2' } });
+    await expect(m.resolveAiConfig()).resolves.toMatchObject({ ok: true, config: { apiKey: 'fake-key-of-a-1234', baseUrl: 'https://a.example/v2' } });
+    expect(m.readAiStatus().configured).toBe(true);
+  });
+
+  it('desktop: the keychain is not even read for another address', async () => {
+    const m = await fresh(true, { ...custom('https://b.example/v1', 'https://a.example'), keychainSaved: { custom: true } });
+    keychainItems.set('ai:custom', 'fake-key-of-a-1234');
+    expect(m.readAiStatus().configured).toBe(false);
+    await expect(m.resolveAiConfig()).resolves.toMatchObject({ ok: false, reason: 'noKey' });
+    expect(invoked.filter((c) => c.command === 'secret_get')).toEqual([]);
+    expect(m.appSettings.read(m.AI_SETTINGS).keychainSaved).toEqual({ custom: true });
+  });
+
+  it('a key saved by an earlier build, with no address noted, goes on working', async () => {
+    const m = await fresh(false, custom('https://a.example/v1'));
+    await m.writeSecret('ai:custom', 'fake-key-of-a-1234', { remember: false });
+    await expect(m.resolveAiConfig()).resolves.toMatchObject({ ok: true, config: { apiKey: 'fake-key-of-a-1234' } });
+  });
+
+  it('another port, scheme or host is another service; a path is not; other providers have none', () => {
+    const held = (address: string) => keyHeldFor({ baseUrls: { custom: address }, customHost: 'https://a.example' }, 'custom');
+    expect(held('https://a.example/other/v1')).toBeNull();
+    expect(held('https://A.example:443/v1')).toBeNull();
+    for (const other of ['https://a.example:8443/v1', 'https://a.example.evil.test/v1', 'https://sub.a.example/v1', 'http://localhost:1234/v1']) expect(held(other), other).toBe('https://a.example');
+    expect(keyHeldFor({ baseUrls: { qwen: 'https://b.example' }, customHost: 'https://a.example' }, 'qwen')).toBeNull();
+  });
+});
+
 describe('Flash-Lite for simple jobs (u-zso2)', () => {
   const GEMINI_KEY = 'AIzaSyTESTKEY000000000000007Qx4';
 
@@ -181,5 +219,19 @@ describe('the AI status on desktop', () => {
     await expect(m.resolveAiConfig()).resolves.toMatchObject({ ok: false, reason: 'noKey' });
     expect(m.appSettings.read(m.AI_SETTINGS).keychainSaved).toEqual({ deepseek: true });
     expect(m.readAiStatus().configured).toBe(false);
+  });
+
+  it('says so when a saved key is not there any more, once, and never for a key nobody saved (k-1132)', async () => {
+    const m = await fresh(true, { keychainSaved: { gemini: true } });
+    const { useNoticeStore } = await import('@/store/notices');
+    await m.resolveAiConfig('deepseek');
+    expect(useNoticeStore.getState().notices).toEqual([]);
+    await m.resolveAiConfig();
+    await m.resolveAiConfig();
+    const told = useNoticeStore.getState().notices;
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ id: 'ai-key-gone:gemini', tone: 'warning' });
+    expect(told[0].body).toContain('Gemini');
+    expect(told[0].actions).toHaveLength(1);
   });
 });

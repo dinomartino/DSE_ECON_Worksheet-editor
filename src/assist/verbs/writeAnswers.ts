@@ -1,5 +1,5 @@
 import { questionsJob } from '@/ai/credits';
-import { aiErrorInfo } from '@/ai/errors';
+import { aiErrorInfo, unresolvedErrorInfo } from '@/ai/errors';
 import type { AiErrorInfo } from '@/ai/types';
 import { planAnswers } from '@/answers/plan';
 import { runAnswers, writesFor } from '@/answers/run';
@@ -23,7 +23,7 @@ export type AnswerDepsResult = { ok: true; deps: RunDeps } | { ok: false; error:
 export async function answerDeps(): Promise<AnswerDepsResult> {
   const resolved = await createRunDeps();
   if (resolved.ok) return { ok: true, deps: resolved.deps };
-  return { ok: false, error: aiErrorInfo(resolved.reason === 'noModel' ? 'model' : 'notConfigured', resolved.provider) };
+  return { ok: false, error: resolved.reason === 'noModel' ? aiErrorInfo('model', resolved.provider) : unresolvedErrorInfo(resolved) };
 }
 
 /** The page text the fill lives on in the teacher version; none for a scheme alone. */

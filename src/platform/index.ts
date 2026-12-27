@@ -577,13 +577,17 @@ export async function openExternal(url: string): Promise<void> {
   else window.open(url, '_blank', 'noopener');
 }
 
+/** Not /win/i: that matches "Darwin". */
+export function isWindowsPlatform(): boolean {
+  return typeof navigator !== 'undefined' && /Windows|Win32|Win64/.test(`${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`);
+}
+
 /** The platform's name for "reveal": Finder on macOS, Explorer on Windows. */
 export function revealLabel(): string {
   const m = platformMessages();
   if (typeof navigator === 'undefined') return m.showInFolder;
   const platform = `${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`;
   if (/Mac/.test(platform)) return m.showInFinder;
-  // Not /win/i: that matches "Darwin".
-  if (/Windows|Win32|Win64/.test(platform)) return m.showInExplorer;
+  if (isWindowsPlatform()) return m.showInExplorer;
   return m.showInFolder;
 }

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { aiErrorInfo } from '@/ai/errors';
+import { aiErrorInfo, unresolvedErrorInfo } from '@/ai/errors';
 import type { AiErrorInfo } from '@/ai/types';
 import { drawAndCheck } from '@/diagramAnswer/check';
 import { drawAnswer, type DrawAnswerDeps, type DrawAnswerOutcome } from '@/diagramAnswer/run';
@@ -68,7 +68,7 @@ export const liveDrawAnswerEnv: DrawAnswerEnv = {
     try {
       const { createRunDeps } = await import('@/translate/deps');
       const resolved = await createRunDeps({ glossary: false });
-      if (!resolved.ok) return { ok: false, error: aiErrorInfo('notConfigured', resolved.provider) };
+      if (!resolved.ok) return { ok: false, error: unresolvedErrorInfo(resolved) };
       return { ok: true, deps: { client: resolved.deps.client, preset: resolved.deps.preset } };
     } catch {
       return { ok: false, error: aiErrorInfo('notConfigured', provider) };

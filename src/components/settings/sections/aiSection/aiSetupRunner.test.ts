@@ -17,7 +17,7 @@ function deferred<T>() {
 }
 
 /** The runner over fakes: an in-memory settings store and secrets map, and a controllable test. */
-function setup(opts: { provider?: 'gemini' | 'qwen'; params?: Record<string, string>; write?: AiSetupDeps['writeSecret']; refuseDelete?: boolean; warn?: (text: string) => void } = {}) {
+function setup(opts: { provider?: 'gemini' | 'qwen' | 'custom'; params?: Record<string, string>; write?: AiSetupDeps['writeSecret']; refuseDelete?: boolean; warn?: (text: string) => void } = {}) {
   const data = new Map<string, string>();
   const store = createSettingsStore(() => ({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) }), web);
   if (opts.provider) store.write(AI_SETTINGS, { provider: opts.provider });
@@ -126,6 +126,91 @@ describe('List my models', () => {
     secrets.set('ai:gemini', 'AIzaSySAVED0000000');
     await runner.listModels();
     expect(listed.map((c) => [c.provider, c.apiKey])).toEqual([['gemini', GEMINI_KEY], ['gemini', 'AIzaSySAVED0000000']]);
+  });
+});
+
+describe('a Custom key when its address changes (k-1109)', () => {
+  const A = 'https://a.example/v1';
+  const B = 'https://b.example/v1';
+  const KEY_A = 'fake-key-of-a-1234';
+  const KEY_B = 'fake-key-of-b-5678';
+  async function savedForA() {
+    const t = setup({ provider: 'custom' });
+    t.runner.model('my-model');
+    expect(t.runner.baseUrl(A)).toBe(true);
+    t.runner.draft(KEY_A);
+    await t.runner.saveWithoutTesting();
+    expect(t.runner.current().key).toMatchObject({ kind: 'saved', last4: '1234' });
+    return t;
+  }
+
+  it("asks for the new address's key: List my models and Save & test never send the old one", async () => {
+    const { runner, tests, listed, settings, secrets } = await savedForA();
+    runner.baseUrl(B);
+    expect(settings().customHost).toBe('https://a.example');
+    expect(runner.current()).toMatchObject({ key: { kind: 'none' }, heldFor: 'https://a.example' });
+    await expect(runner.listModels()).resolves.toBeNull();
+    await expect(runner.saveAndTest()).resolves.toBe(false);
+    expect([listed, tests]).toEqual([[], []]);
+    expect(secrets.get('ai:custom')).toBe(KEY_A);
+
+    runner.draft(KEY_B);
+    const saving = runner.saveAndTest();
+    expect(tests[0].config).toMatchObject({ apiKey: KEY_B, baseUrl: B });
+    tests[0].done(passed);
+    await expect(saving).resolves.toBe(true);
+    expect(settings().customHost).toBe('https://b.example');
+    expect(runner.current()).toMatchObject({ key: { kind: 'saved', last4: '5678' } });
+    expect(runner.current().heldFor).toBeUndefined();
+  });
+
+  it('the old address again brings its key back; another path on it never lost it', async () => {
+    const { runner, listed } = await savedForA();
+    runner.baseUrl(B);
+    runner.baseUrl('https://a.example/v2');
+    expect(runner.current()).toMatchObject({ key: { kind: 'saved', last4: '1234' } });
+    expect(runner.current().heldFor).toBeUndefined();
+    await runner.listModels();
+    expect(listed).toMatchObject([{ apiKey: KEY_A, baseUrl: 'https://a.example/v2' }]);
+  });
+
+  it('a key saved by an earlier build is bound to its address when that is first changed', async () => {
+    const { runner, settings, secrets, listed } = setup({ provider: 'custom' });
+    runner.baseUrl(A);
+    secrets.set('ai:custom', KEY_A);
+    expect(settings().customHost).toBeUndefined();
+    runner.baseUrl(B);
+    runner.baseUrl('https://c.example/v1');
+    expect(settings().customHost).toBe('https://a.example');
+    await expect(runner.listModels()).resolves.toBeNull();
+    expect(listed).toEqual([]);
+  });
+
+  it('an address changed while the key is tested: the key stays the tested address\'s', async () => {
+    const { runner, tests, settings } = setup({ provider: 'custom' });
+    runner.model('my-model');
+    runner.baseUrl(A);
+    runner.draft(KEY_A);
+    const saving = runner.saveAndTest();
+    runner.baseUrl(B);
+    tests[0]?.done(passed);
+    await saving;
+    expect(settings().customHost).toBe('https://a.example');
+    expect(runner.current()).toMatchObject({ key: { kind: 'none' }, heldFor: 'https://a.example' });
+  });
+
+  it('clearing a typed key does not bring the old one back, moving it says nothing, and Forget lets it go', async () => {
+    const { runner, settings } = await savedForA();
+    runner.baseUrl(B);
+    runner.draft('x');
+    runner.draft('');
+    expect(runner.current().key).toEqual({ kind: 'none' });
+    await runner.remember(true);
+    expect(runner.current()).toMatchObject({ key: { kind: 'none' }, heldFor: 'https://a.example' });
+    runner.forgetAsked('custom');
+    await runner.forget();
+    expect(settings().customHost).toBe('');
+    expect(runner.current().heldFor).toBeUndefined();
   });
 });
 

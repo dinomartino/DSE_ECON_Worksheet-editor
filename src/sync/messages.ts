@@ -120,6 +120,11 @@ export const SYNC_MESSAGES = defineMessages({
     zh: 'DSEcon Mentor 無法開啟你的「加密雲端」金鑰。請在已設定的電腦上，於「設定 → 儲存位置」還原。',
   },
   // k-0858: Encrypted cloud's own reminders, raised by its controller (develop builds only).
+  cloudSignInStays: {
+    en: 'Encrypted cloud is off on this computer, but DSEcon Mentor couldn’t confirm that its sign-in has ended. To end it, open your account and press Sign out under “Econ Studio sign-ins”.',
+    zh: '這部電腦的「加密雲端」已關閉，但未能確認 DSEcon Mentor 已結束它的登入。如要結束，請打開你的帳戶，在「Econ Studio 登入」下按「登出」。',
+  },
+  openMentorAccount: { en: 'Open my account', zh: '打開我的帳戶' },
   openCloudStorage: { en: 'Open Storage', zh: '開啟儲存位置' },
   cloudRememberDue: {
     en: 'Do you still remember your cloud storage password? Check it in Settings → Storage. It is checked on this computer only.',

@@ -191,3 +191,23 @@ describe('the setup card flow', () => {
     expect(setup({ provider: 'openrouter' }).runner.current().provider).toBe('gemini');
   });
 });
+
+describe('signed out of DSEcon Mentor with an own key saved (k-1109)', () => {
+  const ask = (ownKey?: string) =>
+    renderToStaticMarkup(
+      createElement(SetupCardView, {
+        verbLabel: 'Fill missing 中文', state: initialSetupCard({ ...AI_SETTINGS.defaults(web), provider: 'mentor' }, web, () => null), desktop: false, platform: 'web', flow,
+        onCancel: () => {}, onMore: () => {}, onGetKey: () => {}, mentor: { kind: 'signedOut', error: aiErrorInfo('signedOut', 'mentor') }, ownKey,
+      }),
+    );
+
+  it('asks: sign in again, or the own key, with who may charge; without one it is the usual setup', () => {
+    const html = ask('DeepSeek');
+    expect(html).toContain('data-use-own-key');
+    expect(html).toContain('Use my own key (DeepSeek)');
+    expect(html).toContain('DeepSeek may charge you');
+    expect(html).toContain('Sign in with DSEcon Mentor');
+    expect(html).not.toContain('needs a key');
+    expect(ask()).not.toContain('data-use-own-key');
+  });
+});

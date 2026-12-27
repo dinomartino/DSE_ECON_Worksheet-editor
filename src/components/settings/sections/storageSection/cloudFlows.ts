@@ -226,6 +226,19 @@ export async function resealFlow(actions: CloudActions, m: M, password: string, 
   }
 }
 
+/** Mentor's list went back (esv1 § 8.7): `ok` when sync can go on, else why nothing changed. */
+export async function republishFlow(actions: CloudActions, m: M, show: Show, signal: AbortSignal): Promise<Notice | 'aborted'> {
+  try {
+    const out = await actions.republish(show, signal);
+    if (signal.aborted) return 'aborted';
+    if (out.status === 'done') return ok(m.republishDone);
+    if (out.status === 'not_needed') return ok(m.republishNotNeeded);
+    return problem(out.status === 'busy' ? m.republishBusy : m.notConfirmed);
+  } catch {
+    return signal.aborted ? 'aborted' : problem(m.republishFailed);
+  }
+}
+
 // ── Adding a computer by approval (k-0864, DESIGN § 6) ────────────────────────────────────
 
 /** What a teacher typed into a code field: digits only (full-width ones turned ordinary), spaces ignored, at most six. */

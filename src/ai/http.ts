@@ -1,4 +1,4 @@
-import { mapThrown, retryDelayMs } from './errors';
+import { aiErrorInfo, mapThrown, retryDelayMs } from './errors';
 import { AiError, type HttpDeps, type ProviderId } from './types';
 
 /**
@@ -31,6 +31,8 @@ export interface HttpRequest {
   signal: AbortSignal;
   /** The whole request: every try, the waits between them and the reading. */
   timeoutMs: number;
+  /** An AI job, charged for what it wrote: once its answer has begun, a dropped line is never asked again here (k-1132). */
+  paid?: boolean;
   /** `sendStream` only: also stop after this long with no bytes arriving. */
   silenceMs?: number;
 }
@@ -150,8 +152,8 @@ const fetchOnce = (deps: HttpDeps, req: HttpRequest, signal: AbortSignal) =>
 /**
  * `once`, with the transport retries: a 429 once (only when the wait asked for is ≤ 20 s), a 5xx
  * or overload twice (1 s, 3 s, jittered), a network TypeError once. Every retry sends the same
- * headers, so a relay's `Idempotency-Key` repeats with it; a timeout or the caller's cancel is
- * never retried. `broke`: a 2xx answer that failed all the same (a stream's error event).
+ * headers, so a relay's `Idempotency-Key` repeats with it; a timeout, the caller's cancel or a
+ * reply that broke off part-way (`cutOff`, k-1132: it may be charged) is never retried. `broke`: a 2xx answer that failed all the same (a stream's error event).
  */
 async function withRetries(deps: HttpDeps, req: HttpRequest, on: Limits, once: () => Promise<HttpResponse>, broke: () => boolean = () => false): Promise<HttpResponse> {
   const pause = async (ms: number) => {
@@ -197,6 +199,20 @@ async function withRetries(deps: HttpDeps, req: HttpRequest, on: Limits, once: (
 }
 
 /**
+ * Reads an answer that has begun. The line dropping now is a reply cut off part-way (k-1132):
+ * the provider may charge for it, so it is an `AiError` no retry touches. A cancel or a timeout
+ * keeps its own meaning.
+ */
+async function readBegun<T>(req: HttpRequest, on: Limits, begun: () => boolean, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (on.reason() || !begun()) throw error;
+    throw new AiError(aiErrorInfo('server', req.provider, { cutOff: true, detail: error instanceof Error ? error.message : undefined }));
+  }
+}
+
+/**
  * One request with the transport retries (`withRetries`). Returns the final response whatever
  * its status; throws `AiError` only for a thrown failure. One timer covers all of it.
  */
@@ -206,18 +222,19 @@ export async function send(deps: HttpDeps, req: HttpRequest): Promise<HttpRespon
   try {
     return await withRetries(deps, req, on, async () => {
       const res = await fetchOnce(deps, req, on.signal);
-      return { status: res.status, headers: res.headers, body: parseBody(await readCapped(res)) };
+      const text = await readBegun(req, on, () => req.paid === true && res.ok, () => readCapped(res));
+      return { status: res.status, headers: res.headers, body: parseBody(text) };
     });
   } finally {
     on.done();
   }
 }
 
-/** A streamed reply nobody watches (k-1039): safe to ask for again, as `send` does. */
+/** A streamed reply nobody watches (k-1039): asked for again as `send` does, while nothing of it has arrived. */
 export interface Unwatched {
   /** A try begins: forget what the last one brought. */
   begin(): void;
-  /** The stream ended, and what it brought is an error or a reply cut short. */
+  /** The stream ended in an error or cut short, before any of the reply arrived. */
   broke(): boolean;
 }
 
@@ -226,9 +243,10 @@ export interface Unwatched {
  * and parsed); a 2xx one is read as server-sent events, each `data:` payload goes to `onData`,
  * and the body comes back null. The caller's cancel and `timeoutMs` as in `send`, plus
  * `silenceMs`. No retries (a stream that restarts would repeat text the caller already showed),
- * unless the reply is `unwatched`: then `send`'s.
+ * unless the reply is `unwatched`: then `send`'s. `begun`: part of the reply has arrived, so a
+ * dropped line is a reply cut off (`readBegun`).
  */
-export async function sendStream(deps: HttpDeps, req: HttpRequest, onData: (data: string) => void, unwatched?: Unwatched): Promise<HttpResponse> {
+export async function sendStream(deps: HttpDeps, req: HttpRequest, onData: (data: string) => void, unwatched?: Unwatched, begun: () => boolean = () => false): Promise<HttpResponse> {
   if (req.signal.aborted) throw new AiError(mapThrown(req.provider, null, 'user'));
   const on = limits(req);
   const once = async (): Promise<HttpResponse> => {
@@ -237,7 +255,7 @@ export async function sendStream(deps: HttpDeps, req: HttpRequest, onData: (data
     const res = await fetchOnce(deps, req, on.signal);
     on.heard();
     if (res.status < 200 || res.status >= 300) return { status: res.status, headers: res.headers, body: parseBody(await readCapped(res)) };
-    await readEvents(res, onData, on.heard);
+    await readBegun(req, on, begun, () => readEvents(res, onData, on.heard));
     return { status: res.status, headers: res.headers, body: null };
   };
   try {

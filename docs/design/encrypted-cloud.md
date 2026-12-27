@@ -916,14 +916,34 @@ under its brand-new id. It can't tell an old or forked index from the current on
   tombstone for one it doesn't hold. So nothing this computer doesn't already have comes in, and all of § 8.5
   still runs on it and on the head, with the kept state and base. Anything else stays `index_foreign_writer`:
   the way out is to turn the cloud off on this computer and on again (a new device id, no state, no base).
-- **Getting out of a refusal.** An honest Mentor can roll back too (a database restore), and then every
-  set-up computer refuses its index (`index_rollback`) forever. Settings → Storage offers **Re-publish
-  from this computer** (needs the proof key and a fresh website sign-in): the computer reads Mentor's current
-  head (it must open and pass § 8.4), merges it into its own state with the keep-both rule, and commits
-  revision `max(its last accepted, the head's) + 1` with `prev` = its own last accepted hash. Mentor accepts
-  this one commit with `expectRevision` = its current revision (phase 3). Other computers accept it if it
-  extends their chain; one that saw a revision this computer never did refuses it, and re-publishes in
-  turn, so the teacher ends up with every version kept.
+- **Getting out of a refusal** (corrected and built 2026-12-27, k-1132, u-xd6r). An honest Mentor can roll
+  back too (a database restore), and then every set-up computer refuses its index (`index_rollback`) forever.
+  Settings → Storage offers **Re-publish from this computer** for `index_rollback`, `index_fork`,
+  `index_chain_break`, `index_own_commit_missing` and `index_device_regression`, never for
+  `index_foreign_writer` (a cloned computer). It needs the proof key and a fresh website confirmation. The
+  computer reads Mentor's current head (it must open and pass § 8.4) and commits a new index on top of it,
+  at revision `max(its last accepted, the head's, Mentor's label) + 1`, with `expectRevision` = Mentor's label
+  (phase 3). Then it accepts that index from an empty state with **no base**, so its next run is a first
+  sync: keep both, never trash.
+  - **It vouches for its last accepted index only if it held every paper of it**: each live entry was in its
+    sync base when a later run began (`whole` in the state file), and it can still bring each one. Then the
+    new index carries its papers that the head lacks (one that differs goes in beside the head's, as the copy
+    keep-both would make), its `devices` are the higher of the head's and `maxSeen`, and `prev` is **its own
+    last accepted hash, unless the head's revision is higher: then the head's hash**.
+  - **Otherwise it vouches for the head alone**: the head's papers and devices, `prev` = the head's hash. Its
+    own papers follow in the first sync.
+  - Other computers accept the new index if it extends their chain. One that saw anything the re-publisher
+    can't vouch for refuses it (§ 8.5) and re-publishes in turn, once each, so the teacher ends up with every
+    version kept. A paper deleted after the backup comes back.
+  - **Why.** Until 2026-12-27 `prev` was always the computer's own hash; with one computer a revision behind,
+    each re-publish then made the other refuse, for ever. And a computer that had read an index but not yet
+    its papers would have spoken for papers it didn't have: the one computer holding them accepted the new
+    index and moved them to Trash. Both are pinned in `src/encryptedCloud/source.test.ts`.
+  - **Uploads after a restore.** Mentor hands out revision numbers again that files in R2 still use (until its
+    daily cleanup), and R2 answers 412. That file is not this upload: the computer asks for the next number.
+    Up to 1.0.4 a 412 was read as "stored", and a save could commit another computer's old bytes.
+  - It can't undo a restore to before a full key change (the head doesn't open with the held key), and the
+    password, code and removed-computer records are the head's: the screen says to check them.
 
 ---
 

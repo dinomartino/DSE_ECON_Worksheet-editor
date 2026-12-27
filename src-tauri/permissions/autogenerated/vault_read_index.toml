@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-read-index"
+description = "Enables the vault_read_index command without any pre-configured scope."
+commands.allow = ["vault_read_index"]
+
+[[permission]]
+identifier = "deny-vault-read-index"
+description = "Denies the vault_read_index command without any pre-configured scope."
+commands.deny = ["vault_read_index"]

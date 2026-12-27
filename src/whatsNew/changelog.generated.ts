@@ -14,6 +14,41 @@ a version heading is edited afterwards.
 
 ## Unreleased
 
+### Added
+
+- **Get Encrypted cloud going again if DSEcon Mentor goes back to a backup.** If DSEcon Mentor ever has to restore an
+  older backup, Encrypted cloud stops instead of taking in old papers. Settings → Storage now has "Re-publish from this
+  computer". It puts your papers back in the cloud copy and keeps what is there too; if a paper differs, you get both
+  versions. A paper you deleted recently may come back. You allow it on the website first, and your other computers may
+  each ask you to do it once. A save made just after such a restore can no longer be mixed up with an older file.
+  <!-- zh: **DSEcon Mentor 還原備份後，可讓「加密雲端」重新運作。** 如 DSEcon Mentor 需要還原較舊的備份，「加密雲端」會停止同步，不會取用舊試卷。「設定 → 儲存位置」現有「從這部電腦重新發佈」：把你的試卷放回雲端副本，同時保留雲端現有的試卷；如同一份試卷內容不同，兩個版本都會保留。你最近刪除的試卷可能會再次出現。你需要先在網站上允許，其他電腦亦可能各要求你做一次。還原後隨即儲存的試卷，亦不會再與舊檔案混淆。 -->
+
+### Changed
+
+- **A new Custom AI address asks for its own key.** If you change the server address of your Custom AI, the key saved for
+  the old address is never sent to the new one. Paste the new address's key, or change the address back to use the saved one.
+  <!-- zh: **更改自訂 AI 的位址後，會要求新的 API key。** 更改自訂 AI 的伺服器位址後，為舊位址儲存的 API key 不會傳送到新位址。請貼上新位址的 API key，或改回原來的位址以繼續使用已儲存的 API key。 -->
+
+- **Turning Encrypted cloud off also ends its sign-in.** "Turn off on this computer" now tells DSEcon Mentor to end the cloud
+  sign-in this computer used, instead of leaving it valid. If DSEcon Mentor can't be reached, the app says so and where to
+  end it. Your papers and the cloud copy are kept, as before.
+  <!-- zh: **關閉「加密雲端」時，會同時結束它的登入。** 「在這部電腦關閉」現會通知 DSEcon Mentor 結束這部電腦的雲端登入，不再讓它保持有效。如未能連上 DSEcon Mentor，程式會告訴你，並說明在哪裏結束。你的試卷和雲端副本會照舊保留。 -->
+
+- **On Windows, a saved AI key stays on the computer where you typed it.** On some school networks, saved keys travelled with
+  your Windows account to every computer you signed in to. Keys you have already saved are moved over by themselves on the
+  first computer where you open this version. If you use a second computer, the app tells you there that the key is gone and
+  asks you to type it once more. The DSEcon Mentor sign-in works the same way.
+  <!-- zh: **在 Windows 上，已儲存的 AI API key 只會留在你輸入它的那部電腦。** 在部分學校網絡，已儲存的 API key 會隨你的 Windows 帳戶帶到你登入的每部電腦。你已儲存的 API key 會在你首次開啟這個版本的電腦上自動轉存。如你使用另一部電腦，程式會在那裏告訴你 API key 已不在，並請你再輸入一次。DSEcon Mentor 的登入亦一樣。 -->
+
+- **A reply that is cut off part-way is no longer asked for twice.** If the connection drops while AI is answering, the part
+  that arrived may already be charged. The app now stops, says so and offers Try again, instead of asking for the whole reply
+  again by itself.
+  <!-- zh: **AI 回應中途中斷時，不會再自動重複要求。** AI 回應期間如連線中斷，已收到的部分可能已經計費。程式現會停下並說明情況，由你決定是否按「再試一次」，不會自行重新要求整個回應。 -->
+
+- **AI asks before it uses your own paid key.** When DSEcon Mentor ends your sign-in, AI used to move to your own saved key
+  by itself. Now it waits: sign in again, or choose your own key. Signing out yourself works as before.
+  <!-- zh: **使用你自己的收費 API key 前，AI 會先詢問。** 以往 DSEcon Mentor 結束你的登入後，AI 會自行改用你已儲存的 API key。現在會先等待：你可重新登入，或選擇使用自己的 API key。自行登出的做法不變。 -->
+
 ### Fixed
 
 - **No false mark warning when a mark is printed before a part's last sub-part.** Where one mark after (ii) is for

@@ -219,8 +219,11 @@ export interface VaultApi {
   pairCancel(pairId: string, reason: PairCancelReason): Promise<PairingView>;
   /** N: joined and registered (proof key, now held). */
   pairDone(pairId: string): Promise<PairingView>;
-  /** PUT sealed bytes to a presigned URL with the grant's headers. */
-  putBlob(grant: UploadGrant, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
+  /**
+   * PUT sealed bytes to a presigned URL with the grant's headers. `taken`: a file is already at this
+   * revision's key, and it may not be this one, so the caller asks for the next revision.
+   */
+  putBlob(grant: UploadGrant, bytes: Uint8Array<ArrayBuffer>): Promise<'stored' | 'taken'>;
   /** GET a presigned URL; null for 404 (withheld or gone). */
   getBlob(url: string, size?: number): Promise<Uint8Array<ArrayBuffer> | null>;
   /** Forget the held nonce (tests; a new sign-in). */
@@ -465,10 +468,12 @@ export function createVaultApi(options: VaultApiOptions): VaultApi {
     },
     async putBlob(grant, bytes) {
       const res = await send(grant.url, { method: 'PUT', headers: grant.headers, body: bytes }, blobMs(bytes.length));
-      // 412: something is already at this revision's key. Only this grant can write it (write-once,
-      // Mentor docs/VAULT.md § 6), so it is an earlier try of this same PUT whose answer was lost.
-      if (res.status === 412) return;
+      // 412: something is already at this revision's key (write-once, Mentor docs/VAULT.md § 6). Mostly
+      // this same PUT sent twice by the network; but after Mentor restores its database the revision
+      // numbers start again below files that are still there, and those hold another computer's bytes (k-1132).
+      if (res.status === 412) return 'taken';
       if (res.status < 200 || res.status >= 300) throw new VaultApiError(res.status, `upload_${res.status}`);
+      return 'stored';
     },
     async getBlob(url, size = UNKNOWN_SIZE) {
       const res = await send(url, { method: 'GET', headers: {} }, blobMs(size));
