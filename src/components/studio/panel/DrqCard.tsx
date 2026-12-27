@@ -408,7 +408,7 @@ function DeskRow({ desk, busy, m, parts, question }: { desk: DrqDesk; busy: bool
     <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-1 pt-1.5 text-[12.5px]" data-drq-desk>
       {desk.show ? (
         <>
-          <span className="text-ink-muted">{m.inBank}</span>
+          <span className="text-[12px] text-ink-subtle">{m.inBank}</span>
           <button type="button" className={smallButton} onClick={desk.show} data-drq-show-bank>
             {m.showInBank}
           </button>

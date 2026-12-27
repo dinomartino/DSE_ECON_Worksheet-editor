@@ -76,5 +76,4 @@ off the bottom.** It is the first thing a fresh session reads — then
 
 ## Open threads and known gaps
 
-- Import: a legend written as a sentence beside a PDF graph now comes in as text; tab stops are not imported. A left/centre stop exactly at the margin differs from LibreOffice (Word unknown).
-  opener; real Word/PMingLiU (LibreOffice + a Ming face agree); the desktop `pack.json` in Tauri.
+- Import: a legend written as a sentence beside a PDF graph now comes in as text; tab stops are not imported. A left/centre stop exactly at the margin differs from LibreOffice (Word unknown). Also open: opener; real Word/PMingLiU (LibreOffice + a Ming face agree); the desktop `pack.json` in Tauri.
