@@ -7,6 +7,7 @@ import { localizedErrorMessage } from '@/components/ai/errorCopy';
 import { chatQuestionNow } from '@/components/questionChat/chatStore';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { LanguageMode } from '@/model/types';
+import { readKind } from '@/questionStudio/questionKind';
 import { spentWords } from '@/components/ai/SpentLine';
 import { useNotesOn } from '@/settings/grounding';
 import { STUDIO_CHAT_MESSAGES } from '../chat/chat.messages';
@@ -22,8 +23,17 @@ import { runnable } from './run';
 import type { Plan, Target } from './types';
 import { draftNamed, listWords, notYetWords, planWords, targetWords } from './words';
 
-/** Whether a paper question has no words yet (a change to it drafts it). */
-export const emptyNow = (t: Target): boolean => t.kind === 'question' && chatQuestionNow(t.questionId)?.rewrite === null;
+/** A paper question with no words yet (a change to it drafts it), as its type; else false. */
+export function emptyNow(t: Target): false | 'mc' | 'lq' {
+  const now = t.kind === 'question' ? chatQuestionNow(t.questionId) : null;
+  return now?.rewrite === null ? (now.mc ? 'mc' : 'lq') : false;
+}
+
+/** The two readings of a message whose type can't be told (k-1137): a new MC, or a new LQ. */
+const eitherKind = (others: readonly Plan[]): boolean => {
+  const [a, b] = others;
+  return others.length === 2 && a.kind === 'new' && b.kind === 'new' && a.qtype !== b.qtype;
+};
 
 /** "about 84" on Mentor credits; nothing on an own key (its cost is the provider's). */
 function useCost(job: CreditJob | null): string | undefined {
@@ -140,12 +150,14 @@ export function PlanCard({ turn, language, where, reading, busy, onGo, onChoose,
     );
 
   // A question back: one button per reading, each with its cost; it cost only the read.
+  const either = !plan && eitherKind(p.others);
   if (!plan)
     return (
       <div className="self-stretch text-[13px]" data-chat-ai data-plan-card data-plan-state="ask">
         {head}
         <div className="rounded-xl border border-accent/30 bg-accent-soft/40 px-3 py-2.5" data-plan-ask>
-          <p className="font-semibold text-ink">{p.others.length === 0 ? m.askNumber : p.about?.length ? m.askAbout(listWords(p.about.map((t) => targetWords(t, m)), m)) : m.askWhat}</p>
+          <p className="font-semibold text-ink">{p.others.length === 0 ? m.askNumber : either ? (readKind(p.text).both ? m.askBoth : m.askKind) : p.about?.length ? m.askAbout(listWords(p.about.map((t) => targetWords(t, m)), m)) : m.askWhat}</p>
+          {either && !readKind(p.text).both && <p className="mt-0.5 text-[12px] text-ink-muted">{m.askKindWhy}</p>}
           <ul className={p.others.length ? 'mt-2 flex flex-col gap-1' : 'hidden'}>
             {p.others.map((other, i) => (
               <li key={i}>
@@ -162,6 +174,12 @@ export function PlanCard({ turn, language, where, reading, busy, onGo, onChoose,
   const details = detailsOf(plan, where, notes, m);
   const can = runs(plan);
   const notYet = notYetWords(plan, m);
+  // The type is never switched in silence (k-1137): an LQ asked for where only MC goes, or a question asked to turn into the other type.
+  const asked = readKind(p.text);
+  const switched =
+    !onKind && asked.kind === 'lq' && ((plan.kind === 'new' && plan.qtype === 'mc') || (plan.kind === 'change' && asked.into))
+      ? studio ? m.onlyMcStudio : m.onlyMcPaper
+      : plan.kind === 'new' && plan.like && asked.into ? m.newKindOf(targetWords(plan.like, m)) : undefined;
   return (
     <div className="self-stretch text-[13px]" data-chat-ai data-plan-card data-plan-state="waiting" data-plan-kind={plan.kind}>
       {head}
@@ -193,6 +211,7 @@ export function PlanCard({ turn, language, where, reading, busy, onGo, onChoose,
             {details.length > 0 && <span>{details.join(' · ')}</span>}
           </div>
         )}
+        {switched && <p className="mt-1 text-[12px] text-warn-ink" data-plan-kind-note>{switched}</p>}
         {!can && <p className="mt-1 text-[12px] text-warn-ink">{notYet}</p>}
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button

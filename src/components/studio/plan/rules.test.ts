@@ -501,3 +501,149 @@ describe('a question picked as the reference is what "this" means (u-e05m)', () 
     expect(read('change the numbers', { focus: [8] }, 0).plan).toMatchObject({ kind: 'change' });
   });
 });
+
+/**
+ * k-1137 (u-qdxo): "MC" in a request for a long question on P = MC made a multiple-choice one. Each
+ * row is a whole message and what Send does with it: the type (or the change), and whether it
+ * runs, waits on a card, or asks. `new:lq` … never the other type.
+ */
+describe('MC the question or marginal cost: what a message asks for (k-1137)', () => {
+  type Row = [text: string, does: string, how?: 'card' | 'ask' | 'read'];
+  const NEW: Row[] = [
+    // The user's case (HKDSE 2024 Paper 2 Q11(b), picked as the reference), and its like.
+    ['Make a new long question, testing P = MC when both price and MC change', 'new:lq'],
+    ['Make a new long question about P=MC', 'new:lq'],
+    ['New long q on shut down, P<AVC, MC cuts AVC at min', 'new:lq'],
+    ['write a long question with a diagram showing MC, MR and AR', 'new:lq'],
+    ['new LQ on how a price taker sets output where P = MC', 'new:lq'],
+    ['write an LQ where MC rises from $4 to $6', 'new:lq'],
+    ['write a structured question on MR = MC for a monopoly', 'new:lq'],
+    ['write a long question about the MC curve and the supply curve', 'new:lq'],
+    ['write a 6-mark question on P = MC', 'new:lq'],
+    ['出一條長題目，考 P = MC', 'new:lq'],
+    ['出一條長題目關於邊際成本 (MC)', 'new:lq'],
+    ['擬一條 LQ：當 MC 上升時廠商點樣調整產量', 'new:lq'],
+    ['幫我出一條 long question 關於 MC 線', 'new:lq'],
+    ['出兩條LQ講MC同MR', 'new:lq'],
+    ['a new LQ, not an MC, on output', 'new:lq'],
+    ['唔要 MC，出一條長題目', 'new:lq'],
+    ['write an LQ based on this MC', 'new:lq'],
+    ['Draft a DRQ on firms whose MC rises with fuel prices', 'new:drq'],
+    ['出一條 DRQ 關於企業嘅 MC', 'new:drq'],
+    // MC the question, and MC about MC.
+    ['write an MC about MC', 'new:mc'],
+    ['write 3 MCs on marginal cost and MC curve shifts', 'new:mc'],
+    ['write an MCQ about P = MC', 'new:mc'],
+    ['write a multiple-choice question on why MC cuts AC', 'new:mc'],
+    ['write 3 MC on price ceilings', 'new:mc'],
+    ['write MC on tariffs', 'new:mc'],
+    ['one more MC like Q1', 'new:mc'],
+    ['write an easy monopoly MC', 'new:mc'],
+    ['write an MC on a firm with constant MC', 'new:mc'],
+    ['出一條 MC 關於邊際成本', 'new:mc'],
+    ['出三條 MC，考 MC 線上移', 'new:mc'],
+    ['寫一條選擇題講 MC 曲線', 'new:mc'],
+    ['再出一條 MC', 'new:mc'],
+    // No type named: Auto (MC here), and the line under the box says so.
+    ['write a question on P = MC', 'new:mc'],
+    ['出一條題目關於 MC 同 MR', 'new:mc'],
+    // Really unclear, or both: asked, with one button each; nothing read.
+    ['write a new question, MC profit maximisation', 'new:mc,new:lq', 'ask'],
+    ['write something with MC', 'new:mc,new:lq', 'ask'],
+    ['3 MC and 2 LQs on tax', 'new:mc,new:lq', 'ask'],
+  ];
+  /** The same words with an MC draft (Q8) or an LQ draft (Q5) open. */
+  const ON_MC: Row[] = [
+    ['new long question on P = MC', 'new:lq'],
+    ['write another LQ, about MC', 'new:lq'],
+    ['make me an lq where p=mc and p>avc', 'new:lq'],
+    ['I need a 6-mark LQ on tax', 'new:lq'],
+    ['make a diagram for this MC', 'change'],
+    ['make an MC option longer', 'change'],
+    ['將第八題改做長題目', 'new:lq', 'card'],
+    ['改第八題做長題目', 'new:lq', 'card'],
+    ['改第八題的答案，因為長題目太難', 'change'],
+    ['turn it into MC', 'change'],
+    ['turn it into an LQ', 'new:lq', 'card'],
+    ['make it a long question about P = MC', 'new:lq', 'card'],
+    ['改成長題目', 'new:lq', 'card'],
+    ['將呢條 MC 改成 LQ', 'new:lq', 'card'],
+    ['change P = MC to P > MC in the explanation', 'change'],
+    ['make MC rise from 4 to 6', 'change'],
+    ['把 MC 改為 $5', 'change'],
+    ['make this MC harder', 'change'],
+    ['呢條 MC 太易', 'change'],
+    ['explain why MC equals price here', 'answer'],
+  ];
+  const ON_LQ: Row[] = [
+    ['make it harder, use P = MC', 'change'],
+    ['MC should be $5, not $4', 'change'],
+    ['MC 線畫錯咗', 'change'],
+    ['add MR = MC to the marking scheme', 'change'],
+    ['turn it into MC', 'new:mc', 'card'],
+    ['改成 MC', 'new:mc', 'card'],
+    ['new long question on P = MC', 'new:lq'],
+  ];
+  const says = (p: Plan) => (p.kind === 'new' ? `new:${p.drq ? 'drq' : p.qtype}` : p.kind);
+  const check = ([text, does, how]: Row, ctx: ReadContext) => {
+    const r = reader.rules(ctx);
+    expect((r.plan ? [r.plan] : r.others).map(says).join(), text).toBe(does);
+    expect(r.askKind ? 'ask' : r.confirm ? 'card' : r.sure ? undefined : 'read', text).toBe(how);
+    // Never a cost before the teacher answers.
+    if (how) expect(reader.readJob(ctx, { jev: true }), text).toBeNull();
+  };
+
+  it('has at least 40 messages, English, 中文 and mixed', () => {
+    const all = [...NEW, ...ON_MC, ...ON_LQ].map(([text]) => text);
+    expect(all.length).toBeGreaterThanOrEqual(40);
+    expect(all.filter((t) => /[一-鿿]/.test(t)).length).toBeGreaterThanOrEqual(15);
+  });
+  it.each(NEW)('%s → %s', (...row) => check(row, contextOf(row[0], LQ_PAPER)));
+  it.each(ON_MC)('an MC draft open: %s → %s', (...row) => check(row, contextOf(row[0], WITH_DRAFTS, { focus: [8] })));
+  it.each(ON_LQ)('an LQ draft open: %s → %s', (...row) => check(row, contextOf(row[0], LQ_PAPER, { focus: [5] })));
+
+  it('the named type wins over ⚙, the reference and the cursor; an unclear "MC" goes by ⚙ when it is set', () => {
+    const text = 'Make a new long question on P = MC';
+    expect(reader.rules({ ...contextOf(text, LQ_PAPER), kind: 'mc', refs: 1 })).toMatchObject({ sure: true, plan: { qtype: 'lq' } });
+    expect(reader.rules({ ...contextOf('write an MC on P = MC', LQ_PAPER), kind: 'lq', cursorLq: true })).toMatchObject({ sure: true, plan: { qtype: 'mc' } });
+    for (const kind of ['mc', 'lq'] as const) expect(reader.rules({ ...contextOf('write a new question, MC profit maximisation', LQ_PAPER), kind })).toMatchObject({ sure: true, plan: { qtype: kind } });
+  });
+
+  it('a type and its topic with no verb is a new question, whatever the topic says ("why", "a change in"), with a question in view', () => {
+    const rules = (text: string) => reader.rules(contextOf(text, PAPER, { focus: [2] })).plan;
+    for (const text of ['an LQ on why firms stop at P = MC', 'an LQ on why a change in demand raises price', 'LQ explaining why price equals MC', '一條長題目，解釋為何 P = MC']) expect(rules(text), text).toMatchObject({ kind: 'new', qtype: 'lq' });
+    for (const text of ['an MC on why the supply curve shifts', 'multiple choice on why price falls']) expect(rules(text), text).toMatchObject({ kind: 'new', qtype: 'mc' });
+    for (const text of ['why is this an MC?', 'explain why the answer to this MC is B']) expect(rules(text), text).toMatchObject({ kind: 'answer', targets: [{ number: '2' }] });
+  });
+
+  it('both types asked for: each button with its own count', () => {
+    expect(reader.rules(contextOf('3 MC and 2 LQs on tax', LQ_PAPER)).others).toEqual([{ kind: 'new', qtype: 'mc', count: 3 }, { kind: 'new', qtype: 'lq', count: 2 }]);
+  });
+
+  it('turned into the other type: a new one like it, and changing it is one tap away', () => {
+    expect(reader.rules(contextOf('turn it into an LQ', WITH_DRAFTS, { focus: [8] }))).toMatchObject({ plan: { kind: 'new', qtype: 'lq', like: { number: '8' } }, others: [{ kind: 'change', target: { number: '8' } }, { kind: 'answer' }] });
+  });
+
+  it('a long question on Paper 1, which holds MC only, waits on a card; so does a DRQ in a build without them', () => {
+    expect(reader.rules(contextOf('write a new LQ on P = MC', PAPER, { paper1: true }))).toMatchObject({ sure: false, confirm: true, plan: { kind: 'new', qtype: 'mc' } });
+    const { items } = numContext(contextOf('x', LQ_PAPER));
+    expect(readRules('write a new DRQ on P = MC', { items })).toMatchObject({ sure: false, confirm: true, plan: { kind: 'new', qkind: 'lq' } });
+  });
+});
+
+describe('other short words that mean something else in economics (k-1137)', () => {
+  it('Q1 and Q2 on the quantity axis are no question numbers; "from Q1 to Q2" of the paper still is', () => {
+    for (const text of ['write a question where quantity falls from Q1 to Q2', 'write a question where the firm is at P1 and Q1', '出一條題目：產量由 Q1 跌至 Q2']) expect(reader.rules(contextOf(text, PAPER)).plan, text).toMatchObject({ kind: 'new' });
+    expect(reader.rules(contextOf('make Q1 to Q3 harder', PAPER)).plan).toMatchObject({ kind: 'rewrite', targets: [{ number: '1' }, { number: '2' }, { number: '3' }] });
+    expect(reader.rules(contextOf('change the quantity in Q3', PAPER)).plan).toMatchObject({ kind: 'change', target: { number: '3' } });
+  });
+
+  it('demand in "an increase in D" is not option D; 「費用」 is no 「用」, 「表達」 no table, 「10 分鐘」 no marks', () => {
+    const parts = (text: string) => reader.rules(contextOf(text, PAPER, { attached: [2] })).plan;
+    expect(parts('make it about an increase in D')).toMatchObject({ kind: 'change', parts: [] });
+    expect(parts('put a better reason in D')).toMatchObject({ kind: 'change', parts: ['options'] });
+    expect(parts('呢題嘅費用計算啱唔啱？')).toMatchObject({ kind: 'answer' });
+    expect(parts('第二題的解釋要改到表達清楚')).toMatchObject({ kind: 'change', parts: ['explanation'] });
+    expect(reader.rules(contextOf('出一條題目，10 分鐘內做完', PAPER)).plan).toEqual({ kind: 'new', qtype: 'mc', count: 1 });
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseTurn } from '@/questionStudio/understand';
-import { decide, readLocally } from './intent';
+import { decide, namedNumbers, readLocally } from './intent';
 import { PAGE, PHRASINGS } from './intentPhrasings';
 import recorded from './intentPhrasings.recorded.json';
 import jevRecorded from './intentPhrasings.jev.json';
@@ -108,6 +108,14 @@ describe('reading a message with the drafts (k-0535): ~40 real phrasings', () =>
   it('Simplified Chinese reads like Traditional', () => {
     // 第二題太易 typed in Simplified characters (kept as escapes: no Simplified text in the source).
     expect(readLocally('\u7b2c\u4e8c\u9898\u592a\u6613', PAGE)).toMatchObject({ kind: 'edit', drafts: [2], how: 'harder', sure: true });
+  });
+
+  it('k-1137: 圖 and 表 name a part only as a picture or a table; Q1 and Q2 on an axis are no questions', () => {
+    expect(readLocally('改第一題的圖', PAGE).parts).toContain('diagram');
+    expect(readLocally('改第一題，題目意圖不清', PAGE).parts).not.toContain('diagram');
+    expect(readLocally('改第一題，表達不清', PAGE).parts).not.toContain('table');
+    expect(namedNumbers('quantity rises from Q1 to Q2')).toEqual([]);
+    expect(namedNumbers('make Q1 and Q2 harder')).toEqual([1, 2]);
   });
 
   it('reads difficulty and what an edit touches', () => {

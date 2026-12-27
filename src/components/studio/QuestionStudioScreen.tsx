@@ -265,7 +265,7 @@ export function QuestionStudioScreen({
                       onChangePick={(code) => store.changePick(code)}
                       onAnswer={(turnId, answer) => void store.answerRewrite(turnId, answer)}
                       onWhich={(turnId, choice) => void store.answerWhich(turnId, choice)}
-                      noteSlot={review ? (turnId) => <TurnNoteBox chatId={chat.id} turnId={turnId} /> : undefined}
+                      noteSlot={review ? (turnId) => <TurnNoteBox chat={chat} chats={chats} list="studio" turnId={turnId} disabled={running} /> : undefined}
                       planCard={(turn) => (
                         <PlanCard
                           key={turn.id}

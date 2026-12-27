@@ -1,8 +1,9 @@
 import type { Level } from '@/questionStudio/types';
 import type { TurnPart } from '@/questionStudio/understand';
+import { readKind, readKindOnly, spellOutCost } from '@/questionStudio/questionKind';
 import { asksNewFigures } from '@/questionStudio/sameQuestion';
 import { toTraditional } from '@/translate/simplified';
-import { ALL, BARE_PLACE, EASIER, EDIT, EN_ORD, HARDER, LAST, LIKE, NEW, num, PARTS, QUESTION, WITH_DIAGRAM, WITH_TABLE } from '../chat/intent';
+import { ALL, BARE_PLACE, EASIER, EDIT, EN_ORD, HARDER, isQuantity, LAST, LIKE, NEW, num, PARTS, QUESTION, WITH_DIAGRAM, WITH_TABLE } from '../chat/intent';
 
 /**
  * The reader's rules (k-0876 step 3, DESIGN § 3): what a message asks the ✦ chat to do, read on
@@ -82,6 +83,8 @@ export interface NumContext {
   focus?: readonly number[];
   /** ⚙ (or ⌘K "Draft an LQ") pinned long questions. */
   lqHint?: boolean;
+  /** ⚙ pinned MC: an unclear "MC" (the question, or marginal cost?) needs no asking (k-1137). */
+  mcHint?: boolean;
   /** Paper 1: new questions are always MC. */
   paper1?: boolean;
   /** DRQs can be planned (k-1029, develop builds): the words for one are read. */
@@ -101,6 +104,8 @@ export interface Reading {
   sure: boolean;
   /** Sure of the question and the action, not of the part (k-0964 D): a plan card, nothing read. */
   confirm?: boolean;
+  /** MC or LQ can't be told from the words (k-1137): `others` holds one of each, asked before anything is spent. */
+  askKind?: boolean;
   by: ReadBy;
 }
 
@@ -115,9 +120,12 @@ const EXPLAIN_NEW = /\b(regenerate|new|another|fresh|redo|re-do|write)\b.{0,24}\
  * "explain" inside the request ("Help me to modify the option D text … explain of producer
  * good", the 18 Dec export, k-0964). No adjectives ("correct", "wrong"): "is B correct?" asks.
  */
-const DOES = /\b(make|change|rewrite|reword|rephrase|replace|use|add|remove|fix|modify|edit|revise|rethink|rework|swap|tweak|alter|amend|shorten|simplify|delete)\b|改|換|加|刪|用/i;
-const MC_WORDS = /\bMCQ?s?\b|multiple[- ]choice|多項選擇|選擇題/i;
-const LQ_WORDS = /\bLQs?\b|long[- ]questions?|structured questions?|長題目?|問答題|\b\d+\s*-?\s*marks?\b|\d+\s*分(題|的|嘅)?/i;
+const DOES = /\b(make|change|rewrite|reword|rephrase|replace|use|add|remove|fix|modify|edit|revise|rethink|rework|swap|tweak|alter|amend|shorten|simplify|delete)\b|改|換|加|刪|(?<![費效作信引])用/i;
+/**
+ * Marks alone lean to a long question ("a 10-mark question"). MC or LQ by name is
+ * `questionKind.ts:readKind`: a bare "MC" is usually marginal cost (k-1137).
+ */
+const MARKS_WORDS = /\b\d+\s*-?\s*marks?\b|\d+\s*分(?!鐘|之|析|工|店|類|別|配)/i;
 /** A data-response question by any of its names. */
 export const DRQ_WORDS = /\bDRQs?\b|\bdata[- ]?(?:response|based) (?:questions?|q)\b|資料回應(?:題目|題)?|數據回應題|資料題/gi;
 export const saysDrq = (text: string): boolean => new RegExp(DRQ_WORDS.source, 'i').test(toTraditional(text.normalize('NFKC')));
@@ -139,7 +147,7 @@ const DRQ_NEW = new RegExp(
  */
 const MAYBE_DRQ =
   /\bsources\b(?!\s+of\b)|\bsource[- ]based\b|\bsources?\s+[A-F]\b|\b(?:news|newspaper)\s+(?:article|report|extract|story|cutting)s?\b|[一二兩三四五六幾多\d]\s*(?:項|則|份|段|個|種)\s*(?:不同(?:的|嘅)?)?\s*資料|資料\s*[A-F](?![A-Za-z])|(?:根據|參考|參閱|按|用)(?:以下|下列|這些|呢啲|一些|啲)?資料|(?:新聞|報章|剪報|報道)/i;
-export const saysMc = (text: string): boolean => MC_WORDS.test(text);
+export const saysMc = (text: string): boolean => readKind(text).kind === 'mc';
 /** Two strategies to weigh: a DRQ's essay, unless the words call it an LQ. */
 const TWO_STRATEGIES =
   /\b(?:two|2|competing|different)\s+(?:\w+\s+)?(?:strategies|policies|measures|proposals)\b|[兩二2]\s*(?:項|個|種)\s*(?:策略|政策|措施|方案|建議)/i;
@@ -239,6 +247,17 @@ const OWN_REASONING = /\b(?:check|see|tell me|confirm|verify)\b[^.?!]{0,24}?\bmy
 const LIKE_MORE = /\b(same (style|format|type|kind|idea) as|in the same (style|format) as|in the style of|modelled on|modeled on)\b|同.{0,4}一樣|跟.{0,4}(風格|格式)/i;
 /** A yes/no question about a question ("Is Q3 too hard for Form 5?"): answered, even with difficulty words. */
 const YES_NO = /^\s*(is|are|was|does|do|would|could|will|isn'?t|aren'?t)\b|係咪|會唔會|是否|是不是|嗎[?？]?\s*$/i;
+/**
+ * "An LQ on why firms stop at P = MC", 「一條長題目，解釋為何…」: a type of question and its topic, with no verb,
+ * asks for a new one whatever its topic says ("why" there is no question to answer, "a change in demand" no edit; k-1137).
+ * Without "an" or a number only when nothing is to be changed ("LQ on tax is too hard").
+ */
+const KIND_NAME = String.raw`(?:mcqs?|mcs?|multiple[- ]choice(?:\s+questions?)?|lqs?|drqs?|long[- ]q(?:s|ns?|ues|uestions?)?|structured[- ]questions?)`;
+const KIND_ABOUT = String.raw`\s+(?:on|about|explaining|testing|asking|covering|(?:that|which)\s+(?:asks?|tests?|explains?))\b`;
+const A_KIND_ABOUT = new RegExp(String.raw`^\s*(?:please\s+)?(?:an?|one|two|three|four|five|\d{1,2})\s+(?:[\w-]+\s+){0,3}?${KIND_NAME}${KIND_ABOUT}|^\s*(?:請|唔該)?\s*[一兩三四五\d]\s*[條題道]\s*新?(?:的|嘅)?\s*(?:${KIND_NAME}|長題目?|選擇題|結構題|資料回應題)\s*[,，、:：]?\s*(?:關於|有關|考|講|解釋|測試|問)`, 'i');
+const KIND_FIRST = new RegExp(String.raw`^\s*${KIND_NAME}${KIND_ABOUT}`, 'i');
+/** "Make me an LQ where P = MC", "I need a 6-mark LQ": a new one, never a change to the draft open (k-1137). */
+const MAKE_KIND = new RegExp(String.raw`\b(?:make|do|set|design|prepare|need|want|like|have|get)\s+(?:me\s+|us\s+)?(?:an?|one|two|three|four|five|\d{1,2})\s+(?:(?!(?:for|of|in|at|to|from|on|with|and|or|the|this|that|these|those|my|your|its?)\b)[\w-]+\s+){0,3}?${KIND_NAME}(?![\w-]|\s+(?:options?|choices?|stems?|answers?|distractors?|explanations?|keys?|marks?|tables?|diagrams?)\b)`, 'i');
 /** "The table question", "the diagram one". */
 const TABLE_Q = /\b(the )?table (question|one|mc|draft)s?\b|表格(嘅|的)?題/i;
 const FIGURE_Q = /\b(the )?(diagram|graph|chart|figure|curve) (question|one|mc|draft)s?\b|圖(表)?(嘅|的)?題/i;
@@ -246,7 +265,7 @@ const FIGURE_Q = /\b(the )?(diagram|graph|chart|figure|curve) (question|one|mc|d
 /** Edit verbs in other forms than `EDIT` holds ("while changing Q3"). */
 const EDITING = /\b(changing|changed|rewriting|rewording|editing|fixing|making|replacing|adjusting|simplifying)\b/i;
 /** "An 8-mark LQ", "8分題": the marks asked for. */
-export const marksOf = (text: string): number | undefined => Number(text.match(/\b(\d{1,2})\s*-?\s*marks?\b|(\d{1,2})\s*分/i)?.slice(1).find(Boolean) ?? 0) || undefined;
+export const marksOf = (text: string): number | undefined => Number(text.match(/\b(\d{1,2})\s*-?\s*marks?\b|(\d{1,2})\s*分(?!鐘|之|析|工|店|類|別|配)/i)?.slice(1).find(Boolean) ?? 0) || undefined;
 
 /** "把第 2 題改難", "調淺啲": difficulty said with a change verb (beside `intent.ts`'s HARDER / EASIER). */
 const HARDER_MORE = /改難|改深|調難|調深|加難|整難|整深|難少少|深少少/;
@@ -275,8 +294,8 @@ export function levelOf(textIn: string): Exclude<Level, 'same'> | undefined {
   const weak = WEAKER.test(text);
   return strong && !weak ? 'harder' : weak && !strong ? 'easier' : undefined;
 }
-/** An option by its letter ("in A", "option B", "(C)", "選項 D", "A 項"): the options. */
-const OPTION_LETTER = /\b(?:in|option|choice)\s*\(?[A-D]\)?(?![A-Za-z])|選項\s*\(?[A-D]\)?|(?<![A-Za-z])\(?[A-D]\)?\s*(?:選項|項|嗰項|那項)/;
+/** An option by its letter ("in A", never demand in "an increase in D", k-1137; "option B", "(C)", "選項 D", "A 項"): the options. */
+const OPTION_LETTER = /(?<!\b(?:increase|decrease|rise|fall|shift|change|drop|movement|reduction)s?\s+)\b(?:in|option|choice)\s*\(?[A-D]\)?(?![A-Za-z])|選項\s*\(?[A-D]\)?|(?<![A-Za-z])\(?[A-D]\)?\s*(?:選項|項|嗰項|那項)/;
 /** An instruction of what a question should say ("say in A that…", "state that…", "mention…"). */
 const SAY = /\b(say|says|state|mention|put|show|let it say|have it say)\b[^.?!]{0,40}?\b(that|in (?:option |choice )?\(?[A-D]\)?(?![A-Za-z]))/i;
 
@@ -323,6 +342,7 @@ export function pageNumbers(text: string): number[] {
   for (const m of text.matchAll(list)) {
     // "2025 Q5", "DSE 2019 Q12": a past paper's question (a reference), not one on this page.
     if (PAST_PAPER.test(text.slice(0, m.index))) continue;
+    if (isQuantity(text, m.index, m[0])) continue;
     const nos = (m[1].match(/\d+/g) ?? []).map(Number);
     // "Q4 to Q7", "questions 4-7": the range.
     if (nos.length === 2 && /\bto\b|-|–/.test(m[1]) && nos[1] > nos[0] && nos[1] - nos[0] <= 20) for (let n = nos[0]; n <= nos[1]; n += 1) add(n);
@@ -368,17 +388,52 @@ const withoutLetters = (plan: NumPlan): NumPlan => {
 /** The most buttons a question back offers. */
 export const MAX_CHOICES = 6;
 
-/** The rules' reading of one message. Pure; cheap enough to run on every keystroke. */
+/**
+ * The rules' reading of one message. Pure; cheap enough to run on every keystroke. The type of a
+ * new question is never guessed or switched in silence (k-1137): an "MC" that may be marginal cost,
+ * or both types named, is asked about; a type this paper can't hold, and a question turned into the
+ * other type, wait on a card.
+ */
 export function readRules(textIn: string, ctx: NumContext): Reading {
+  const r = readWords(textIn, ctx);
+  const plan = r.plan;
+  if (!plan) return r;
+  const { kind, both, unclear, into } = readKind(textIn);
+  // The writer keeps a question's type, so "turn it into an LQ" is a new one modelled on it.
+  const item = plan.kind === 'change' ? ctx.items.find((i) => i.no === plan.targets[0]) : undefined;
+  if (item && into && into !== item.kind) {
+    if (ctx.paper1 && into === 'lq') return { ...r, sure: false, confirm: true };
+    const drq = into === 'lq' && ctx.drq === true && saysDrq(textIn);
+    const fresh: NumPlan = { kind: 'new', targets: [], how: 'change', parts: [], count: 1, qkind: into, ...(drq ? { drq: true as const } : {}), ...(item.empty ? {} : { like: item.no }) };
+    return { plan: fresh, others: [plan, ...r.others.filter((o) => o.kind !== 'new')], sure: false, confirm: true, by: 'rules' };
+  }
+  if (plan.kind !== 'new' || plan.drq) return r;
+  if (!ctx.paper1 && (both || (unclear && plan.like === undefined && plan.qkind === undefined && !ctx.mcHint))) {
+    const of = (qkind: ItemKind): NumPlan => {
+      const { marks, count: _count, ...rest } = plan;
+      void _count;
+      const count = both ? countOf(readKindOnly(textIn, qkind)) : plan.count;
+      return { ...rest, qkind, ...(count !== undefined ? { count } : {}), ...(qkind === 'lq' && marks ? { marks } : {}), ...(both && qkind === 'lq' && ctx.drq && saysDrq(textIn) ? { drq: true as const } : {}) };
+    };
+    return { others: [of('mc'), of('lq')], sure: false, askKind: true, by: 'rules' };
+  }
+  // Paper 1 (and the full-screen studio) holds MC only; a build without DRQs writes an LQ instead.
+  if (r.sure && ((ctx.paper1 && kind === 'lq') || (!ctx.drq && !ctx.paper1 && kind === 'lq' && saysDrq(textIn)))) return { ...r, sure: false, confirm: true };
+  return r;
+}
+
+function readWords(textIn: string, ctx: NumContext): Reading {
   // Simplified Chinese reads as Traditional (the rules hold Traditional words only).
   // Quoted words are what the question should say, not what to do ('option A to be "make them
   // into"', the 18 Dec export, k-0964: its "them" read as "all of them"): left out of the reading.
   // A quoted option name is the teacher's pointer, not wording ('change "option dot" into…'): kept.
-  const said = undictated(toTraditional(textIn.normalize('NFKC')))
+  // "P = MC" is marginal cost, spelt out so that every rule below finds "MC" only as the question (k-1137).
+  const said = spellOutCost(undictated(toTraditional(textIn.normalize('NFKC'))))
     .replace(QUOTED, (q) => (QUOTED_OPTION.test(q.slice(1, -1)) ? q.slice(1, -1) : ' '))
     .trim();
   // A DRQ (k-1029) is read as the long question it is: "a DRQ" as "an LQ", new ones marked `drq`.
-  const drq = ctx.drq === true && saysDrq(said);
+  const { kind: type, both } = readKind(said);
+  const drq = ctx.drq === true && saysDrq(said) && type !== 'mc';
   const text = drq ? said.replace(DRQ_WORDS, 'LQ') : said;
   // The parts are read without the teacher's own reasoning ("check if my explanation is correct").
   // A "wrong answer" is a distractor: an option, not the key.
@@ -406,19 +461,21 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const placeInView = (drafts.length > 0 || attached.length > 1) && BARE_PLACE.test(text);
   const nosEarly = pageNumbers(text).length > 0 || placeInView || LAST.test(text) || WITH_TABLE.test(text) || WITH_DIAGRAM.test(text) || TABLE_Q.test(text) || FIGURE_Q.test(text);
   const edits = verb || (parts.length > 0 && nosEarly);
-  const asks = QUESTION.test(text) && !DOES.test(text) && (!level || YES_NO.test(text));
+  const makeKind = MAKE_KIND.test(text);
+  const kindAbout = (QUESTION.test(text) || verb) && (A_KIND_ABOUT.test(text) || (KIND_FIRST.test(text) && !verb));
+  const asks = !kindAbout && QUESTION.test(text) && !DOES.test(text) && (!level || YES_NO.test(text));
   // "More challenging", "more concise": a change, not more questions.
   const newWords = text.replace(/\bmore\s+(?!questions?\b|mcq?s?\b|lqs?\b|on\b|about\b|like\b|of\b|ones?\b|please\b|[.,!?]|$)[a-z]+/gi, '');
   // A layout change is never new questions ("give me only (a) and (b)"); "a new LQ with only (a) and (b)" is not a layout change.
-  const wantsNew = !layout && (NEW.test(newWords) || (drq && DRQ_NEW.test(text)) || NEW_ZH.test(text) || KIND_LIKE.test(text) || LEVEL_LIKE.test(text)) && !EXPLAIN_NEW.test(text) && !NEW_PART.test(text.replace(/\bnew\s+(?:one|ones|question|questions|mc|mcs|lq|lqs)\b/gi, ''));
+  const wantsNew = !layout && (kindAbout || makeKind || NEW.test(newWords) || (drq && DRQ_NEW.test(text)) || NEW_ZH.test(text) || KIND_LIKE.test(text) || LEVEL_LIKE.test(text)) && !EXPLAIN_NEW.test(text) && !NEW_PART.test(text.replace(/\bnew\s+(?:one|ones|question|questions|mc|mcs|lq|lqs)\b/gi, ''));
   const wording = WORDING.test(text);
   const explainNew = EXPLAIN_NEW.test(text);
 
   /** MC or LQ said in the words (not Paper 1's or ⚙'s: they say nothing about what the message wants). */
-  const saysKind = MC_WORDS.test(text) || LQ_WORDS.test(text);
+  const saysKind = type !== undefined || both === true || MARKS_WORDS.test(text);
   /** Another of a question's parts with an edit verb ("change D into another distractor", k-0964). */
   const anotherPart = edits && ANOTHER_PART.test(text);
-  const qkind: ItemKind | undefined = drq ? 'lq' : ctx.paper1 ? 'mc' : MC_WORDS.test(text) ? 'mc' : LQ_WORDS.test(text) || ctx.lqHint ? 'lq' : undefined;
+  const qkind: ItemKind | undefined = drq ? 'lq' : ctx.paper1 ? 'mc' : (type ?? (MARKS_WORDS.test(text) || ctx.lqHint ? 'lq' : undefined));
   const count = countOf(text);
   const marks = drq ? drqMarksOf(text) : marksOf(text);
   const plan = (kind: NumPlanKind, targets: number[], extra: Partial<NumPlan> = {}): NumPlan => ({
@@ -592,7 +649,7 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
     // A DRQ with a question of the paper named, not as its model (k-1029): the card first, since only the words go to the writer.
     if (drq && named === 'words' && targets.length) return reading(plan('new', []), targets.length === 1 ? [plan('new', [], { like: targets[0] }), plan('change', targets)] : [], false, true);
     // It may be a DRQ in other words (k-1037): the AI reads it, never a sure LQ.
-    const maybeDrq = !drq && canPlanDrq(ctx) && !MC_WORDS.test(text) && (MAYBE_DRQ.test(text) || (TWO_STRATEGIES.test(text) && !LQ_WORDS.test(text)));
+    const maybeDrq = !drq && canPlanDrq(ctx) && type !== 'mc' && (MAYBE_DRQ.test(text) || (TWO_STRATEGIES.test(text) && type !== 'lq' && !MARKS_WORDS.test(text)));
     const asksNew = count !== undefined || (qkind !== undefined && !ctx.paper1 && !ctx.lqHint) || /\bnew\b|新題|新嘅題|新的題/i.test(text) || TOPIC.test(text);
     return reading(plan('new', []), targets.length === 1 ? [plan('new', [], { like: targets[0] }), plan('change', targets)] : [], asksNew && !missing && !maybeDrq);
   }

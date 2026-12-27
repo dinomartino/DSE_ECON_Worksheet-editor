@@ -39,15 +39,16 @@ export function chatsFor(scope: ReviewScope, open: Chat, mine: readonly Chat[], 
   return [...own.map((chat) => ({ chat, list })), ...theirs.map((chat) => ({ chat, list: other }))];
 }
 
-/** Everything one export needs from the review store. */
-export async function gather(chats: readonly ExportChat[], store: ReviewStore, now: Date, version: string): Promise<BuiltExport> {
+/** Everything one export needs from the review store; `typed` = the notes on screen, which win (one the store refused is still exported, k-1137). */
+export async function gather(chats: readonly ExportChat[], store: ReviewStore, now: Date, version: string, typed: Readonly<Record<string, ChatNotes>> = {}): Promise<BuiltExport> {
   const ids = chats.map((c) => c.chat.id);
   const traces = await store.turnsOf(ids);
   const notes = new Map<string, ChatNotes>();
   await Promise.all(
     ids.map(async (id) => {
       const found = await store.notesOf(id);
-      if (found) notes.set(id, found);
+      const here = typed[id];
+      if (found || here) notes.set(id, { ...found, ...here, chatId: id, turns: { ...found?.turns, ...here?.turns } });
     }),
   );
   const prompts = await store.prompts(promptIdsOf(traces));
@@ -67,7 +68,7 @@ export async function exportForReview(chats: readonly ExportChat[], now: Date = 
   const target = await chooseSaveTarget(`${folder}.zip`, SET_ZIP_FILTERS);
   if (!target) return undefined;
   await Promise.all([reviewRecorder().flush(), useReviewNotes.getState().flush()]);
-  const built = await gather(chats, sharedReviewStore(), now, pkg.version);
+  const built = await gather(chats, sharedReviewStore(), now, pkg.version, useReviewNotes.getState().byChat);
   const saved = await target.write(await zipReview(built, folder));
   return { saved, built };
 }

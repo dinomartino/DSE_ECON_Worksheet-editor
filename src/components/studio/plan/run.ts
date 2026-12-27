@@ -2,6 +2,10 @@ import { chatQuestionNow, openQuestionChat, useQuestionChat } from '@/components
 import { openRewrite, useRewrite } from '@/components/rewrite/rewriteStore';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { paperKind } from '@/model/documentShape';
+import { createMcqQuestion } from '@/model/factories';
+import type { McqQuestion } from '@/model/types';
+import { studioBuilds } from '@/questionStudio/insert';
+import { sourceFromQuestion } from '@/questionStudio/source';
 import { CHAT_COUNTS, drqsOf } from '../chat/chatTypes';
 import { mineLongReference, paperEntries } from '../longReference';
 import { mineReference } from '../myQuestions';
@@ -96,6 +100,8 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
       // LQ draft sends that draft as the LQ to write like (k-0901). Every chip of the box goes with
       // the message: the run keeps them as sent (`chatStore.ts` turnRefs), the box is emptied.
       if (plan.like && isQuestion(plan.like)) addPaperReference(plan.like.questionId, plan.qtype);
+      // An LQ like an MC draft ("turn it into an LQ", k-1137): the draft goes as its reference.
+      if (plan.like && isDraft(plan.like)) addDraftReference(plan.like.draftId, targetWords(plan.like, resolveMessages(PLAN_MESSAGES, uiLanguage())));
       const likeLong = plan.like && isLong(plan.like) ? { likeLong: { draftId: plan.like.draftId, label: targetWords(plan.like, resolveMessages(PLAN_MESSAGES, uiLanguage())) } } : {};
       if (plan.drq) {
         // Its plan only (k-1029): one at a time, and nothing more is spent until the teacher presses Write.
@@ -189,6 +195,15 @@ function changeQuestion(questionId: string, how: ChangeHow, text: string, scope?
   chat.setText(text.trim());
   // Only the parts the words or the chips name (k-0964 B): Modify's reply is cut to them.
   chat.send(undefined, scope && question.rewrite ? { scope } : undefined);
+}
+
+/** An LQ modelled on an MC draft of this chat: the draft as a reference, its version on show. */
+function addDraftReference(draftId: string, label: string): void {
+  const entry = activePaperChat().drafts.find((d) => d.id === draftId)?.entry;
+  if (!entry) return;
+  const keyPoint = entry.request.keyPoint;
+  const question = studioBuilds([entry.draft], keyPoint)[0].fill(createMcqQuestion()) as McqQuestion;
+  usePaperChat.getState().addReference(sourceFromQuestion(question, { id: `draft:${draftId}`, label }), keyPoint || undefined);
 }
 
 /** "One more like Q3": Q3 as a reference, as ＋ Reference → This paper adds it (the run takes it out of the box again at Go). */

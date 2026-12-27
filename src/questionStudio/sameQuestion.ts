@@ -1,4 +1,5 @@
 import { toTraditional } from '@/translate/simplified';
+import { spellOutCost } from './questionKind';
 
 /**
  * What a short message about a picked reference says (u-e05m): "New long question. Yeah, but
@@ -11,7 +12,8 @@ import { toTraditional } from '@/translate/simplified';
  * - `asksNewFigures`: the words ask for the figures to change, or for the same question again.
  */
 
-const normal = (text: string): string => toTraditional(text.normalize('NFKC')).toLowerCase().replace(/[’‘]/g, "'");
+/** "MC" that means marginal cost is spelt out (k-1137): it is a topic, not a way to write. */
+const normal = (text: string): string => spellOutCost(toTraditional(text.normalize('NFKC'))).toLowerCase().replace(/[’‘]/g, "'");
 
 /** English words that carry no economic idea and no setting: a teacher's way of asking, and how to write it. */
 const HOW_WORDS = new Set(
