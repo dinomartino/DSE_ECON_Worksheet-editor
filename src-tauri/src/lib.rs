@@ -103,6 +103,8 @@ pub fn run() {
       vault_app::vault_open_paper,
       vault_app::vault_accept_index,
       vault_app::vault_seal_next_index,
+      vault_app::vault_read_index,
+      vault_app::vault_seal_republish,
       vault_app::vault_request_proof,
       vault_app::vault_code_unlock_proof,
       vault_app::vault_unlock_by_code,

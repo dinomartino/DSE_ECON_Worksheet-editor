@@ -116,6 +116,21 @@ export interface NextIndexInput {
   codeWrap?: { sha256: string | null };
 }
 
+/** Re-publish from this computer (esv1 § 8.7). */
+export interface RepublishInput {
+  state: IndexState;
+  /** Mentor's head index object, base64, and Mentor's label for it. */
+  head: string;
+  serverRevision: number;
+  /** This computer's papers that Mentor's list lacks. */
+  upserts: NextIndexInput['upserts'];
+  /**
+   * This computer holds every paper of its last accepted list, and what Mentor's lacks is in `upserts`:
+   * only then may the new list follow on from its own and speak for the commits it has seen.
+   */
+  vouch: boolean;
+}
+
 /** A new password record for the same VK (esv1 § 11.1), held in the core until `adoptPasswordWrap`. */
 export type NewPasswordWrap =
   | {
@@ -202,6 +217,13 @@ export interface VaultCore {
   acceptIndex(input: AcceptInput): Promise<AcceptOutput>;
   /** esv1 § 8.3 step 3–4: revision r + 1 from the accepted index (revision 1 when none), sealed. */
   sealNextIndex(input: NextIndexInput): Promise<Sealed & { revision: number }>;
+  /** esv1 § 6.5 and § 8.4 on an index object, and what it lists: nothing is accepted or remembered (§ 8.7). */
+  readIndex(input: { bytes: string }): Promise<Pick<AcceptOutput, 'entries' | 'devices'>>;
+  /**
+   * esv1 § 8.7: Mentor's head (it must open and pass § 8.4) as this computer's new list, at a revision
+   * above both. Nothing is accepted here: the page accepts it once Mentor took it.
+   */
+  sealRepublish(input: RepublishInput): Promise<Sealed & { revision: number }>;
   /** Mentor's `X-Vault-Proof` MAC (Mentor docs/VAULT.md § 3), hex. */
   requestProof(input: { nonce: string; method: string; path: string; bodySha256: string }): Promise<string>;
 

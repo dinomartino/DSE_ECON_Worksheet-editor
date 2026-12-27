@@ -1,5 +1,6 @@
 import { contentOfText } from '@/sync/content';
-import { classifyKey } from '@/sync/keys';
+import { classifyKey, documentKey } from '@/sync/keys';
+import type { OwnText } from '@/sync/ownText';
 import type { HeldHere } from '@/sync/snapshot';
 import {
   DocumentTooLarge,
@@ -66,6 +67,8 @@ export interface EncryptedCloudOptions {
   deviceName?: () => string;
   /** What this computer's library holds at a key, to prove a forgotten commit its own (`ownForgottenCommit`). */
   heldHere?: (key: string) => Promise<HeldHere>;
+  /** This computer's version of a paper, for Re-publish (`sync/ownText.ts`). Without it the new list never vouches. */
+  ownText?: (key: string, asCopy: boolean) => Promise<OwnText | null>;
   /**
    * This computer took a new device id: its base goes on under it, and this is where its index state
    * goes from now on. Both are kept by that id, so left under the old one the next start would find
@@ -115,8 +118,30 @@ export interface RekeyRun {
   progress?(done: number, total: number): void;
 }
 
+/**
+ * The refusals Re-publish can end (esv1 § 8.7): Mentor's list is older than, or not a continuation of,
+ * what this computer accepted. Not `index_foreign_writer`: that is a copy of this computer.
+ */
+export const REPUBLISH_REFUSALS: ReadonlySet<string> = new Set([
+  'index_rollback',
+  'index_fork',
+  'index_chain_break',
+  'index_own_commit_missing',
+  'index_device_regression',
+]);
+
+export type RepublishOutcome =
+  | { status: 'done' }
+  /** Mentor's list is accepted here now: nothing to re-publish. */
+  | { status: 'not_needed' }
+  | { status: 'cancelled' }
+  /** Other computers kept committing; try again later. */
+  | { status: 'busy' };
+
 export interface EncryptedCloudSource extends SyncSource {
   snapshot(): CloudSnapshot | null;
+  /** The last refusal code, from the first read on; null once an index was accepted. */
+  refusal(): string | null;
   close(): void;
   // ── k-0858: run inside the scheduler's `suspend` (manage.ts); failures throw ──
   /** Reads Mentor's head and accepts it (§ 8.5). */
@@ -125,6 +150,8 @@ export interface EncryptedCloudSource extends SyncSource {
   commitChange(change: Omit<NextIndexInput, 'upserts' | 'tombstones'>): Promise<void>;
   /** esv1 § 11.3: every paper and name re-sealed under a new VK, one switch-over on Mentor. */
   rekey(run: RekeyRun): Promise<RekeyOutcome>;
+  /** esv1 § 8.7: Mentor's list went back; this computer's papers and Mentor's become one new list. `confirm`: the `republish` website confirmation. */
+  republish(run: { confirm(): Promise<string | null> }): Promise<RepublishOutcome>;
 }
 
 /** Mentor's word for an object's size, when it is one: it only sets how long the download may take. */
@@ -134,6 +161,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_COMMIT_TRIES = 5;
 /** Unanswered commits remembered; past it the oldest goes (a commit's proof nonce lives 5 minutes, so it can't land by then). */
 const MAX_UNANSWERED = 100;
+/** Papers one commit may name (Mentor docs/VAULT.md § 6). */
+const MAX_COMMIT_PAPERS = 200;
+/** Revision numbers tried for one upload when files left by a restore are in the way (`upload`). */
+const MAX_TAKEN = 200;
 
 export class Stop extends Error {
   constructor(readonly reason: CloudUnavailableReason) {
@@ -210,6 +241,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       state: next,
       acceptedAt: accepted ? now() : (kept?.acceptedAt ?? null),
       ...(unanswered.length ? { unanswered } : {}),
+      ...(kept?.whole !== undefined && kept.whole === next.revision ? { whole: kept.whole } : {}),
     };
     await stateStore.save(kept);
   };
@@ -241,6 +273,15 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
     devices = Object.values(out.devices).filter((d) => !d.removed).length;
     lastAccepted = out;
     lastRefusal = null;
+  };
+
+  /** Puts sealed bytes at the object's next free revision (`putBlob` says when one is taken); that revision. */
+  const upload = async (oid: string, sealed: { bytes: string; size: number }, at: number) => {
+    for (let n = 0; n < MAX_TAKEN; n++) {
+      const grant = await api.uploadGrant(oid, sealed.size, at);
+      if ((await api.putBlob(grant, fromBase64(sealed.bytes))) === 'stored') return grant.revision;
+    }
+    throw new VaultApiError(409, 'upload_taken');
   };
 
   const download = async ({ url, size }: { url: string; size?: number }): Promise<Uint8Array<ArrayBuffer>> => {
@@ -493,12 +534,11 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       await refresh();
       return 'lost';
     }
-    const grant = await api.uploadGrant(await core.indexObjectId(), next.size, generation);
-    await api.putBlob(grant, fromBase64(next.bytes));
+    const uploaded = await upload(await core.indexObjectId(), next, generation);
     await aboutToCommit(next);
     let landed: { indexRevision: number };
     try {
-      landed = await api.commit({ expectRevision: s.revision, index: { revision: grant.revision }, objects, deviceId });
+      landed = await api.commit({ expectRevision: s.revision, index: { revision: uploaded }, objects, deviceId });
     } catch (error) {
       if (error instanceof VaultApiError && error.status === 409 && error.code === 'conflict') {
         // Another index is at r + 1: another computer's, or an earlier commit of this one whose answer
@@ -568,9 +608,8 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
             throw error;
           }
           const sealed = await core.rekeySealPaper(entry.key, text);
-          const grant = await api.uploadGrant(sealed.objectId, sealed.size, start.generation);
-          await api.putBlob(grant, fromBase64(sealed.bytes));
-          done.set(entry.key, { from: entry.sha256, sha256: sealed.sha256, size: sealed.size, objectId: sealed.objectId, revision: grant.revision });
+          const revision = await upload(sealed.objectId, sealed, start.generation);
+          done.set(entry.key, { from: entry.sha256, sha256: sealed.sha256, size: sealed.size, objectId: sealed.objectId, revision });
           run.progress?.(++count, live.length);
         }
         const info = await api.getVault();
@@ -584,8 +623,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
           await refresh(); // As in `commit`: never an index sealed on another one than this state's.
           continue;
         }
-        const indexGrant = await api.uploadGrant(index.objectId, index.size, start.generation);
-        await api.putBlob(indexGrant, fromBase64(index.bytes));
+        const indexUpload = await upload(index.objectId, index, start.generation);
         const s = state();
         await aboutToCommit(index);
         let landed: { generation: number; indexRevision: number };
@@ -595,7 +633,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
               generation: start.generation,
               expectRevision: s.revision,
               indexObjectId: index.objectId,
-              index: { revision: indexGrant.revision },
+              index: { revision: indexUpload },
               objects: live.map((e) => ({ objectId: done.get(e.key)!.objectId, revision: done.get(e.key)!.revision })),
               proofKey: start.proofKey,
               passwordWrap: start.passwordWrap,
@@ -674,6 +712,114 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
     }
   }
 
+  /**
+   * Does this computer hold every paper of the list just accepted? Asked before a run, so it is the
+   * runs before that brought them. Only then may a re-publish speak for this list (esv1 § 8.7).
+   */
+  async function noteWhole(): Promise<void> {
+    const { load } = options.base;
+    const now = state();
+    if (!load || !kept || kept.whole === now.revision) return;
+    const held = new Map([...(await load.call(options.base)).values()].map((b) => [documentKey(b.id, b.place), b.revision]));
+    for (const e of entries?.values() ?? []) if (!e.deleted && held.get(e.key) !== e.sha256) return;
+    if (state() !== now) return;
+    kept = { ...kept, whole: now.revision };
+    await stateStore.save(kept);
+  }
+
+  /**
+   * This computer's papers that Mentor's `head` lacks, as they go into the re-published list: under
+   * their own key, or beside another version as the copy keep-both makes. Null: it can't bring every
+   * paper of its last list, so it must not vouch for that list.
+   */
+  async function ownPapers(head: Map<string, PlainEntry>): Promise<OwnText[] | null> {
+    const { base, ownText } = options;
+    if (!base.load || !ownText || kept?.whole === undefined || kept.whole !== state().revision) return null;
+    const bring: OwnText[] = [];
+    for (const b of (await base.load()).values()) {
+      const key = documentKey(b.id, b.place);
+      const theirs = head.get(key);
+      if (theirs?.sha256 === b.revision) continue;
+      const theirHash = theirs ? await contentHash(theirs) : null;
+      if (theirHash === b.hash) continue;
+      const own = await ownText(key, theirs !== undefined);
+      if (!own) return null;
+      // The same as theirs since, or the same copy already put there by another computer.
+      if (own.hash === theirHash || head.has(own.key)) continue;
+      bring.push(own);
+      if (bring.length > MAX_COMMIT_PAPERS) return null;
+    }
+    return bring;
+  }
+
+  /** The content hash of a paper Mentor serves as its entry says; null when it can't be read. */
+  async function contentHash(entry: PlainEntry): Promise<string | null> {
+    const bytes = await fetchChecked(entry);
+    if (!bytes) return null;
+    try {
+      return contentOfText(await core.openPaper(entry.key, toBase64(bytes))).hash;
+    } catch {
+      return null;
+    }
+  }
+
+  /** esv1 § 8.7 "Getting out of a refusal" (k-1132). Run while sync is held. */
+  async function republish(run: { confirm(): Promise<string | null> }): Promise<RepublishOutcome> {
+    try {
+      await refresh();
+      return { status: 'not_needed' };
+    } catch (error) {
+      if (!(error instanceof VaultError) || !REPUBLISH_REFUSALS.has(error.code)) throw error;
+    }
+    const token = await run.confirm();
+    if (token === null) return { status: 'cancelled' };
+    const blank = () => emptyIndexState(deviceId, state().minGeneration);
+    for (let attempt = 0; attempt < MAX_COMMIT_TRIES; attempt++) {
+      const s = state();
+      const { revisions } = await api.index();
+      const link = revisions[revisions.length - 1];
+      if (!link) throw new Stop('untrusted');
+      const head = toBase64(await download(link));
+      // What it lists, by the core's own checks (§ 6.5, § 8.4) and against no state: nothing is accepted.
+      const listed = await core.readIndex({ bytes: head });
+      if (listed.devices[deviceId]?.removed) throw new Stop('removed');
+      const own = await ownPapers(new Map(listed.entries.filter((e) => !e.deleted).map((e) => [e.key, e])));
+      const upserts: NextIndexInput['upserts'] = [];
+      const objects: { objectId: string; revision: number }[] = [];
+      for (const { key, text } of own ?? []) {
+        const sealed = await sealPaper(key, text);
+        const objectId = await core.objectId(key);
+        objects.push({ objectId, revision: await upload(objectId, sealed, generation) });
+        upserts.push({ key, sha256: sealed.sha256, size: sealed.size });
+      }
+      const next = await core.sealRepublish({ state: s, head, serverRevision: link.revision, upserts, vouch: own !== null });
+      const uploaded = await upload(await core.indexObjectId(), next, generation);
+      await aboutToCommit(next);
+      try {
+        await api.commit({ expectRevision: link.revision, revision: next.revision, index: { revision: uploaded }, objects, deviceId }, token);
+      } catch (error) {
+        if (error instanceof VaultApiError && error.status === 409 && (error.code === 'conflict' || error.code === 'upload_missing')) continue;
+        // No answer: it may have landed. Mentor's head says, or the next sync does (the commit stays pending).
+        const top = error instanceof VaultNetworkError ? (await api.index().catch(() => null))?.revisions.at(-1) : undefined;
+        const got = top?.revision === next.revision ? await api.getBlob(top.url).catch(() => null) : null;
+        if (!got || toHex(await sha256(got)) !== next.sha256) throw error;
+      }
+      // No base before the new state: from here this is a first sync, which keeps both and never trashes.
+      await options.base.clear();
+      const out = await core.acceptIndex({
+        state: { ...blank(), pending: { revision: next.revision, sha256: next.sha256 } },
+        bytes: next.bytes,
+        serverRevision: next.revision,
+        intermediates: [],
+        daysSinceLastAccept: 0,
+        pendingObject: next.bytes,
+      });
+      await took(out);
+      return { status: 'done' };
+    }
+    return { status: 'busy' };
+  }
+
   const stem = (key: string) => classifyKey(key)?.stem;
 
   return {
@@ -681,6 +827,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       return guard(async () => {
         await refresh();
         if (lastAccepted?.devices[deviceId]?.removed) throw new Stop('removed');
+        await noteWhole();
         const list = [...(entries ?? new Map<string, PlainEntry>()).values()]
           .filter((e) => !e.deleted)
           .map((e) => ({ key: e.key, revision: e.sha256, size: e.size }));
@@ -730,22 +877,18 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
         if ((live(key)?.sha256 ?? null) !== expectRevision) return { status: 'conflict' };
         const sealed = await sealPaper(key, text);
         const objectId = await core.objectId(key);
-        let upload: number | null = null;
+        let uploaded: number | null = null;
         for (let attempt = 0; attempt < MAX_COMMIT_TRIES; attempt++) {
           if ((live(key)?.sha256 ?? null) !== expectRevision) return { status: 'conflict' };
-          if (upload === null) {
-            const grant = await api.uploadGrant(objectId, sealed.size, generation);
-            await api.putBlob(grant, fromBase64(sealed.bytes));
-            upload = grant.revision;
-          }
+          uploaded ??= await upload(objectId, sealed, generation);
           let done: 'ok' | 'lost';
           try {
             done = await commit({ upserts: [{ key, sha256: sealed.sha256, size: sealed.size }], tombstones: [] }, [
-              { objectId, revision: upload },
+              { objectId, revision: uploaded },
             ]);
           } catch (error) {
             if (error instanceof VaultApiError && error.code === 'upload_missing') {
-              upload = null; // The paper's upload expired (24 h) or never landed: upload it again.
+              uploaded = null; // The paper's upload expired (24 h) or never landed: upload it again.
               continue;
             }
             throw error;
@@ -792,6 +935,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
     },
 
     rekey,
+    republish,
 
     snapshot() {
       if (!kept || !entries) return null;
@@ -802,6 +946,8 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
         lastRefusal,
       };
     },
+
+    refusal: () => lastRefusal,
 
     close() {
       closed = true;

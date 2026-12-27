@@ -3,6 +3,7 @@ import { toHex } from './bytes';
 import {
   acceptIndex,
   buildNextIndex,
+  buildRepublishedIndex,
   emptyIndexState,
   indexObjectId,
   openIndex,
@@ -269,6 +270,23 @@ describe('building and sealing the next revision (spec § 8.2, § 8.3)', () => {
     expect(doc.codeWrap).toBeNull();
     const dropped = buildNextIndex({ accepted: r2.index, acceptedSha256: r2.sha256, deviceId: me, drop: [keep.key] });
     expect(dropped.entries).toEqual([]);
+  });
+
+  it('a re-published list goes above both lists, and speaks for its own only when it vouches (§ 8.7, k-1132)', async () => {
+    const head = await openIndex(obj('r2'), reader1);
+    const other = '05'.repeat(16);
+    const own = '08'.repeat(32);
+    const state = { ...emptyIndexState(me), revision: 9, sha256: own, lastGeneration: 1, myLastCommit: 7, maxSeen: { [me]: 7, [other]: 8 } };
+    const build = (more: { state?: IndexState; serverRevision?: number; vouch: boolean }) => {
+      const doc = buildRepublishedIndex({ head, serverRevision: 2, state, upserts: [], ...more });
+      const devices = doc.devices as Record<string, { revision: number }>;
+      return { revision: doc.revision, prev: doc.prev, me: devices[me].revision, other: devices[other]?.revision };
+    };
+    expect(build({ vouch: true })).toEqual({ revision: 10, prev: own, me: 10, other: 8 });
+    expect(build({ vouch: false })).toEqual({ revision: 10, prev: head.sha256, me: 10, other: undefined });
+    const behind = { ...state, revision: 1, myLastCommit: 1, maxSeen: { [me]: 1 } };
+    expect(build({ state: behind, vouch: true })).toEqual({ revision: 3, prev: head.sha256, me: 3, other: undefined });
+    expect(build({ state: behind, serverRevision: 6, vouch: true }).revision).toBe(7);
   });
 
   it('sealIndex refuses a document its own readers would refuse', async () => {

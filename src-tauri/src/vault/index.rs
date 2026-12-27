@@ -451,6 +451,47 @@ impl IndexDraft {
         IndexDraft { json }
     }
 
+    /// § 8.7 "Re-publish from this computer" (`buildRepublishedIndex` in `src/vault/index.ts`): Mentor's
+    /// head as a new list above it, Mentor's label for it and this computer's last accepted revision.
+    /// With `vouch` (this computer holds every paper of its last accepted list, and brings what the
+    /// head lacks) the list speaks for the commits it has seen, and follows on from its own last list
+    /// unless the head is newer. Returns the draft and its revision.
+    pub fn republish(head: &IndexDoc, head_sha: &[u8; 32], label: u64, state: &IndexState, vouch: bool) -> (Self, u64) {
+        let last = state.accepted.map_or(0, |(r, _)| r);
+        let revision = head.revision.max(label).max(last) + 1;
+        let mut draft = IndexDraft::next(head, head_sha, &state.device_id);
+        draft.json.set("revision", Json::Int(revision));
+        if vouch {
+            if let Some((r, sha)) = state.accepted {
+                if head.revision <= r {
+                    draft.json.set("prev", Json::Str(to_hex(&sha)));
+                }
+            }
+            for (device, seen) in &state.max_seen {
+                draft.raise_device(device, *seen);
+            }
+        }
+        draft.raise_device(&state.device_id, revision);
+        (draft, revision)
+    }
+
+    /// `devices[device].revision` is at least `revision`; its other fields stay.
+    fn raise_device(&mut self, device: &DeviceId, revision: u64) {
+        let id = to_hex(device);
+        if let Some(Json::Obj(devices)) = self.field_mut("devices") {
+            match devices.iter_mut().find(|(k, _)| *k == id) {
+                Some((_, e)) => {
+                    let known = match e.get("revision") {
+                        Some(Json::Int(r)) => *r,
+                        _ => 0,
+                    };
+                    e.set("revision", Json::Int(known.max(revision)));
+                }
+                None => devices.push((id, obj(vec![("revision", Json::Int(revision))]))),
+            }
+        }
+    }
+
     fn field_mut(&mut self, key: &str) -> Option<&mut Json> {
         match &mut self.json {
             Json::Obj(f) => f.iter_mut().find(|(k, _)| k == key).map(|(_, v)| v),

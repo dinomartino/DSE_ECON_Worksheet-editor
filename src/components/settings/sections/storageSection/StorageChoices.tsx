@@ -59,6 +59,7 @@ export const LIVE_CLOUD_ACTIONS: CloudActions = {
   checkRemember: (password) => controller().then((c) => c.checkCloudRemember(password)),
   skipRemember: (forever) => controller().then((c) => c.skipCloudRemember(forever)),
   reseal: (password, show, signal) => controller().then((c) => c.resealCloud({ password }, show, signal)),
+  republish: (show, signal) => controller().then((c) => c.republishCloud(show, signal)),
   joinByApproval: (hooks, signal) => controller().then((c) => c.joinByApprovalAndTurnOn(hooks, signal)),
   approveComputer: (hooks, signal) => controller().then((c) => c.approveCloudComputer(hooks, signal)),
 };

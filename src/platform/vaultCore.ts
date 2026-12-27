@@ -43,6 +43,8 @@ export function desktopVaultCore(): VaultCore {
     openPaper: (key, bytes) => call('vault_open_paper', { key, bytes }),
     acceptIndex: (input) => call('vault_accept_index', { input }),
     sealNextIndex: (input) => call('vault_seal_next_index', { input }),
+    readIndex: (input) => call('vault_read_index', { input }),
+    sealRepublish: (input) => call('vault_seal_republish', { input }),
     requestProof: (input) => call('vault_request_proof', { input }),
     codeUnlockProof: (input) => call('vault_code_unlock_proof', { input }),
     unlockByCode: (input) => call('vault_unlock_by_code', { input }),

@@ -88,6 +88,13 @@ a version heading is edited afterwards.
   again, the rest stays word for word, and the chat tells you if anything else had to move with it. In preview builds only for now.
   <!-- zh: **在 ✦ 擬寫對話擬寫整條資料回應題（預覽）。** 在長題目試卷的對話中要求一條 DRQ（例如「出一條 DRQ，關於渡輪加價」），或直接描述（例如「用四項資料出一條題，最後比較兩項策略」），AI 會先列出計劃：資料、分題，以及每個分題的課題要點和分數。你可以修改計劃的任何部分，然後按「擬寫題目」。完成後可查看按列印樣式顯示的資料、附分數的分題、評卷參考，以及「資料與事實」分頁，列明哪些數字由你提供、哪些屬虛構。需要你留意的地方會一直顯示在卡片上。按「接受」便會一次過加入試卷（可一步復原），並附 AI 製作標籤；「再試一次」會按同一計劃重新擬寫。你也可以用自己的說法提出修改（例如「把(c)寫得淺白一點」）：AI 只會重寫該部分，其餘逐字不變；如有其他部分須一併改動，對話會逐一列明。暫時只在預覽版本提供。 -->
 
+- **Get Encrypted cloud going again if DSEcon Mentor goes back to a backup.** If DSEcon Mentor ever has to restore an
+  older backup, Encrypted cloud stops instead of taking in old papers. Settings → Storage now has "Re-publish from this
+  computer". It puts your papers back in the cloud copy and keeps what is there too; if a paper differs, you get both
+  versions. A paper you deleted recently may come back. You allow it on the website first, and your other computers may
+  each ask you to do it once. A save made just after such a restore can no longer be mixed up with an older file.
+  <!-- zh: **DSEcon Mentor 還原備份後，可讓「加密雲端」重新運作。** 如 DSEcon Mentor 需要還原較舊的備份，「加密雲端」會停止同步，不會取用舊試卷。「設定 → 儲存位置」現有「從這部電腦重新發佈」：把你的試卷放回雲端副本，同時保留雲端現有的試卷；如同一份試卷內容不同，兩個版本都會保留。你最近刪除的試卷可能會再次出現。你需要先在網站上允許，其他電腦亦可能各要求你做一次。還原後隨即儲存的試卷，亦不會再與舊檔案混淆。 -->
+
 ### Changed
 
 - **A new Custom AI address asks for its own key.** If you change the server address of your Custom AI, the key saved for

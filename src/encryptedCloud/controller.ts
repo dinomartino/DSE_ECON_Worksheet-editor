@@ -5,6 +5,8 @@ import { deleteSecret, readSecret, writeSecret } from '@/platform/secrets';
 import { desktopVaultCore } from '@/platform/vaultCore';
 import { cloudTarget, librarySync, setCloudTarget, type CloudTarget } from '@/sync/librarySync';
 import { createBaseStore, followingBaseStore } from '@/sync/persistentBase';
+import { localNamer } from '@/sync/localNamer';
+import { readOwnText } from '@/sync/ownText';
 import { readHeldAt } from '@/sync/snapshot';
 import { SYNC_MESSAGES } from '@/sync/messages';
 import { subscribeSyncView } from '@/sync/syncView';
@@ -22,7 +24,7 @@ import { ENCRYPTED_CLOUD_ENABLED } from './flag';
 import { browserFetch } from './net';
 import * as manage from './manage';
 import { confirmOnWebsite, createVault, unlockVault, unlockVaultByCode, type CodeUnlockOutcome, type CreateOutcome, type UnlockOutcome } from './setup';
-import { encryptedCloudSource, type EncryptedCloudSource } from './source';
+import { REPUBLISH_REFUSALS, encryptedCloudSource, type EncryptedCloudSource, type RepublishOutcome } from './source';
 import { createStateStore, type VaultStateStore } from './state';
 
 /**
@@ -76,7 +78,14 @@ function watch(source: EncryptedCloudSource): void {
   current = source;
   const publish = () => {
     const snap = current?.snapshot() ?? null;
-    setCloudView({ on: true, papers: snap?.papers ?? null, computers: snap?.devices ?? null, refusal: snap?.lastRefusal ?? null });
+    const refusal = current?.refusal() ?? null;
+    setCloudView({
+      on: true,
+      papers: snap?.papers ?? null,
+      computers: snap?.devices ?? null,
+      refusal,
+      republish: refusal !== null && REPUBLISH_REFUSALS.has(refusal),
+    });
   };
   unwatch = subscribeSyncView(publish);
   publish();
@@ -107,6 +116,7 @@ export function targetFor(deps: CloudDeps, vaultId: string, deviceId: string): C
           return (state = createStateStore(at));
         },
         heldHere: (key) => readHeldAt(worksheetStore, key),
+        ownText: (key, asCopy) => readOwnText(worksheetStore, localNamer(), key, asCopy),
       });
       watch(source);
       return source;
@@ -147,7 +157,7 @@ async function forgetHere(deps: CloudDeps, sourceId: string): Promise<void> {
   unwatch?.();
   unwatch = undefined;
   current = undefined;
-  setCloudView({ on: false, papers: null, computers: null, refusal: null });
+  setCloudView({ on: false, papers: null, computers: null, refusal: null, republish: false });
   await endSignIn(deps, signIn);
 }
 
@@ -335,7 +345,7 @@ export async function turnOffHere(deps: CloudDeps = liveDeps()): Promise<void> {
     await deps.core.forget();
     keptFlag.set(false);
     const signIn = await takeSignIn();
-    setCloudView({ on: false, papers: null, computers: null, refusal: null });
+    setCloudView({ on: false, papers: null, computers: null, refusal: null, republish: false });
     await endSignIn(deps, signIn);
   }
 }
@@ -478,6 +488,13 @@ export async function startOverCloud(input: { withProof: boolean }, show: ShowCo
 export async function resealCloud(input: { password: string }, show: ShowConfirm, signal: AbortSignal): Promise<manage.ResealOutcome> {
   const out = await manage.resealVault(await manageDeps(show, signal), input);
   if (out.status === 'done') librarySync()?.trigger();
+  return out;
+}
+
+/** Mentor's list went back to an earlier one (sync refused it): this computer's papers and Mentor's as one new list. */
+export async function republishCloud(show: ShowConfirm, signal: AbortSignal): Promise<RepublishOutcome> {
+  const out = await manage.republish(await manageDeps(show, signal));
+  if (out.status === 'done' || out.status === 'not_needed') librarySync()?.trigger();
   return out;
 }
 

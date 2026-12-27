@@ -13,7 +13,7 @@
  *
  * Phase 5 (k-0858), with fake cloud actions on `window.__econCloudActionsOverride` (a dev hook in
  * `StorageWithCloud.tsx`): manage: on, with computers, password and backup sections · sheet: the
- * recovery sheet · keychange: the key change's progress · reseal: Mentor lost its seal key (k-0858; resealnorecord: no copy here → Start over) · relock: sync stopped by a key change
+ * recovery sheet · keychange: the key change's progress · reseal: Mentor lost its seal key (k-0858; resealnorecord: no copy here → Start over) · republish / republishcode: Mentor's list went back (k-1132) · relock: sync stopped by a key change
  * elsewhere · remember: the 30-day check · records: the records warning · removeconfirm: Remove this
  * computer's confirm.
  *
@@ -35,7 +35,7 @@ const port = args.find((a) => a.startsWith('--port='))?.slice(7) ?? '3000';
 
 const join = state.startsWith('join');
 const hasVault = state === 'unlock' || join;
-const phase5 = ['addbutton', 'addwaiting', 'addrequest', 'addapproved', 'addwrong', 'addnotmine', 'addneedssync', 'manage', 'sheet', 'keychange', 'relock', 'remember', 'records', 'removeconfirm', 'reseal', 'resealnorecord', 'nocode'].includes(state);
+const phase5 = ['addbutton', 'addwaiting', 'addrequest', 'addapproved', 'addwrong', 'addnotmine', 'addneedssync', 'manage', 'sheet', 'keychange', 'relock', 'remember', 'records', 'removeconfirm', 'reseal', 'resealnorecord', 'nocode', 'republish', 'republishcode'].includes(state);
 const approved = !['signin'].includes(state);
 
 const browser = await chromium.launch({ channel: 'chrome' });
@@ -131,6 +131,10 @@ await page.addInitScript(
         skipRemember: async () => undefined,
         makeBackupCode: async () => ({ code: 'K7Q2-M9XD-4TRH-WNV8-5BCF-3GJP-2YZA', askGroups: [1, 5], save: async () => 'saved' }),
         removeComputer: never,
+        republish: async (show) => {
+          show({ code: 'K7Q2-M9XD', url: 'https://dseconmentor.com/vault/confirm?code=K7Q2-M9XD' });
+          return never();
+        },
         unlockAgain: async () => ({ status: 'wrong', triesLeft: { hour: 4, day: 19 } }),
         changeKey: async (input, show) => {
           show({ code: 'R4TN-8WQK', url: 'https://dseconmentor.com/vault/confirm?code=R4TN-8WQK' });
@@ -176,17 +180,17 @@ await page.waitForTimeout(500);
 
 if (state === 'on' || state === 'paused' || phase5) {
   // The app's own startup resets these views (nothing is set up in this fake), so they are held.
-  await page.evaluate(({ paused, relock, reseal, bare }) => {
+  await page.evaluate(({ paused, relock, reseal, republish, bare }) => {
     const hold = () => {
-      window.__econCloudView.set({ on: true, papers: 14, computers: 2, refusal: relock ? 'unknown_generation' : null });
+      window.__econCloudView.set({ on: true, papers: 14, computers: 2, refusal: relock ? 'unknown_generation' : republish ? 'index_rollback' : null, republish });
       window.__econSyncView.set({
-        status: reseal ? { state: 'unavailable', reason: 'reseal' } : relock ? { state: 'unavailable', reason: 'relock' } : paused ? { state: 'unavailable', reason: 'signed_out' } : { state: 'idle', lastSyncedAt: Date.now() },
+        status: republish ? { state: 'unavailable', reason: 'untrusted' } : reseal ? { state: 'unavailable', reason: 'reseal' } : relock ? { state: 'unavailable', reason: 'relock' } : paused ? { state: 'unavailable', reason: 'signed_out' } : { state: 'idle', lastSyncedAt: Date.now() },
         attention: paused || bare ? [] : [{ kind: 'conflict', id: 'x', name: 'Unit 4 quiz (Windows PC)' }],
       });
     };
     hold();
     setInterval(hold, 150);
-  }, { paused: state === 'paused', relock: state === 'relock', reseal: state === 'reseal' || state === 'resealnorecord', bare: phase5 });
+  }, { paused: state === 'paused', relock: state === 'relock', reseal: state === 'reseal' || state === 'resealnorecord', republish: state.startsWith('republish'), bare: phase5 });
   const click = (name) => dialog.getByRole('button', { name, exact: true }).click();
   if (state.startsWith('add') && state !== 'addbutton') {
     await click(zh ? '加入電腦' : 'Add a computer');
@@ -211,6 +215,7 @@ if (state === 'on' || state === 'paused' || phase5) {
     await click(zh ? '繼續' : 'Continue');
     await page.waitForTimeout(1500);
   }
+  if (state === 'republishcode') await page.getByRole('button', { name: zh ? '從這部電腦重新發佈' : 'Re-publish from this computer' }).click();
   if (state === 'resealnorecord') {
     await dialog.getByLabel(zh ? '雲端儲存密碼' : 'Cloud storage password', { exact: true }).fill('my password');
     await page.evaluate(() => { window.__shotKept = true; });
@@ -269,7 +274,7 @@ await page.evaluate(() => {
   const target = document.querySelector('[role="dialog"] [role="alert"], [role="dialog"] fieldset ~ *:last-child');
   target?.scrollIntoView({ block: 'center' });
 });
-const anchors = { addbutton: zh ? '加入電腦' : 'Add a computer', addwaiting: zh ? '正在等待請求' : 'Waiting for a request', addrequest: zh ? '有電腦要求加入' : 'A computer asks to join', addapproved: zh ? '已批准' : 'Approved.', addwrong: zh ? '這不是新電腦' : "That isn't the code", addnotmine: zh ? '請求已停止' : 'Request stopped', addneedssync: zh ? '未能與加密雲端同步' : "can't sync with Encrypted cloud", requiredsheet: zh ? '你的備用復原碼' : 'Your backup code', nocode: zh ? '備用復原碼' : 'backup code', sheet: zh ? '你的備用復原碼' : 'Your backup code', keychange: zh ? '正在重新上鎖' : 'Re-locking', removeconfirm: zh ? '從「加密雲端」移除' : 'Remove this computer from', relock: zh ? '同步已停止' : 'Sync stopped', reseal: zh ? '無法開啟你的' : "can't open your", resealnorecord: zh ? '重新開始' : 'Start over', remember: zh ? '確認你仍記得' : 'Check you still remember' };
+const anchors = { republish: zh ? '從這部電腦重新發佈' : 'Re-publish from this computer', republishcode: 'K7Q2', addbutton: zh ? '加入電腦' : 'Add a computer', addwaiting: zh ? '正在等待請求' : 'Waiting for a request', addrequest: zh ? '有電腦要求加入' : 'A computer asks to join', addapproved: zh ? '已批准' : 'Approved.', addwrong: zh ? '這不是新電腦' : "That isn't the code", addnotmine: zh ? '請求已停止' : 'Request stopped', addneedssync: zh ? '未能與加密雲端同步' : "can't sync with Encrypted cloud", requiredsheet: zh ? '你的備用復原碼' : 'Your backup code', nocode: zh ? '備用復原碼' : 'backup code', sheet: zh ? '你的備用復原碼' : 'Your backup code', keychange: zh ? '正在重新上鎖' : 'Re-locking', removeconfirm: zh ? '從「加密雲端」移除' : 'Remove this computer from', relock: zh ? '同步已停止' : 'Sync stopped', reseal: zh ? '無法開啟你的' : "can't open your", resealnorecord: zh ? '重新開始' : 'Start over', remember: zh ? '確認你仍記得' : 'Check you still remember' };
 if (anchors[state]) await dialog.getByText(anchors[state]).first().scrollIntoViewIfNeeded();
 await page.waitForTimeout(200);
 await page.screenshot({ path: OUT });

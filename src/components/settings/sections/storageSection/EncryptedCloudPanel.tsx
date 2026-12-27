@@ -12,7 +12,7 @@ import { CLOUD_MESSAGES } from './cloud.messages';
 import type { CloudActions } from './cloudActions';
 import { codeJoinFlow, joinFlow, startOverFlow, stepAfterCheck, typedPairCode, type Notice, type PairEnd } from './cloudFlows';
 import { BigCode, CARD, ChoosePassword, CodeCard, INPUT, LINE, NoticeLine, PairCodeField, PasswordField, Problem, Rich, StrengthMeter, type M } from './cloudParts';
-import { CloudManage, RelockCard, ResealCard, type ManageRequest } from './CloudManage';
+import { CloudManage, RelockCard, RepublishCard, ResealCard, type ManageRequest } from './CloudManage';
 
 /**
  * Settings → Storage → Encrypted cloud (k-0857, develop builds only; PLAN § 4 "Setting up" and
@@ -527,6 +527,8 @@ export function EncryptedCloudPanel({
     const relock = view.status.state === 'unavailable' && view.status.reason === 'relock';
     // DSEcon Mentor can't open the records it keeps (Mentor docs/VAULT.md § 13): this computer can give them back.
     const reseal = view.status.state === 'unavailable' && view.status.reason === 'reseal';
+    // Mentor's list is behind this computer's (a restored backup, esv1 § 8.7): one new list from both.
+    const republish = view.status.state !== 'idle' && cloud.republish === true;
     // The sync status's own words, added to "can't approve" when this computer isn't syncing.
     const syncProblem = view.status.state === 'unavailable' ? reasonText(resolveMessages(SYNC_MESSAGES, lang), view.status.reason) : null;
     return (
@@ -541,13 +543,14 @@ export function EncryptedCloudPanel({
         )}
         {relock && <RelockCard actions={actions} m={m} onTurnOff={() => setConfirmOff(true)} />}
         {reseal && <ResealCard actions={actions} m={m} onTurnedOff={() => setStep({ kind: 'explain' })} />}
+        {republish && !relock && !reseal && !signedOut && <RepublishCard actions={actions} m={m} onDone={setNote} />}
         {step.kind === 'signIn' && (
           <CodeCard title={m.signInTitle} body={m.signInBody} code={step.code} url={step.url} m={m} onOpen={(u) => void actions.open(u)} onCancel={cancel} />
         )}
         {problem && <Problem>{problem}</Problem>}
         {note && <NoticeLine notice={note} />}
         {attention}
-        {!relock && !reseal && <CloudManage actions={actions} m={m} request={request} syncProblem={syncProblem} onTurnedOff={() => setStep({ kind: 'explain' })} />}
+        {!relock && !reseal && !republish && <CloudManage actions={actions} m={m} request={request} syncProblem={syncProblem} onTurnedOff={() => setStep({ kind: 'explain' })} />}
         <div className="border-t border-line pt-3">
           {!confirmOff ? (
             <Button variant="danger" size="sm" className="-ml-2" onClick={() => setConfirmOff(true)}>

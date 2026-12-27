@@ -10,7 +10,7 @@ import type { PendingCode } from '@/encryptedCloud/manage';
 import type { ApproveOutcome, JoinOutcome } from '@/encryptedCloud/pairing';
 import type { PairRequestView } from '@/encryptedCloud/api';
 import { AddComputerCard, type AddScreen } from './CloudManage';
-import { approveEnd, approveFlow, joinEnd, joinFlow, shownPairCode, stepAfterCheck, typedPairCode, changePasswordFlow, checkOnly, codeJoinFlow, keyChangeFlow, recordsWarnings, rememberFlow, resealFlow, startOverFlow, typeBackFlow, unlockAgainFlow } from './cloudFlows';
+import { approveEnd, approveFlow, joinEnd, joinFlow, shownPairCode, stepAfterCheck, typedPairCode, changePasswordFlow, checkOnly, codeJoinFlow, keyChangeFlow, recordsWarnings, rememberFlow, republishFlow, resealFlow, startOverFlow, typeBackFlow, unlockAgainFlow } from './cloudFlows';
 import { EncryptedCloudPanel, StrengthMeter, type CloudActions, type CloudStep } from './EncryptedCloudPanel';
 import { passwordStepReady } from './cloudParts';
 import { RecoverySheet } from './RecoverySheet';
@@ -42,6 +42,7 @@ const actions: CloudActions = {
   checkRemember: never,
   skipRemember: never,
   reseal: never,
+  republish: never,
   joinByApproval: never,
   approveComputer: never,
 };
@@ -119,6 +120,15 @@ describe('EncryptedCloudPanel', () => {
     const offline = text(panel({ kind: 'explain' }, { cloud: ON, view: { ...view, status: { state: 'unavailable', reason: 'untrusted' } } }));
     expect(offline).toContain('The cloud copy failed a safety check, so nothing was taken from it.');
     expect(offline).not.toContain('Sign in again');
+  });
+
+  it('Mentor went back to an earlier list (k-1132): Re-publish is offered, only for a refusal it can end', () => {
+    const m = resolveMessages(CLOUD_MESSAGES, 'en');
+    const view: SyncView = { status: { state: 'unavailable', reason: 'untrusted' }, attention: [] };
+    const back = text(panel({ kind: 'explain' }, { cloud: { ...ON, refusal: 'index_rollback', republish: true }, view }));
+    for (const words of [m.republishTitle, m.republishBody, m.republishKeeps, m.republishOthers, m.republishButton, m.turnOff]) expect(back).toContain(words);
+    const other = text(panel({ kind: 'explain' }, { cloud: { ...ON, refusal: 'index_foreign_writer', republish: false }, view }));
+    expect(other).not.toContain(m.republishButton);
   });
 
   it('a code step shows the code to check against the website', () => {
@@ -309,6 +319,18 @@ describe('EncryptedCloudPanel', () => {
     expect(await run({ status: 'locked' })).toMatchObject({ notice: { text: en.locked } });
     const thrown = await resealFlow(fake({ reseal: async () => Promise.reject(new Error('x')) }), en, 'p', () => {}, signal);
     expect(thrown).toEqual({ kind: 'problem', notice: { tone: 'problem', text: en.failed } });
+  });
+
+  it('republish: what each outcome says, and a closed step says nothing', async () => {
+    const run = (republish: CloudActions['republish'], signal = new AbortController().signal) => republishFlow(fake({ republish }), en, () => {}, signal);
+    expect(await run(async () => ({ status: 'done' }))).toEqual({ tone: 'ok', text: en.republishDone });
+    expect(await run(async () => ({ status: 'not_needed' }))).toEqual({ tone: 'ok', text: en.republishNotNeeded });
+    expect(await run(async () => ({ status: 'cancelled' }))).toEqual({ tone: 'problem', text: en.notConfirmed });
+    expect(await run(async () => ({ status: 'busy' }))).toEqual({ tone: 'problem', text: en.republishBusy });
+    expect(await run(async () => Promise.reject(new Error('x')))).toEqual({ tone: 'problem', text: en.republishFailed });
+    const closed = new AbortController();
+    closed.abort();
+    expect(await run(async () => ({ status: 'done' }), closed.signal)).toBe('aborted');
   });
 
   it('unlock again after a key change elsewhere: unlocked, wrong with tries left, a typo in the code, removed', async () => {

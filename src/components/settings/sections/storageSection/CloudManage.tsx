@@ -5,7 +5,7 @@ import { Button } from '@/components/ui';
 import type { CloudOverview, ComputerRow, PendingCode, RecordsCheck } from '@/encryptedCloud/manage';
 import { useUiLanguage } from '@/i18n/language';
 import type { CloudActions } from './cloudActions';
-import { approveFlow, rememberFlow, recordsWarnings, resealFlow, startOverFlow, unlockAgainFlow, type Notice, type PairEnd } from './cloudFlows';
+import { approveFlow, rememberFlow, recordsWarnings, republishFlow, resealFlow, startOverFlow, unlockAgainFlow, type Notice, type PairEnd } from './cloudFlows';
 import type { PairRequestView } from '@/encryptedCloud/api';
 import { BigCode, CARD, CodeCard, INPUT, LINE, NoticeLine, PairCodeField, PasswordField, Problem, Rich, type M } from './cloudParts';
 import { ChangePasswordCard, ForgotCard, KeyChangeCard, type KeyChangeWhy } from './CloudPasswordCards';
@@ -783,5 +783,65 @@ export function ResealCard({ actions, m, onTurnedOff }: { actions: CloudActions;
         )}
       </div>
     </form>
+  );
+}
+
+/** Mentor's list went back to an earlier one (esv1 § 8.7, k-1132): the way on, after the website confirmation. */
+export function RepublishCard({ actions, m, onDone }: { actions: CloudActions; m: M; onDone(notice: Notice): void }) {
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<{ code: string; url: string } | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const start = async () => {
+    const controller = new AbortController();
+    abort.current = controller;
+    setBusy(true);
+    setNotice(null);
+    const out = await republishFlow(
+      actions,
+      m,
+      (at) => {
+        setConfirm({ code: at.code, url: at.url });
+        void actions.open(at.url).catch(() => undefined);
+      },
+      controller.signal,
+    );
+    if (out === 'aborted') return;
+    setConfirm(null);
+    setBusy(false);
+    if (out.tone === 'ok') onDone(out);
+    else setNotice(out);
+  };
+
+  if (confirm) {
+    return (
+      <CodeCard
+        title={m.republishTitle}
+        body={m.republishConfirmBody}
+        code={confirm.code}
+        url={confirm.url}
+        m={m}
+        onOpen={(u) => void actions.open(u)}
+        onCancel={() => {
+          abort.current?.abort();
+          setConfirm(null);
+          setBusy(false);
+        }}
+      />
+    );
+  }
+  return (
+    <div className={CARD}>
+      <h3 className="text-[13px] font-semibold text-ink">{m.republishTitle}</h3>
+      <p className={LINE}>{m.republishBody}</p>
+      <p className={LINE}>{m.republishKeeps}</p>
+      <p className={LINE}>{m.republishOthers}</p>
+      {notice && <NoticeLine notice={notice} />}
+      <Button variant="primary" disabled={busy} className={ROW_BUTTON} onClick={() => void start()}>
+        {busy ? m.republishWorking : m.republishButton}
+      </Button>
+    </div>
   );
 }

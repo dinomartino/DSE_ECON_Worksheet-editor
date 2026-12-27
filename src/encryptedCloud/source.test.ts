@@ -3,8 +3,11 @@ import type { Worksheet } from '@/model/types';
 import { stringifyWorksheet } from '@/storage/document';
 import { documentKey } from '@/sync/keys';
 import { MemoryCloud } from '@/sync/memorySource';
+import { plainNamer } from '@/sync/names';
+import { readOwnText } from '@/sync/ownText';
 import { readHeldAt } from '@/sync/snapshot';
 import { computer, edit, library, paper, titles } from '@/sync/testKit';
+import { seedCount } from '@/test/sample';
 import { TEST_KDF, seededServer, testVault, type MadeVault, type TestComputer } from '@/test/encryptedCloudFixture';
 import { memoryStateStore, parseStateFile, serializeStateFile, type KeptState } from './state';
 import { memoryShelf, tsVaultCore } from './tsCore';
@@ -726,4 +729,261 @@ describe('EncryptedCloudSource', () => {
     await seeded.a.source().commitChange({ removeDevices: [fresh.deviceId] });
     expect(await B.list()).toEqual({ status: 'unavailable', reason: 'removed' });
   });
+});
+
+/**
+ * Re-publish from this computer (esv1 § 8.7, k-1132): Mentor restores a database backup, so its list and
+ * papers go back; computers stand at different versions, some offline until later. Whatever happens, every
+ * computer syncs again and no version a teacher made is gone, unless a later one was made from it.
+ */
+describe('re-publish after Mentor restores a backup', () => {
+  async function world(names: string[]) {
+    const seeded = await seededServer(vault);
+    let clock = Date.now();
+    const make = (t: TestComputer) => {
+      const open = () =>
+        encryptedCloudSource({
+          api: t.api,
+          core: t.core,
+          state: t.state,
+          base: { load: () => c.base.load(), put: (entry) => c.base.put(entry), clear: () => c.base.clear() },
+          ownText: (key, asCopy) => readOwnText(c.store, plainNamer(t.name), key, asCopy),
+          now: () => clock,
+          pauseMs: 0,
+        });
+      let source = open();
+      const c: ReturnType<typeof computer> = computer(new MemoryCloud(), t.name, undefined, () => ({
+        list: () => source.list(),
+        read: (key) => source.read(key),
+        write: (key, text, o) => source.write(key, text, o),
+        remove: (key, o) => source.remove(key, o),
+        changes: (cursor) => source.changes(cursor),
+      }));
+      return { ...c, t, source: () => source, restart: () => void (source = open()) };
+    };
+    const machines = names.map((name) => make(name === 'A' ? seeded.a : seeded.join(name)));
+    return { server: seeded.server, machines, days: (n: number) => void (clock += n * 86_400_000) };
+  }
+  type World = Awaited<ReturnType<typeof world>>;
+  type Machine = World['machines'][number];
+
+  const press = (m: Machine) => m.source().republish({ confirm: async () => (await m.t.api.confirmStart('republish')).token });
+
+  /** Everyone syncs until nothing moves; who is refused presses Re-publish. How many times each did. */
+  async function settleAll(w: World): Promise<Record<string, number>> {
+    const presses: Record<string, number> = {};
+    for (let round = 0; round < 25; round++) {
+      const before = w.server.vault()!.indexRevision;
+      let quiet = true;
+      for (const m of w.machines) {
+        let report = await m.sync();
+        if (report.reason === 'untrusted') {
+          expect(await press(m)).toEqual({ status: 'done' });
+          presses[m.name] = (presses[m.name] ?? 0) + 1;
+          report = await m.sync();
+        }
+        expect(report).toMatchObject({ status: 'ok', errors: [] });
+        if (report.held.length || Object.values(report.counts).some((n) => n > 0)) quiet = false;
+      }
+      if (quiet && w.server.vault()!.indexRevision === before) return presses;
+    }
+    throw new Error('the computers never settled');
+  }
+
+  /** A paper at v1 everywhere; then A saves v2 (A and B have it), E saves v3 and a new paper (only E has them); restore. */
+  async function apart(sweep: boolean, more: (w: World) => Promise<void> = async () => {}) {
+    const w = await world(['A', 'B', 'C', 'E']);
+    const [A, B, , E] = w.machines;
+    const doc = paper('v1');
+    await A.store.save(doc);
+    for (const m of w.machines) await m.sync();
+    const restore = w.server.backup();
+    await edit(A, doc.id, 'v2');
+    await A.sync();
+    await B.sync();
+    await E.sync();
+    await edit(E, doc.id, 'v3');
+    await E.store.save(paper('New'));
+    await E.sync();
+    await more(w);
+    restore(sweep);
+    return w;
+  }
+  const settled = async (w: World) => {
+    const all = await Promise.all(w.machines.map(titles));
+    for (const one of all) expect(one).toEqual(all[0]);
+    return all[0];
+  };
+
+  for (const [when, later] of [
+    ['soon', async () => {}],
+    ['after 26 days', async (w: World) => w.days(26)],
+    ['after 260 more saves by the others', async (w: World) => { for (let i = 0; i < 260; i++) await w.machines[0].source().commitChange({}); }],
+  ] as const) {
+    it(`four computers at three versions, the furthest ahead offline and back ${when}: every version reaches every computer`, async () => {
+      const w = await apart(true);
+      const online = { ...w, machines: w.machines.slice(0, 3) };
+      await settleAll(online);
+      expect((await settled(online)).live).toEqual(['v1', 'v2']);
+      await later(w);
+      const presses = await settleAll(w);
+      expect(Object.values(presses).every((n) => n === 1)).toBe(true);
+      expect(await settled(w)).toEqual({ live: ['New', 'v1', 'v2', 'v3'], trash: [] });
+    }, 60_000);
+  }
+
+  it('two computers at the same version: one press is enough, the other just follows', async () => {
+    const w = await world(['A', 'B']);
+    const [A, B] = w.machines;
+    const doc = paper('v1');
+    await A.store.save(doc);
+    for (const m of [A, B]) await m.sync();
+    const restore = w.server.backup();
+    await edit(A, doc.id, 'v2');
+    await A.store.save(paper('New'));
+    for (const m of [A, B, A, B]) await m.sync();
+    restore(true);
+    expect(await settleAll(w)).toEqual({ A: 1 });
+    expect(await settled(w)).toEqual({ live: ['New', 'v1', 'v2'], trash: [] });
+  });
+
+  it('a computer that saw papers listed but never got them does not speak for them: they are never trashed', async () => {
+    const w = await apart(true, async ({ machines: [A] }) => void (await A.source().list()));
+    await settleAll({ ...w, machines: w.machines.slice(0, 3) });
+    await settleAll(w);
+    expect(await settled(w)).toEqual({ live: ['New', 'v1', 'v2', 'v3'], trash: [] });
+  });
+
+  it('files the restore left behind are never taken for a new upload, in a re-publish or an ordinary save', async () => {
+    const w = await apart(false);
+    const [, , C] = w.machines;
+    await edit(C, (await C.store.list())[0].id, 'w2');
+    expect((await C.sync()).status).toBe('ok');
+    C.restart();
+    expect((await C.sync()).status).toBe('ok');
+    await settleAll(w);
+    expect(await settled(w)).toEqual({ live: ['New', 'v2', 'v3', 'w2'], trash: [] });
+  });
+
+  it('the refusal is known after a restart; not allowed on the website changes nothing; nothing to do says so', async () => {
+    const w = await apart(true);
+    const [A] = w.machines;
+    A.restart();
+    await A.sync();
+    expect(A.source().refusal()).toBe('index_rollback');
+    const head = w.server.vault()!.indexRevision;
+    const kept = await A.t.state.load();
+    expect(await A.source().republish({ confirm: async () => null })).toEqual({ status: 'cancelled' });
+    expect(w.server.vault()!.indexRevision).toBe(head);
+    expect(await A.t.state.load()).toEqual(kept);
+    expect(await press(A)).toEqual({ status: 'done' });
+    expect(A.source().refusal()).toBe(null);
+    expect(await press(A)).toEqual({ status: 'not_needed' });
+  });
+
+  it('the answer to the re-publish is lost: it is found again, or the next press finishes it', async () => {
+    for (const askable of [true, false]) {
+      const w = await apart(true);
+      const [A] = w.machines;
+      const { commit, index } = A.t.api;
+      A.t.api.commit = async (...args) => {
+        await commit(...args);
+        if (!askable) A.t.api.index = async () => Promise.reject(new VaultNetworkError('gone'));
+        throw new VaultNetworkError('gone');
+      };
+      await A.sync();
+      if (askable) expect(await press(A)).toEqual({ status: 'done' });
+      else await expect(press(A)).rejects.toBeInstanceOf(VaultNetworkError);
+      Object.assign(A.t.api, { commit, index });
+      await settleAll(w);
+      expect(await settled(w)).toEqual({ live: ['New', 'v1', 'v2', 'v3'], trash: [] });
+    }
+  });
+
+  it('another computer commits while it re-publishes: it reads again and both are kept', async () => {
+    const w = await apart(true);
+    w.server.failNextCommit();
+    expect(await press(w.machines[0])).toEqual({ status: 'done' });
+    await settleAll(w);
+    expect(await settled(w)).toEqual({ live: ['New', 'v1', 'v2', 'v3'], trash: [] });
+  });
+
+  it('a list another copy of this computer wrote, or a removed computer, is not re-published', async () => {
+    const m = await shaky();
+    await m.A.store.save(paper('One'));
+    await m.A.sync();
+    await cloneCommit(m, { write: paper('Foreign') });
+    const confirm = vi.fn(async () => 'token');
+    await expect(m.source().republish({ confirm })).rejects.toMatchObject({ code: 'index_foreign_writer' });
+    expect(confirm).not.toHaveBeenCalled();
+
+    const w = await world(['A', 'B']);
+    const [A, B] = w.machines;
+    for (const one of [A, B, A]) await one.sync();
+    await B.source().commitChange({});
+    await B.source().commitChange({});
+    const { deviceId } = await B.source().accepted();
+    await A.source().commitChange({ removeDevices: [deviceId] });
+    // B's own memory is ahead of Mentor's: refused, and the list says B was removed.
+    const kept = (await B.t.state.load())!;
+    await B.t.state.save({ ...kept, state: { ...kept.state, revision: 50 } });
+    B.restart();
+    await expect(press(B)).rejects.toMatchObject({ reason: 'removed' });
+  });
+
+  /** A repeatable dice: the same seeds every run (`REPUBLISH_SEEDS` for more). */
+  const dice = (seed: number) => {
+    let a = seed;
+    return (n: number) => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) % n;
+    };
+  };
+
+  it('random lives of 3 to 5 computers, runs stopped part-way, some offline during the re-publishing: nothing lost', async () => {
+    for (let seed = 1; seed <= seedCount(process.env.REPUBLISH_SEEDS, 8, 80); seed++) {
+      const r = dice(seed);
+      const w = await world(['A', 'B', 'C', 'D', 'E'].slice(0, 3 + r(3)));
+      const parent = new Map<string, string>();
+      let made = 0;
+      const live = async (m: Machine) => (await library(m)).filter((row) => row.startsWith('live')).map((row) => row.split(' '));
+      const life = async (who: Machine[], steps: number, presses: boolean) => {
+        for (let i = 0; i < steps && who.length; i++) {
+          const m = who[r(who.length)];
+          if (r(2)) {
+            const docs = await live(m);
+            const title = `t${++made}`;
+            if (docs.length && r(3)) {
+              const [, id, was] = docs[r(docs.length)];
+              parent.set(title, was);
+              await edit(m, id, title);
+            } else await m.store.save(paper(title));
+          }
+          const kind = r(5);
+          if (kind === 0) {
+            await m.source().list(); // Closed right after the list was read.
+            continue;
+          }
+          let left = kind === 1 ? 1 + r(3) : Infinity;
+          const report = await m.sync({ shouldStop: () => left-- <= 0 });
+          if (r(6) === 0) m.restart();
+          if (report.reason === 'untrusted' && presses && r(2)) await press(m);
+        }
+      };
+      await life(w.machines, 6 + r(8), false);
+      const restore = w.server.backup();
+      await life(w.machines, 3 + r(8), false);
+      restore(r(2) === 0);
+      await life(w.machines.filter(() => r(3) > 0), r(10), true);
+      if (r(3) === 0) w.days(26);
+      await settleAll(w);
+      const { live: kept, trash } = await settled(w);
+      const covered = new Set<string>();
+      for (const title of kept) for (let at: string | undefined = title; at; at = parent.get(at)) covered.add(at);
+      const lost = Array.from({ length: made }, (_, i) => `t${i + 1}`).filter((title) => !covered.has(title));
+      expect({ seed, lost, trash }).toEqual({ seed, lost: [], trash: [] });
+    }
+  }, 180_000);
 });
