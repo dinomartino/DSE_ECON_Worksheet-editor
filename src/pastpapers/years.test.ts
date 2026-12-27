@@ -64,6 +64,14 @@ describe('the bank by year', () => {
     expect(groupByYear([])).toEqual([]);
   });
 
+  it('keeps the Sample Paper (2025) a sitting of its own, after the years and before the 2012 exam\'s two (k-1149)', () => {
+    const rows = [...ROWS, row('DSE2025/P2/Q1'), row('DSESP2025/P2/Q10')];
+    const hkdse = groupByYear(papersOf(rows))[0];
+    expect(hkdse.sittings.map((s) => s.key)).toEqual(['DSE2026', 'DSE2025', 'DSE2012', 'DSESP2025', 'DSEPP', 'DSESP']);
+    expect(rows.filter((r) => matchItem(r, { sitting: 'DSE2025' })).map((r) => r.source.tag)).toEqual(['DSE2025/P2/Q1']);
+    expect(papersOf(rows).filter((p) => p.source.exam === 'HKDSE').map((p) => p.key)).toEqual(['DSESP/P1', 'DSEPP/P1', 'DSESP2025/P2', 'DSE2012/P1', 'DSE2025/P2', 'DSE2026/P1']);
+  });
+
   it('orders questions by exam, newest year, paper, then question number (10 after 2)', () => {
     const sorted = [...ROWS].sort((a, b) => compareByYear(a.source, b.source)).map((r) => r.source.tag);
     expect(sorted).toEqual([
@@ -89,6 +97,11 @@ describe('the bank by year', () => {
     expect(whenLabel(sourceOf({ tags: ['DSEPP/P1/Q1'] }))).toEqual({ en: 'Practice Paper', zh: '練習卷' });
     expect(sittingLabel(sourceOf({ tags: ['CE2011/P2/Q8'] }))).toEqual({ en: 'HKCEE 2011', zh: '香港中學會考 2011' });
     expect(paperLabel(sourceOf({ tags: ['AL2005/P2/Q4'] }))).toEqual({ en: 'Paper 2', zh: '卷二' });
+    // As the bank's own source line spells it (k-1149).
+    expect(sourceLabel({ ...sourceOf({ tags: ['DSESP2025/P2/Q10'] }), parts: ['b', 'c/ii'] })).toEqual({
+      en: 'HKDSE Sample Paper (2025) Paper 2 Q10(b), (c)(ii)',
+      zh: '香港中學文憑考試 樣本試卷（2025） 卷二 第 10(b)、(c)(ii) 題',
+    });
     expect(sittingOfPaper('AL2005/P2')).toBe('AL2005');
     // The full source line is unchanged by the split into parts.
     expect(sourceLabel(sourceOf({ tags: ['DSE2016/P1/Q34'] }))).toEqual({ en: 'HKDSE 2016 Paper 1 Q34', zh: '香港中學文憑考試 2016 卷一 第 34 題' });

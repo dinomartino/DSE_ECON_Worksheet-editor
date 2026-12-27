@@ -16,6 +16,11 @@ a version heading is edited afterwards.
 
 ### Added
 
+- **Ready for HKEAA's Sample Paper (2025).** The past paper bank will soon have the new questions of the sample paper for the
+  exam from 2028. This version shows and prints them as "Sample Paper (2025)", a paper of its own in By year, never as the
+  2025 exam.
+  <!-- zh: **可顯示考評局的樣本試卷（2025）。** 歷屆試題庫即將加入 2028 年起考試的樣本試卷新題目。這個版本會把它們顯示及列印為「樣本試卷（2025）」，在「按年份」中自成一份，不會當作 2025 年的考試。 -->
+
 - **Get Encrypted cloud going again if DSEcon Mentor goes back to a backup.** If DSEcon Mentor ever has to restore an
   older backup, Encrypted cloud stops instead of taking in old papers. Settings → Storage now has "Re-publish from this
   computer". It puts your papers back in the cloud copy and keeps what is there too; if a paper differs, you get both

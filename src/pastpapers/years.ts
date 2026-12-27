@@ -27,13 +27,13 @@ export interface Sitting {
 
 export interface ExamYears {
   exam: YearExam;
-  /** Newest first; the practice and sample papers after the years. */
+  /** Newest first; the sample and practice papers after the years. */
   sittings: Sitting[];
   questions: number;
 }
 
-/** Newest first; a practice paper, then a sample paper, after every dated year. */
-const sittingRank = (s: Pick<SourceInfo, 'year' | 'special'>) => (s.special === 'PP' ? 1 : s.special === 'SP' ? 0 : 10_000 + (s.year ?? 0));
+/** Newest first; after every dated year the Sample Paper (2025), the practice paper, then the 2012 exam's sample paper. */
+const sittingRank = (s: Pick<SourceInfo, 'year' | 'special'>) => (s.special ? ['SP', 'PP', 'SP2025'].indexOf(s.special) : 10_000 + (s.year ?? 0));
 
 /** Two sources in the by-year order: exam, newest year, paper, question number. */
 export function compareByYear(a: SourceInfo, b: SourceInfo): number {
