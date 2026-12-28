@@ -289,14 +289,20 @@ export async function writeDrafts(
     }
   };
 
-  /** Streams only when someone listens, the provider streams and the client can; any stream trouble that is not fatal falls back to the whole reply, but never a timeout (`stopAfterTimeout`). */
+  /** Streams only when someone listens, the provider streams and the client can; stream trouble that is not fatal falls back to the whole reply only while none of it has arrived: a reply cut off part-way may be charged, so asking again is the teacher's Try again (k-1132). Never after a timeout (`stopAfterTimeout`). */
   const canStream = Boolean(hooks.onEvent && client.stream && supportsStreaming(deps.preset));
   const askStreamed = async (req: CompletionRequest, onText: (reply: string) => void): Promise<Asked> => {
+    let arrived = false;
     try {
-      return account(await client.stream!(req, onText));
+      return account(
+        await client.stream!(req, (reply) => {
+          arrived ||= reply !== '';
+          onText(reply);
+        }),
+      );
     } catch (error) {
       const info = mapThrown(provider, error, signal.aborted ? 'user' : null);
-      if (info.fatal || signal.aborted || info.kind === 'cancelled') return { ok: false, error: info };
+      if (info.fatal || signal.aborted || info.kind === 'cancelled' || info.cutOff || arrived) return { ok: false, error: info };
       return ask(req);
     }
   };

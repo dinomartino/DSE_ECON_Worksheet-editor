@@ -47,6 +47,8 @@ export interface ErrorContext {
   host?: string;
   /** Mentor's own error (`CONTRACT.md` §5): its code, and the credits it charged / left when it says. */
   relay?: RelayError;
+  /** The reply broke off part-way (k-1132). */
+  cutOff?: boolean;
 }
 
 export interface RelayError { code: string; charged?: number; balance?: number }
@@ -68,6 +70,9 @@ export const mentorDeadlineMessage = (charged?: number) =>
   charged === undefined
     ? 'This took too long and DSEcon Mentor stopped it; the credits it used were charged. Try a smaller job.'
     : `This took too long and DSEcon Mentor stopped it; ${usedCredits(charged)} credits were used. Try a smaller job.`;
+
+/** A reply that broke off part-way (k-1132): never asked for again by itself, since what arrived may be charged. */
+export const CUT_OFF_MESSAGE = "The reply was cut off part-way. It wasn't asked for again by itself, because the part that arrived may already be charged.";
 
 /** Gemini refuses Hong Kong per request, so the fix is a VPN kept on, not a new key. */
 export const GEMINI_REGION_MESSAGE = "Gemini can't be reached from your location. Turn on a VPN and try again.";
@@ -110,6 +115,7 @@ function messageFor(kind: AiErrorKind, provider: ProviderId, ctx: ErrorContext):
       if (provider === 'mentor') return "DSEcon Mentor couldn't use this request: it may be too big (fewer or smaller pictures), or Econ Studio needs an update.";
       return `${p} couldn't read the request.`;
     case 'server':
+      if (ctx.cutOff) return CUT_OFF_MESSAGE;
       if (provider === 'mentor' && ctx.relay?.code === 'duplicate_request') return 'This job was already sent once, and its answer didn’t arrive. Try again to send it afresh.';
       if (provider === 'mentor' && ctx.relay?.code === 'limits_unavailable') return 'DSEcon Mentor is having trouble. No credits were used. Try again in a minute.';
       if (provider === 'mentor') return "Google's AI didn't answer through DSEcon Mentor. No credits were used. Try again.";
@@ -146,6 +152,7 @@ export function aiErrorInfo(kind: AiErrorKind, provider: ProviderId, ctx: ErrorC
   const info: AiErrorInfo = { kind, provider, message: messageFor(kind, provider, ctx), fatal: FATAL.has(kind), actions };
   if (ctx.status !== undefined) info.status = ctx.status;
   if (ctx.retryAfterMs !== undefined) info.retryAfterMs = ctx.retryAfterMs;
+  if (ctx.cutOff && kind === 'server') info.cutOff = true;
   if (ctx.detail) info.detail = redact(ctx.detail, ctx.key ?? null);
   return info;
 }

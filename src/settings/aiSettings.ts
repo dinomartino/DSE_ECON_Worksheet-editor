@@ -3,8 +3,11 @@ import { looksLikeKey } from '@/ai/keyShape';
 import { GEMINI_LIGHT_MODEL } from '@/ai/lightJobs';
 import { presetFor } from '@/ai/providers';
 import { PROVIDER_IDS, type ProviderConfig, type ProviderId, type ProviderPreset } from '@/ai/types';
-import { isDesktop } from '@/platform';
+import { isDesktop, isWindowsPlatform } from '@/platform';
 import { peekSecret, readSecret, subscribeSecrets, type SecretError, type SecretStore } from '@/platform/secrets';
+import { platformMessages } from '@/platform/text';
+import { useAppDialogs } from '@/store/appDialogs';
+import { notify } from '@/store/notices';
 import { appSettings } from './store';
 import type { SettingsSchema } from './types';
 import { baseUrl, bool, oneOf, recordOf, text, trueFlag } from './validators';
@@ -186,8 +189,27 @@ export function useAiStatus(): AiStatus {
   return useSyncExternalStore(subscribeStatus, readAiStatus, readServerStatus);
 }
 
+function tellKeyGone(provider: ProviderId, name: string): void {
+  const m = platformMessages();
+  const mentor = provider === 'mentor';
+  notify({
+    id: `ai-key-gone:${provider}`,
+    tone: 'warning',
+    body: [mentor ? m.signInGone : m.keyGone(name), ...(!mentor && isWindowsPlatform() ? [m.keysStayHere] : [])].join(' '),
+    actions: [
+      {
+        label: m.openAiSettings,
+        primary: true,
+        run: () =>
+          useAppDialogs.getState().openSettings({ section: 'ai', focus: mentor ? 'account' : 'key', params: { provider } }),
+      },
+    ],
+  });
+}
+
 /** Reads the secret (one keychain read per session, then cached in memory). A missing
- *  keychain item clears keychainSaved. */
+ *  keychain item clears keychainSaved, and the teacher is told: on Windows a key an earlier build let
+ *  travel with the profile stays on the first computer that opens this one (k-1132). */
 export async function resolveAiConfig(provider?: ProviderId): Promise<AiConfigResult> {
   const settings = appSettings.read(AI_SETTINGS);
   const id = provider ?? settings.provider;
@@ -207,6 +229,7 @@ export async function resolveAiConfig(provider?: ProviderId): Promise<AiConfigRe
     const { [id]: _gone, ...rest } = settings.keychainSaved;
     void _gone;
     appSettings.write(AI_SETTINGS, { keychainSaved: rest });
+    tellKeyGone(id, preset.label);
   }
   if (apiKey === null && preset.keyRequired) return { ok: false, provider: id, reason: 'noKey' };
   const lightModel = lightModelFor(settings, id);

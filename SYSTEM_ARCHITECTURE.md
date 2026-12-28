@@ -3521,9 +3521,14 @@ way to a provider: it checks the config, runs the structured-output ladder and t
 - **How long a request may take (k-1039).** A plain one: 120 s in all, retries included. A
   streamed one: 90 s with no bytes arriving (keep-alives count), 10 minutes in all. An own
   Claude key's request over `src/ai/client.ts:LONG_READ_TOKENS` is streamed even when nobody
-  watches, with the same retries, each from nothing. The hosted relay keeps `RELAY_TIMEOUT_MS`
+  watches, with the same retries while none of the reply has arrived. The hosted relay keeps `RELAY_TIMEOUT_MS`
   in all (below). A timeout is never retried here, and a studio run sends nothing more after
   one (`src/questionStudio/run.ts:stopAfterTimeout`): asking again is the teacher's Try again.
+- **A reply that broke off part-way is never asked for again by itself (k-1132).** What arrived may be
+  charged, so once an AI job's answer has begun, a dropped line is `server` with `cutOff`
+  (`src/ai/http.ts:readBegun`; a stream: once some text came): no transport retry, no fall-back from
+  the studio's stream to the whole reply, only Try again. A reply that ends at its own output limit
+  (`finish: 'length'`) is another case: each feature's one compact or split retry stays.
 - **The ladder** steps one rung down on a 400 naming a schema feature (`isSchemaRejection`,
   checked after region and key errors), caches the rung per `provider|model|baseUrl` for
   the session, and steps down once, uncached, on an unreadable reply.
@@ -3600,7 +3605,10 @@ with a dummy key or follows a documented shape.
   `secret_delete` (`src-tauri/src/secrets.rs`, keyring with `apple-native` +
   `windows-native`; Linux would fall back to keyring's mock store and is not shipped). A
   refused prompt is `denied`, a missing keychain or command `unavailable`, anything else
-  `failed`; each offers session-only use — never a silent plaintext fallback. Unsigned builds prompt for Keychain access; signed releases don't.
+  `failed`; each offers session-only use — never a silent plaintext fallback. On Windows the items are written for this computer only
+  (`vault_wincred.rs`; `keyring`'s own would roam with the profile), and one saved by an earlier build
+  is moved at the start or when read: the old item goes only once the new one reads back the same. A
+  flagged key that is not there clears the flag and raises a notice (`aiSettings.ts:resolveAiConfig`). Unsigned builds prompt for Keychain access; signed releases don't.
 - **The DSEcon Mentor sign-in** (`ai:mentor`, k-0519/k-0521) is a secret like a key, with three
   differences. Web: always remembered, but written with `idleMs` (`src/settings/mentorAccount.ts:MENTOR_WEB_IDLE_MS`,
   14 days), so it is dropped once unread that long (its last use sits beside it in

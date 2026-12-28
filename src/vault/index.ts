@@ -458,6 +458,39 @@ export function buildNextIndex(o: NextIndexOptions): JsonObject {
   return doc;
 }
 
+/**
+ * § 8.7 "Re-publish from this computer": Mentor's head as a new list above both its revision and this
+ * computer's last accepted one. With `vouch` (this computer holds every paper of its last accepted
+ * list, and `upserts` brings what the head lacks) the list speaks for the commits this computer has
+ * seen, and follows on from its own last list unless the head is newer. Without it the list vouches for
+ * the head alone, so a computer that saw more refuses it and re-publishes in turn, and loses nothing.
+ */
+export function buildRepublishedIndex(o: {
+  head: Pick<OpenedIndex, 'index' | 'sha256'>;
+  /** Mentor's label for the head. */
+  serverRevision: number;
+  state: IndexState;
+  upserts: EntryUpsert[];
+  vouch: boolean;
+}): JsonObject {
+  const { head, state } = o;
+  const revision = Math.max(head.index.revision, o.serverRevision, state.revision) + 1;
+  const doc = buildNextIndex({ accepted: head.index, acceptedSha256: head.sha256, deviceId: state.deviceId, upserts: o.upserts });
+  doc.revision = revision;
+  const devices = doc.devices as JsonObject;
+  if (o.vouch) {
+    if (head.index.revision <= state.revision && state.sha256 !== null) doc.prev = state.sha256;
+    for (const id of Object.keys(state.maxSeen)) {
+      const known = Object.prototype.hasOwnProperty.call(devices, id) ? (devices[id] as JsonObject) : null;
+      const seen = Math.max(state.maxSeen[id], 0);
+      if (!known) devices[id] = { revision: seen };
+      else if ((known.revision as number) < seen) known.revision = seen;
+    }
+  }
+  (devices[state.deviceId] as JsonObject).revision = revision;
+  return doc;
+}
+
 function entryFrom(u: EntryUpsert): JsonObject {
   const e: JsonObject = Object.create(null) as JsonObject;
   if (u.fields) for (const k of Object.keys(u.fields)) e[k] = u.fields[k];

@@ -55,5 +55,6 @@ describe('error copy', () => {
     expect(localizedErrorMessage(network, 'zh-HK')).toContain('localhost:11434');
     const theirs = { ...aiErrorInfo('badRequest', 'deepseek'), message: 'Invalid parameter foo' };
     expect(localizedErrorMessage(theirs, 'zh-HK')).toBe('Invalid parameter foo');
+    for (const provider of ['mentor', 'anthropic'] as const) expect(localizedErrorMessage(aiErrorInfo('server', provider, { cutOff: true }), 'zh-HK')).toContain('回應中途中斷');
   });
 });

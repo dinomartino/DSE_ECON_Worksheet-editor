@@ -29,7 +29,7 @@ use crate::vault::backup_code::{
 use crate::vault::device_name::{open_device_name, seal_device_name};
 use crate::vault::gcm;
 use crate::vault::index::{
-    accept_index, check_index, AcceptInput, AcceptNote, IndexDoc, IndexDraft, IndexState, ReaderKeys,
+    accept_index, check_index, open_index, AcceptInput, AcceptNote, IndexDoc, IndexDraft, IndexState, ReaderKeys,
 };
 use crate::vault::kdf::{hmac_sha256, id_key, index_object_id, kdf, label, paper_object_id, proof_key, sha256, Kind};
 use crate::vault::object::{open_dk, open_object, seal_object_with, DkWrap, HEADER_LEN};
@@ -428,6 +428,29 @@ pub struct NextIndexInput {
 }
 
 #[derive(Deserialize)]
+pub struct ReadIndexInput {
+    pub bytes: String,
+}
+
+/// What an index object lists; nothing is accepted.
+#[derive(Serialize, Debug)]
+pub struct IndexListing {
+    pub entries: Vec<PlainEntry>,
+    pub devices: BTreeMap<String, DeviceOut>,
+}
+
+/// Re-publish from this computer (§ 8.7).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepublishInput {
+    pub state: StateJson,
+    pub head: String,
+    pub server_revision: u64,
+    pub upserts: Vec<Upsert>,
+    pub vouch: bool,
+}
+
+#[derive(Deserialize)]
 pub struct CodeWrapSet {
     pub sha256: Option<String>,
 }
@@ -752,6 +775,28 @@ impl Default for VaultApp {
     fn default() -> Self {
         VaultApp(Arc::new(Core::with(Arc::new(SystemShelf), DEFAULT_SETTINGS)))
     }
+}
+
+fn plain_entries(index: &IndexDoc) -> Vec<PlainEntry> {
+    index
+        .entries
+        .iter()
+        .map(|e| PlainEntry {
+            key: e.key.clone(),
+            object_id: to_hex(&e.object_id),
+            sha256: to_hex(&e.sha256),
+            size: e.size,
+            deleted: e.deleted,
+        })
+        .collect()
+}
+
+fn plain_devices(index: &IndexDoc) -> BTreeMap<String, DeviceOut> {
+    index
+        .devices
+        .iter()
+        .map(|(d, e)| (to_hex(d), DeviceOut { revision: e.revision, removed: e.removed.then_some(true) }))
+        .collect()
 }
 
 fn state_to_native(s: &StateJson, last_accept_at: Option<u64>) -> Result<IndexState, VaultError> {
@@ -1146,24 +1191,8 @@ impl Core {
             state: state_to_json(&result.state),
             revision: result.index.revision,
             sha256: to_hex(&sha),
-            entries: result
-                .index
-                .entries
-                .iter()
-                .map(|e| PlainEntry {
-                    key: e.key.clone(),
-                    object_id: to_hex(&e.object_id),
-                    sha256: to_hex(&e.sha256),
-                    size: e.size,
-                    deleted: e.deleted,
-                })
-                .collect(),
-            devices: result
-                .index
-                .devices
-                .iter()
-                .map(|(d, e)| (to_hex(d), DeviceOut { revision: e.revision, removed: e.removed.then_some(true) }))
-                .collect(),
+            entries: plain_entries(&result.index),
+            devices: plain_devices(&result.index),
             wraps: WrapsOut {
                 password_wrap: to_hex(&result.index.password_wrap),
                 code_wrap: result.index.code_wrap.map(|c| to_hex(&c)),
@@ -1221,6 +1250,40 @@ impl Core {
         let id = index_object_id(&vk, &vault_id, generation);
         let reuse = inner.accepted.as_ref().map(|a| a.wrapped.clone());
         let bytes = seal(&keys, Kind::Index, &id, &draft.to_bytes(), reuse.as_ref()).map_err(code)?;
+        Ok(SealedIndex { sha256: to_hex(&sha256(&bytes)), size: bytes.len(), revision, bytes: b64(&bytes) })
+    }
+
+    /// § 6.5 and § 8.4 on an index object, and what it lists: nothing is accepted or remembered.
+    pub fn read_index(&self, input: ReadIndexInput) -> Res<IndexListing> {
+        let mut inner = lock(&self.inner);
+        let keys = self.held(&mut inner)?.keys();
+        let index = open_index(&unb64(&input.bytes)?, &keys).map_err(code)?;
+        Ok(IndexListing { entries: plain_entries(&index), devices: plain_devices(&index) })
+    }
+
+    /// § 8.7: Mentor's head as this computer's new list. The page accepts it once Mentor took it.
+    pub fn seal_republish(&self, input: RepublishInput) -> Res<SealedIndex> {
+        let mut inner = lock(&self.inner);
+        let h = self.held(&mut inner)?;
+        if input.state.device_id.to_ascii_lowercase() != to_hex(&h.device_id) {
+            return Err(code(VaultError::IndexForeignWriter));
+        }
+        let mut keys = h.keys();
+        keys.min_generation = keys.min_generation.max(input.state.min_generation);
+        let state = state_to_native(&input.state, None).map_err(code)?;
+        let object = unb64(&input.head)?;
+        let head = open_index(&object, &keys).map_err(code)?;
+        let (mut draft, revision) = IndexDraft::republish(&head, &sha256(&object), input.server_revision, &state, input.vouch);
+        for u in &input.upserts {
+            let oid = paper_object_id(&h.vk, &h.vault_id, h.generation, &u.key).map_err(code)?;
+            draft.put(&u.key, &oid, &hex_n::<32>(&u.sha256, VaultError::IndexBadEntry)?, u.size, Vec::new()).map_err(code)?;
+        }
+        let plain = draft.to_bytes();
+        // A writer never makes a list its own readers would refuse (tsCore: `sealIndex`).
+        check_index(&plain, &h.vault_id, h.generation, &id_key(&h.vk, &h.vault_id, h.generation)).map_err(code)?;
+        let id = index_object_id(&h.vk, &h.vault_id, h.generation);
+        let reuse = Wrapped::of_object(&object, &h.vk).map_err(code)?;
+        let bytes = seal(&keys, Kind::Index, &id, &plain, Some(&reuse)).map_err(code)?;
         Ok(SealedIndex { sha256: to_hex(&sha256(&bytes)), size: bytes.len(), revision, bytes: b64(&bytes) })
     }
 
@@ -1959,6 +2022,16 @@ pub async fn vault_accept_index(state: State<'_, VaultApp>, input: AcceptJson) -
 }
 
 #[tauri::command]
+pub async fn vault_read_index(state: State<'_, VaultApp>, input: ReadIndexInput) -> Res<IndexListing> {
+    run(&state, move |c| c.read_index(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_seal_republish(state: State<'_, VaultApp>, input: RepublishInput) -> Res<SealedIndex> {
+    run(&state, move |c| c.seal_republish(input)).await
+}
+
+#[tauri::command]
 pub async fn vault_seal_next_index(state: State<'_, VaultApp>, input: NextIndexInput) -> Res<SealedIndex> {
     run(&state, move |c| c.seal_next_index(input)).await
 }
@@ -2486,6 +2559,70 @@ mod tests {
 
     fn no_change() -> NextIndexInput {
         NextIndexInput { upserts: vec![], tombstones: vec![], remove_devices: vec![], password_wrap: None, code_wrap: None }
+    }
+
+    /// esv1 § 8.7 (k-1132), the same numbers as `buildRepublishedIndex`'s test in `src/vault/index.test.ts`.
+    #[test]
+    fn republish_goes_above_both_lists_and_speaks_for_its_own_only_when_it_vouches() {
+        let shelf = Arc::new(MemoryShelf::default());
+        let (core, created, at2, head, _) = vault_at_rev2(&shelf);
+        let me = created.device_id.clone();
+        let other = to_hex(&[5; 16]);
+        let own_sha = to_hex(&[8; 32]);
+        // This computer had accepted revision 9 and seen the other computer's commit 8; Mentor is back at 2.
+        let mut state = at2.state.clone();
+        state.revision = 9;
+        state.sha256 = Some(own_sha.clone());
+        state.my_last_commit = 7;
+        state.max_seen = BTreeMap::from([(me.clone(), 7), (other.clone(), 8)]);
+        let run = |state: &StateJson, server_revision: u64, vouch: bool| {
+            let input = RepublishInput { state: state.clone(), head: head.bytes.clone(), server_revision, upserts: vec![upsert("c.worksheet.json", 3, 5)], vouch };
+            let sealed = core.seal_republish(input).unwrap();
+            let doc = {
+                let mut inner = lock(&core.inner);
+                let keys = core.held(&mut inner).unwrap().keys();
+                open_index(&unb64(&sealed.bytes).unwrap(), &keys).unwrap()
+            };
+            (sealed, doc)
+        };
+        let dev = |doc: &IndexDoc, id: &str| doc.devices.get(&from_hex_exact::<16>(id).unwrap()).map(|d| d.revision);
+
+        let (sealed, doc) = run(&state, 2, true);
+        assert_eq!((sealed.revision, doc.revision), (10, 10));
+        assert_eq!(doc.prev.map(|p| to_hex(&p)), Some(own_sha.clone()));
+        assert_eq!((dev(&doc, &me), dev(&doc, &other)), (Some(10), Some(8)));
+        assert_eq!(doc.entries.len(), 3, "Mentor's papers and the one brought");
+
+        // Not vouching: it follows on from Mentor's list and claims nothing about the other computer.
+        let (_, doc) = run(&state, 2, false);
+        assert_eq!(doc.revision, 10);
+        assert_eq!(doc.prev.map(|p| to_hex(&p)), Some(head.sha256.clone()));
+        assert_eq!((dev(&doc, &me), dev(&doc, &other)), (Some(10), None));
+
+        // Mentor's list is newer than this computer's: it follows on from Mentor's, vouching or not.
+        state.revision = 1;
+        state.my_last_commit = 1;
+        state.max_seen = BTreeMap::from([(me.clone(), 1)]);
+        let (_, doc) = run(&state, 2, true);
+        assert_eq!((doc.revision, doc.prev.map(|p| to_hex(&p))), (3, Some(head.sha256.clone())));
+        // Mentor's label counts too: it takes only a higher one.
+        assert_eq!(run(&state, 6, true).1.revision, 7);
+
+        // Accepted from no state, as the page does once Mentor took it.
+        let (sealed, _) = run(&state, 2, true);
+        let mut blank = empty_state(&me);
+        blank.pending = Some(PendingJson { revision: 3, sha256: sealed.sha256.clone() });
+        assert_eq!(accept(&core, blank, &sealed, None).unwrap().state.my_last_commit, 3);
+
+        // Another computer's state, and a head that isn't an index of this vault, are refused.
+        let foreign = RepublishInput { state: empty_state(&other), head: head.bytes.clone(), server_revision: 2, upserts: vec![], vouch: false };
+        assert_eq!(core.seal_republish(foreign).err().as_deref(), Some("index_foreign_writer"));
+        let mut broken = unb64(&head.bytes).unwrap();
+        let end = broken.len() - 1;
+        broken[end] ^= 1;
+        assert!(core.read_index(ReadIndexInput { bytes: b64(&broken) }).is_err());
+        let listed = core.read_index(ReadIndexInput { bytes: head.bytes.clone() }).unwrap();
+        assert_eq!((listed.entries.len(), listed.entries.iter().filter(|e| e.deleted).count()), (2, 1));
     }
 
     /// A vault with revision 1 accepted (paper "a" and "b", "b" deleted at revision 2), kept.

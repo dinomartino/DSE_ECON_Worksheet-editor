@@ -107,6 +107,12 @@ export interface FakeVaultServer {
   corrupt(objectId: string, bytes: Uint8Array<ArrayBuffer> | null): void;
   /** Mentor's head goes back to an earlier label (a database restore, or a hostile server). */
   rollbackIndex(label: number): void;
+  /**
+   * A database backup taken now; calling the result restores it (k-1132). R2's files are not in it: the
+   * ones newer than the backup stay, at revision numbers handed out again, unless `sweep` (Mentor's daily
+   * cleanup) has taken them.
+   */
+  backup(): (sweep: boolean) => void;
   offline: boolean;
   /** The next commit answers 409 conflict as if another computer had just committed. */
   failNextCommit(): void;
@@ -159,6 +165,8 @@ export function fakeVaultServer(): FakeVaultServer {
   const confirms = new Map<string, Confirm>();
   const objects = new Map<string, StoredObject>();
   const withheld = new Set<string>();
+  /** What R2 holds, by path: it outlives a restored database. */
+  const files = new Map<string, Uint8Array<ArrayBuffer>>();
   const corrupted = new Map<string, Uint8Array<ArrayBuffer>>();
   let vault: Vault | null = null;
   let deletedVault = false;
@@ -753,10 +761,15 @@ export function fakeVaultServer(): FakeVaultServer {
     const r = o?.revisions.get(Number(m?.[2]));
     if (!m || !o || !r) return { ...response(404, undefined), status: 404 };
     if (method === 'PUT') {
-      if (r.bytes) return response(412, undefined);
+      const there = files.get(path);
+      if (there) {
+        r.bytes = there; // R2 holds a file at this key: Mentor's HEAD check sees that one
+        return response(412, undefined);
+      }
       const bytes = req.body instanceof Uint8Array ? req.body.slice() : encoder.encode(String(req.body ?? ''));
       if (bytes.length !== r.size) return response(403, undefined); // content-length is signed
       r.bytes = bytes;
+      files.set(path, bytes);
       return response(200, undefined);
     }
     if (withheld.has(m[1])) return response(404, undefined);
@@ -809,6 +822,19 @@ export function fakeVaultServer(): FakeVaultServer {
     corrupt(objectId, bytes) {
       if (bytes) corrupted.set(objectId, bytes);
       else corrupted.delete(objectId);
+    },
+    backup() {
+      const v = structuredClone(vault);
+      const o = structuredClone(objects);
+      return (sweep) => {
+        vault = structuredClone(v);
+        objects.clear();
+        for (const [k, x] of structuredClone(o)) objects.set(k, x);
+        if (sweep) for (const path of [...files.keys()]) {
+          const [, id, rev] = path.split('/');
+          if (!objects.get(id)?.revisions.has(Number(rev))) files.delete(path);
+        }
+      };
     },
     rollbackIndex(label) {
       if (!vault || !vault.history.has(label)) throw new Error('no such label');

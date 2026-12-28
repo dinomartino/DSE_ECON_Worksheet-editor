@@ -103,6 +103,8 @@ pub fn run() {
       vault_app::vault_open_paper,
       vault_app::vault_accept_index,
       vault_app::vault_seal_next_index,
+      vault_app::vault_read_index,
+      vault_app::vault_seal_republish,
       vault_app::vault_request_proof,
       vault_app::vault_code_unlock_proof,
       vault_app::vault_unlock_by_code,
@@ -160,6 +162,10 @@ pub fn run() {
       // The AI app's bridge starts Econ Studio only when no copy holds this (k-0759 follow-up).
       use tauri::Manager;
       app.state::<mcp::commands::McpState>().hold_presence();
+
+      // Keys an earlier build saved where a roaming profile carries them (k-1132).
+      #[cfg(windows)]
+      secrets::keep_on_this_computer();
 
       // Desktop-only: the updater plugin has no mobile implementation.
       #[cfg(desktop)]

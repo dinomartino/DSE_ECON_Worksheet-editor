@@ -22,6 +22,12 @@ export interface KeptState {
    * revision. Beside `state`, not in it: 1.0.1 reads the file and leaves this out.
    */
   unanswered?: SealedCommit[];
+  /**
+   * This computer held every paper of the accepted list at this revision (esv1 § 8.7): what lets
+   * Re-publish speak for that list. Absent, or not the accepted revision: not known. Beside `state`
+   * for the same reason as `unanswered`.
+   */
+  whole?: number;
   /** When an index was last accepted, by this computer's clock (ms); null before the first. */
   acceptedAt: number | null;
 }
@@ -84,18 +90,19 @@ export function parseStateFile(sourceId: string, text: string | undefined): Kept
   } catch {
     return null;
   }
-  const file = parsed as { format?: unknown; sourceId?: unknown; state?: unknown; acceptedAt?: unknown; unanswered?: unknown } | null;
+  const file = parsed as { format?: unknown; sourceId?: unknown; state?: unknown; acceptedAt?: unknown; unanswered?: unknown; whole?: unknown } | null;
   if (file?.format !== FORMAT || file.sourceId !== sourceId) return null;
   const state = readIndexState(file.state);
   if (!state) return null;
   const acceptedAt = isCount(file.acceptedAt) ? file.acceptedAt : null;
   const unanswered = (Array.isArray(file.unanswered) ? file.unanswered : []).map(readCommit).filter((c) => c !== null);
-  return { state, acceptedAt, ...(unanswered.length ? { unanswered } : {}) };
+  const whole = isCount(file.whole) ? { whole: file.whole } : {};
+  return { state, acceptedAt, ...(unanswered.length ? { unanswered } : {}), ...whole };
 }
 
 export function serializeStateFile(sourceId: string, kept: KeptState): string {
   const unanswered = kept.unanswered?.length ? { unanswered: kept.unanswered } : {};
-  return JSON.stringify({ format: FORMAT, sourceId, state: kept.state, acceptedAt: kept.acceptedAt, ...unanswered });
+  return JSON.stringify({ format: FORMAT, sourceId, state: kept.state, acceptedAt: kept.acceptedAt, ...unanswered, ...(kept.whole === undefined ? {} : { whole: kept.whole }) });
 }
 
 /** Desktop: one file per source under `$APPDATA/sync`, written whole and at once (no coalescing). */

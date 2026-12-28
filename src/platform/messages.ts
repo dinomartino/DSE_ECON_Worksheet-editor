@@ -24,6 +24,19 @@ export const PLATFORM_MESSAGES = defineMessages({
   keyRefused: { en: 'The key was refused.', zh: '這個 API key 被拒絕。' },
   keychainDenied: { en: "The keychain didn't allow access.", zh: '鑰匙圈不允許存取。' },
   keychainFailed: { en: "The keychain couldn't save or read the key.", zh: '鑰匙圈未能儲存或讀取這個 API key。' },
+  keyGone: {
+    en: (name: string) => `The saved ${name} key is not on this computer any more. Type it again to go on using it.`,
+    zh: (name: string) => `已儲存的 ${name} API key 已不在這部電腦上。請再輸入一次，以便繼續使用。`,
+  },
+  signInGone: {
+    en: 'The DSEcon Mentor sign-in is not on this computer any more. Sign in again to go on using it.',
+    zh: 'DSEcon Mentor 的登入資料已不在這部電腦上。請再登入一次，以便繼續使用。',
+  },
+  keysStayHere: {
+    en: 'Econ Studio now keeps each key on the computer where you typed it, so it no longer follows you to another one.',
+    zh: 'Econ Studio 現在只會把 API key 留在你輸入它的那部電腦上，不會再帶到其他電腦。',
+  },
+  openAiSettings: { en: 'Open AI settings', zh: '開啟 AI 設定' },
   notKeyAccount: { en: 'Not a key account.', zh: '這不是 API key 的帳戶。' },
   notAKey: { en: "That doesn't look like a key.", zh: '這看來不是 API key。' },
 });

@@ -113,6 +113,16 @@ function named(worksheet: Worksheet, id: string, name: string, place: Place): Co
   return { ...contentOf({ ...worksheet, id, name }), id, place };
 }
 
+/**
+ * This computer's version as the copy "keep both" makes of it. Its id is derived from the version, so
+ * a run interrupted after the copy, or a re-publish (esv1 § 8.7), makes the same one.
+ */
+export function conflictCopyOf(id: string, local: Pick<Content, 'worksheet' | 'hash'>, place: Place, ctx: Pick<PlanContext, 'namer' | 'now'>): Copy {
+  const at = Date.parse(local.worksheet.updatedAt);
+  const name = ctx.namer.conflictCopy(worksheetTitle(local.worksheet), Number.isNaN(at) ? ctx.now : new Date(at));
+  return named(local.worksheet, derivedId('conflict', id, local.hash), name, place);
+}
+
 export function planDocument(
   id: string,
   localDoc: LocalDoc | undefined,
@@ -147,10 +157,7 @@ export function planDocument(
     if (!local || !place || !seen) return download(f);
     if (local.newer && remoteSchema(f, base) < local.schemaVersion) return { kind: 'hold', id, reason: 'newer-build' };
     if (!local.worksheet) return { kind: 'needsLocal', id };
-    const at = Date.parse(local.worksheet.updatedAt);
-    const name = ctx.namer.conflictCopy(worksheetTitle(local.worksheet), Number.isNaN(at) ? ctx.now : new Date(at));
-    // Derived from this version, so a run interrupted after the copy re-makes the same one.
-    const copy = named(local.worksheet, derivedId('conflict', id, local.hash), name, place);
+    const copy = conflictCopyOf(id, { worksheet: local.worksheet, hash: local.hash }, place, ctx);
     return { kind: 'conflict', id, seen, copy, place: f.place, from: keyRev(f) };
   };
 

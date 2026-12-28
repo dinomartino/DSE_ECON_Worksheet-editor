@@ -47,6 +47,8 @@
     "allow-vault-open-paper",
     "allow-vault-accept-index",
     "allow-vault-seal-next-index",
+    "allow-vault-read-index",
+    "allow-vault-seal-republish",
     "allow-vault-request-proof",
     "allow-vault-code-unlock-proof",
     "allow-vault-unlock-by-code",

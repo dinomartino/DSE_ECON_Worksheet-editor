@@ -4,7 +4,7 @@ import { VaultError } from '@/vault/errors';
 import { sha256 } from '@/vault/kdf';
 import { VaultApiError, VaultNetworkError, type ConfirmAction, type VaultApi, type VaultTries } from './api';
 import { fromBase64, type UnlockInfo, type VaultCore } from './core';
-import type { EncryptedCloudSource, RekeyOutcome } from './source';
+import type { EncryptedCloudSource, RekeyOutcome, RepublishOutcome } from './source';
 
 /**
  * Encrypted cloud, after setup (k-0858, PLAN § 4 and the § 3.6 table; esv1 § 11): the computers
@@ -355,6 +355,13 @@ export async function changeKey(
     }
     return out;
   });
+}
+
+// ── Re-publish from this computer (k-1132) ──────────────────────────────────────────
+
+/** esv1 § 8.7: Mentor's list went back (a restored database); this computer's papers and Mentor's become one new list. */
+export async function republish(d: ManageDeps): Promise<RepublishOutcome> {
+  return d.hold(() => d.source().republish({ confirm: () => d.confirm('republish') }));
 }
 
 // ── Unlocking again (a key change made on another computer) ─────────────────────────

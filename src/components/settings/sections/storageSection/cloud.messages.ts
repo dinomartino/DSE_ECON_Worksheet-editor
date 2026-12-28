@@ -208,8 +208,8 @@ export const CLOUD_MESSAGES = defineMessages({
   turnOff: { en: 'Turn off on this computer', zh: '在這部電腦關閉' },
   turnOffTitle: { en: 'Turn off Encrypted cloud on this computer?', zh: '在這部電腦關閉「加密雲端」？' },
   turnOffBody: {
-    en: 'This computer stops syncing and forgets its key. Your papers here and the cloud copy are both kept. To turn it on again here, you will need your cloud storage password.',
-    zh: '這部電腦會停止同步並忘記金鑰。這部電腦上的試卷和雲端副本都會保留。日後要在這部電腦重新開啟，便需要你的雲端儲存密碼。',
+    en: 'This computer stops syncing, forgets its key and ends its cloud sign-in at DSEcon Mentor. Your papers here and the cloud copy are both kept. To turn it on again here, you will need your cloud storage password.',
+    zh: '這部電腦會停止同步、忘記金鑰，並結束在 DSEcon Mentor 的雲端登入。這部電腦上的試卷和雲端副本都會保留。日後要在這部電腦重新開啟，便需要你的雲端儲存密碼。',
   },
   turnOffConfirm: { en: 'Turn off', zh: '關閉' },
   turnOffFailed: { en: "Couldn't turn it off. Try again.", zh: '未能關閉，請再試。' },
@@ -529,6 +529,31 @@ export const CLOUD_MESSAGES = defineMessages({
     zh: '這部電腦沒有保存還原金鑰所需的記錄。請使用另一部已設定的電腦，或重新開始。',
   },
   resealNotNeeded: { en: 'DSEcon Mentor can open the keys again. Nothing needed restoring.', zh: 'DSEcon Mentor 已能再次開啟金鑰，毋須還原。' },
+
+  // k-1132: Re-publish from this computer (esv1 § 8.7).
+  republishTitle: { en: 'The cloud copy went back to an earlier version', zh: '雲端副本回到了較早的版本' },
+  republishBody: {
+    en: "DSEcon Mentor's list of your papers no longer matches what this computer last saw. This can happen after DSEcon Mentor restores a backup. Your papers here are safe, but they won't sync until you re-publish.",
+    zh: 'DSEcon Mentor 的試卷清單與這部電腦上次看到的不符。DSEcon Mentor 還原備份後，可能會出現這種情況。這部電腦上的試卷安全無恙，但重新發佈後才能繼續同步。',
+  },
+  republishKeeps: {
+    en: 'Papers from this computer and from the cloud are both kept. If a paper differs, you get both versions. A paper you deleted recently may come back.',
+    zh: '這部電腦和雲端的試卷都會保留。如同一份試卷有不同內容，兩個版本都會保留。你最近刪除的試卷可能會再次出現。',
+  },
+  republishOthers: { en: 'Your other computers may show this too. Re-publish once on each.', zh: '你的其他電腦也可能出現這個提示，請在每部電腦重新發佈一次。' },
+  republishButton: { en: 'Re-publish from this computer', zh: '從這部電腦重新發佈' },
+  republishWorking: { en: 'Re-publishing…', zh: '正在重新發佈…' },
+  republishConfirmBody: {
+    en: 'To re-publish, allow it on the page that opened in your browser. Check it shows this code.',
+    zh: '如要重新發佈，請在瀏覽器開啟的網頁上允許。請確認網頁顯示這個代碼。',
+  },
+  republishDone: {
+    en: 'Re-published. Your papers are syncing again. If you recently changed your cloud storage password or removed a computer, check both below.',
+    zh: '已重新發佈，試卷正在繼續同步。如你最近更改過雲端儲存密碼或移除過電腦，請在下方檢查。',
+  },
+  republishNotNeeded: { en: 'The cloud copy matches again. Nothing needed re-publishing.', zh: '雲端副本已再次相符，毋須重新發佈。' },
+  republishBusy: { en: 'Another computer is saving to the cloud. Try again in a minute.', zh: '另一部電腦正在儲存到雲端，請稍後再試。' },
+  republishFailed: { en: "That didn't finish. Your papers here are safe. Check your connection and try again.", zh: '未能完成。這部電腦上的試卷安全無恙。請檢查網絡連線，然後再試。' },
 
   // k-0864: adding a computer by approval (DESIGN § 6; esv1 § 11.4). N = the new computer, A = the one that approves.
   startAgain: { en: 'Start again', zh: '重新開始' },

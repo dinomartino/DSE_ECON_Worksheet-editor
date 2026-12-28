@@ -2,7 +2,7 @@
 //!
 //! `keyring` 3.6 writes `CRED_PERSIST_ENTERPRISE`, which roams with a school's roaming profile;
 //! the vault key must not leave this computer, so this module writes `CRED_PERSIST_LOCAL_MACHINE`
-//! itself. Self-contained on purpose (std and `windows-sys` only): `/tmp/k0857-wincheck` includes
+//! itself, and since k-1132 the AI keys of `secrets.rs` too. Self-contained on purpose (std and `windows-sys` only): `/tmp/k0857-wincheck` includes
 //! just this file to `cargo check` it for Windows from Linux.
 //!
 //! One generic credential per `(service, account)`: target name `service/account`, the blob is

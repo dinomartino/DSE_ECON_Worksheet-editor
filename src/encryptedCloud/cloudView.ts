@@ -12,6 +12,8 @@ export interface CloudView {
   computers: number | null;
   /** The last refusal code (`index_rollback`, …) while the cloud can't be trusted, else null. */
   refusal: string | null;
+  /** That refusal is one Re-publish from this computer can end (esv1 § 8.7). */
+  republish?: boolean;
 }
 
 const INITIAL: CloudView = { papers: null, computers: null, refusal: null };

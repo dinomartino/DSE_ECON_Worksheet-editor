@@ -67,6 +67,7 @@ export function localizedErrorMessage(
       if (info.provider === 'mentor') return pick(en.mentorBadRequest, zh.mentorBadRequest) ?? info.message;
       return pick(en.badRequest(p), zh.badRequest(p)) ?? info.message;
     case 'server':
+      if (info.message === en.cutOff) return zh.cutOff;
       if (info.provider === 'mentor') {
         return pick(en.mentorServer, zh.mentorServer) ?? pick(en.mentorDuplicate, zh.mentorDuplicate) ?? pick(en.mentorTrouble, zh.mentorTrouble) ?? info.message;
       }
