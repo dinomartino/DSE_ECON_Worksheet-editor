@@ -261,6 +261,22 @@ const questionRenderCache = new WeakMap<
 >();
 
 /**
+ * The same for a heading, a source, an answer space…: one array per element, so the page does
+ * not redraw every one of them for a key typed in a question (k-1131). `made` is everything
+ * outside the element that shaped it, the totals it prints included. `element` is a copy of
+ * its fields: unlike a question, one written to in place is rendered again.
+ */
+const layoutRenderCache = new WeakMap<
+  LayoutElement,
+  { mode: OutputMode; made: string; element: LayoutElement; nodes: RenderNode[] }
+>();
+
+const sameFields = (a: LayoutElement, b: LayoutElement): boolean => {
+  const keys = Object.keys(b) as Array<keyof LayoutElement>;
+  return keys.length === Object.keys(a).length && keys.every((key) => a[key] === b[key]);
+};
+
+/**
  * The cover page's IR (§ `model/cover.ts`). Each region becomes ordinary
  * `RenderNode`s so the backends reuse their emitters; only the two-column frame is
  * new. Instruction numbers are derived from position, as literal text (a cover's
@@ -723,25 +739,40 @@ function renderResolved(worksheet: Worksheet, mode: OutputMode): RenderedWorkshe
           language: mode.language,
         };
       }
-      const laid = renderLayoutElement(
-        item.element,
+      const layoutTotal =
         item.element.kind === 'partHeader' || item.element.kind === 'section'
           ? (sectionTotals.get(currentSectionId) ?? 0)
-          : 0,
+          : 0;
         // A heading's leading gap is skipped at the true top of the page, and also when
         // the previous item already spent a line — otherwise a note ending in a trailing
         // hard break would sit two lines above the next heading. And when it opens a sheet
         // a question below asked for (`startOnNewPage`): the air above it would die there.
-        (index === 0 && !somethingAboveFlow) || endsInBlankLine(previousNodes) || openers.has(index),
-        // Taken from the numbering plan, not `worksheet.questions.length`: the plan is
-        // what the printed numbers come from, so the lead-in's "There are 45 questions"
-        // counts exactly the questions a candidate can see and number through.
-        numbering.questions.length,
-        stimulus,
-        worksheet.sectionHeadingSize,
-      );
-      const shown = withAnswerLayers(laid, mode);
-      const nodes = withSpacedLines(justify ? withJustifiedBody(shown) : shown, spacing);
+      const flush = (index === 0 && !somethingAboveFlow) || endsInBlankLine(previousNodes) || openers.has(index);
+      // Taken from the numbering plan, not `worksheet.questions.length`: the plan is
+      // what the printed numbers come from, so the lead-in's "There are 45 questions"
+      // counts exactly the questions a candidate can see and number through.
+      const questionTotal = numbering.questions.length;
+      // Everything the nodes are made from but the element and the mode (see `layoutRenderCache`).
+      const made = JSON.stringify([
+        layoutTotal, flush, questionTotal, stimulus, worksheet.sectionHeadingSize, justify, spacing,
+      ]);
+      const cached = layoutRenderCache.get(item.element);
+      let nodes: RenderNode[];
+      if (cached && cached.mode === mode && cached.made === made && sameFields(cached.element, item.element)) {
+        nodes = cached.nodes;
+      } else {
+        const laid = renderLayoutElement(
+          item.element,
+          layoutTotal,
+          flush,
+          questionTotal,
+          stimulus,
+          worksheet.sectionHeadingSize,
+        );
+        const shown = withAnswerLayers(laid, mode);
+        nodes = withSpacedLines(justify ? withJustifiedBody(shown) : shown, spacing);
+        layoutRenderCache.set(item.element, { mode, made, element: { ...item.element }, nodes });
+      }
       previousNodes = nodes;
       previous = { layout: item.element };
       return {

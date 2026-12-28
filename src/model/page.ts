@@ -73,7 +73,7 @@ export const DEFAULT_PAGE_SETUP: PageSetup = {
   margins: { ...DEFAULT_MARGINS },
 };
 
-export function pageSetupOf(worksheet: Worksheet): PageSetup {
+export function pageSetupOf(worksheet: Pick<Worksheet, 'pageSetup'>): PageSetup {
   const setup = worksheet.pageSetup;
   if (!setup) return DEFAULT_PAGE_SETUP;
   return {

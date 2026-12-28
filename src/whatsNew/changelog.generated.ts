@@ -90,6 +90,10 @@ a version heading is edited afterwards.
 
 ### Changed
 
+- **Typing in a long paper is quicker.** Each key now redraws only the question you are typing in. Before, the frame
+  around every question, every header and footer, and every page in the side rail were redrawn too.
+  <!-- zh: **在長試卷中輸入文字更快。** 現在每次按鍵只會重新繪製正在輸入的題目；以往每條題目的外框、所有頁首頁尾及側欄的每一頁縮圖都會一併重新繪製。 -->
+
 - **A new Custom AI address asks for its own key.** If you change the server address of your Custom AI, the key saved for
   the old address is never sent to the new one. Paste the new address's key, or change the address back to use the saved one.
   <!-- zh: **更改自訂 AI 的位址後，會要求新的 API key。** 更改自訂 AI 的伺服器位址後，為舊位址儲存的 API key 不會傳送到新位址。請貼上新位址的 API key，或改回原來的位址以繼續使用已儲存的 API key。 -->

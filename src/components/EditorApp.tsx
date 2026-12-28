@@ -210,7 +210,10 @@ export function EditorApp({
     sidePanelPeek,
   });
   const showPageRail = () => (columns.pageRailFloats ? setPageRailPeek(true) : setPageRailOpen(true));
-  const hidePageRail = () => (columns.pageRailFloats ? setPageRailPeek(false) : setPageRailOpen(false));
+  // Two functions that never change, not one made per render: the rail is memoised (`PageRail`).
+  const closePageRailPeek = useCallback(() => setPageRailPeek(false), [setPageRailPeek]);
+  const collapsePageRail = useCallback(() => setPageRailOpen(false), [setPageRailOpen]);
+  const hidePageRail = columns.pageRailFloats ? closePageRailPeek : collapsePageRail;
   const showSidePanel = () => (columns.sidePanelFloats ? setSidePanelPeek(true) : setSidePanelOpen(true));
   const hideSidePanel = () => (columns.sidePanelFloats ? setSidePanelPeek(false) : setSidePanelOpen(false));
   // A floating page rail is a quick jump, not a place to stay: a press anywhere else closes it.

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { reinforceHairlines } from './thumbHairlines';
 
 /**
@@ -10,7 +10,7 @@ import { reinforceHairlines } from './thumbHairlines';
  * `pointer-events-none` and `aria-hidden`, so the card underneath keeps click, drag
  * and delete.
  */
-export function PageThumb({
+export const PageThumb = memo(function PageThumb({
   pageIndex,
   width,
   height,
@@ -21,16 +21,20 @@ export function PageThumb({
    * value would cost more than the re-clone it is trying to avoid.
    */
   revision,
+  devicePixelRatio,
 }: {
   pageIndex: number;
   width: number;
   height: number;
   revision: number;
+  /**
+   * The screen's. The clone's hairlines are drawn for one screen's pixels, so a window moved
+   * to another screen needs every card again, not only the sheets edited there. Read by the
+   * rail: a card renders only when something here changes.
+   */
+  devicePixelRatio: number;
 }) {
   const hostRef = useRef<HTMLSpanElement>(null);
-  // The clone's hairlines are drawn for one screen's pixels, so a window moved to another
-  // screen needs every card again, not only the sheets edited there.
-  const devicePixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -140,4 +144,4 @@ export function PageThumb({
       />
     </>
   );
-}
+});

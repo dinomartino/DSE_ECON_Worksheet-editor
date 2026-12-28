@@ -33,6 +33,7 @@ import {
 import { TableColumnResizer } from "./TableColumnResizer";
 import { TableGridControls } from "./TableGridControls";
 import { sheetStackMargin } from "./sheetStack";
+import { blockReader, type BlockReader } from "./blockMeasure";
 import { trimmedAnswerLines } from "./answerSpaceTrim";
 import { zonesOf, type ZoneName } from "@/model/bands";
 import { bandFieldPrintText, mirrorBilingualEdit } from "@/model/bandSegments";
@@ -1730,7 +1731,7 @@ function AnswerSpaceView({ lines }: { lines: number }) {
  *
  * The margin note's direction is **per script**, and `noteStyle` says why.
  */
-function PageFurnitureLayer({
+const PageFurnitureLayer = memo(function PageFurnitureLayer({
   furniture,
   setup,
   language,
@@ -1828,7 +1829,7 @@ function PageFurnitureLayer({
       )}
     </div>
   );
-}
+});
 
 /**
  * Answer lines or a spacer, extendable when the host allows editing.
@@ -3379,13 +3380,15 @@ export function NodeView({
  * single click would activate on every journey to the toolbar); a `button` so Enter
  * works without a pointer; no styling of its own — the dimming is the affordance.
  */
-function RegionWake({
+const RegionWake = memo(function RegionWake({
   label,
+  region,
   onWake,
   single,
 }: {
   label: string;
-  onWake: () => void;
+  region: "body" | "header" | "footer";
+  onWake: (region: "body" | "header" | "footer") => void;
   /**
    * Wake on a single click rather than a double.
    *
@@ -3410,24 +3413,24 @@ function RegionWake({
         // "clear everything", which includes returning focus to the body — so without
         // this the activation would be undone by the same gesture that made it.
         event.stopPropagation();
-        onWake();
+        onWake(region);
       }}
       // A single click must not fall through to the paper underneath either: that would
       // clear the selection as a side effect of aiming at an inactive region.
       onClick={(event) => {
         event.stopPropagation();
-        if (single) onWake();
+        if (single) onWake(region);
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           event.stopPropagation();
-          onWake();
+          onWake(region);
         }
       }}
     />
   );
-}
+});
 
 /**
  * Header / footer chrome.
@@ -3533,6 +3536,13 @@ export function HeaderFooterBand({
    * should collapse an empty band list.
    */
   editable?: boolean;
+  /**
+   * Everything about the sheet that moves a row's text without being in its markup: the
+   * font and size, the margins, the scale, print preview. Read by `SheetBand`'s memo only.
+   * A row checks its own tabs after each of its renders (`useBandRowLayout`), so a sheet
+   * that changed any of these must render its rows, though they draw the same markup.
+   */
+  layoutKey?: string;
 }) {
   /*
    * Page 1 may print something different, or nothing at all (§ `HeaderFooter.firstPage`).
@@ -4413,12 +4423,27 @@ export function usePagination(
     leads: NO_HEIGHTS,
   });
 
+  // Lives as long as the probe, so it sees every change between one measurement and the next.
+  const readerRef = useRef<BlockReader | null>(null);
+  useEffect(
+    () => () => {
+      readerRef.current?.stop();
+      readerRef.current = null;
+    },
+    [],
+  );
+
   // Measure after paint, and re-measure whenever the content or the page geometry
   // changes. A ResizeObserver on the probe catches reflows the dependency list cannot
   // see — a web font finishing loading, or a diagram image arriving late.
   useEffect(() => {
     const probe = probeRef.current;
     if (!probe) return;
+    if (readerRef.current?.probe !== probe) {
+      readerRef.current?.stop();
+      readerRef.current = blockReader(probe);
+    }
+    const reader = readerRef.current;
 
     /*
      * Each block's height is the distance from the *previous* block's bottom to its
@@ -4444,6 +4469,7 @@ export function usePagination(
       measured.set(probe, probeRect);
       // Computed margins are layout px; rects are screen px.
       const probeScale = probe.offsetWidth > 0 ? probeRect.width / probe.offsetWidth : 1;
+      reader.begin();
       let prevBottom = probeRect.top;
       for (const [index, child] of children.entries()) {
         const key = child.dataset.blockKey;
@@ -4455,68 +4481,12 @@ export function usePagination(
         next.set(key, height);
         prevBottom = bottom;
 
-        // What `.leads-sheet [data-gap-carrier]` removes when this block leads a sheet.
-        let lead = 0;
-        for (const carrier of Array.from(child.querySelectorAll<HTMLElement>("[data-gap-carrier]"))) {
-          lead += (parseFloat(getComputedStyle(carrier).marginTop) || 0) * probeScale;
-        }
+        // The inside of the block, for its boundary gap and the split's candidate boundaries:
+        // read off the page only when it can have moved (§ `blockReader`).
+        const { lead, tops, leads } = reader.read(child, rect, probeScale);
         if (lead > 0) nextLeads.set(key, Math.min(lead, height));
-
-        /*
-         * The cumulative bottom of each of the block's nodes, measured from the block's
-         * own top — the raw material for the split's candidate boundaries.
-         *
-         * Read off the item wrapper's DOM children, which are 1:1 with the IR nodes
-         * because `ItemBody` maps one `NodeView` per node. Measured only here, in the
-         * probe: the sheets render the *same* markup, but a block already split has only
-         * part of it on each one, and measuring a piece cannot tell us where the whole
-         * would have broken.
-         */
-        const item = child.firstElementChild?.matches?.('[data-question-id],[data-layout-id]')
-          ? child.firstElementChild
-          : child.querySelector('[data-question-id],[data-layout-id]');
-        if (item) {
-          const top = item.getBoundingClientRect().top;
-          const below = (element: Element) =>
-            Math.max(0, element.getBoundingClientRect().bottom - top);
-          const tops: number[] = [];
-          const leads: number[] = [];
-          // Node views only: the box also holds screen chrome that is no node (the AI-made row
-          // above it, the ✦ chip's anchor), which shifted every boundary by one (k-0977).
-          for (const node of Array.from(item.children) as HTMLElement[]) {
-            if (node.hasAttribute("data-item-chrome")) continue;
-            /*
-             * A table drawn from several row pieces is one element for several nodes
-             * (`bodyEntries`): each piece ends at its last row's bottom, the last at the
-             * element's own (its caption and closing blank line). A piece after the first
-             * that opens a sheet draws the heading rows again, measured here as they print.
-             */
-            const counts = node.dataset.tablePieces?.split(",").map(Number);
-            const table = counts
-              ? node.querySelector<HTMLTableElement>("table[data-table-block]")
-              : null;
-            if (!counts || !table) {
-              tops.push(below(node));
-              leads.push(0);
-              continue;
-            }
-            const heading = Number(node.dataset.headingRows ?? 0);
-            const headingPx =
-              heading > 0 && table.rows[heading - 1] && table.rows[0]
-                ? table.rows[heading - 1].getBoundingClientRect().bottom -
-                  table.rows[0].getBoundingClientRect().top
-                : 0;
-            let row = 0;
-            counts.forEach((count, index) => {
-              row += count;
-              const last = index === counts.length - 1;
-              tops.push(last || !table.rows[row - 1] ? below(node) : below(table.rows[row - 1]));
-              leads.push(index > 0 ? headingPx : 0);
-            });
-          }
-          nodeTops.set(key, tops);
-          if (leads.some((lead) => lead > 0)) nodeTops.set(headingLeadsKey(key), leads);
-        }
+        if (tops) nodeTops.set(key, tops);
+        if (leads?.some((px) => px > 0)) nodeTops.set(headingLeadsKey(key), leads);
       }
       // Bail out rather than re-render on an identical measurement.
       const last = lastMeasured.current;
@@ -4840,6 +4810,30 @@ function bodyViews(
   });
 }
 
+/** Whether an item's body would draw what it already shows (see the contract on `ItemBodyProps`). */
+function sameItemBody(prev: Omit<ItemBodyProps, "onSelect">, next: Omit<ItemBodyProps, "onSelect">): boolean {
+  return (
+    // The nodes array is the content: `renderWorksheet` returns the same array for an
+    // unchanged question and a new one for any change, including renumbering.
+    itemBodyNodes(prev.item) === itemBodyNodes(next.item) &&
+    itemBodyId(prev.item) === itemBodyId(next.item) &&
+    prev.item.type === next.item.type &&
+    prev.language === next.language &&
+    prev.selected === next.selected &&
+    prev.aiMade === next.aiMade &&
+    prev.aiDoor === next.aiDoor &&
+    prev.ctxStamp === next.ctxStamp &&
+    // The rendered slice is content too: a repagination that moves the break inside a
+    // split item changes nothing else about it, so comparing by value here is what keeps
+    // the two halves showing the right nodes.
+    prev.range?.from === next.range?.from &&
+    prev.range?.to === next.range?.to &&
+    // Editable and read-only renders differ structurally, so ctx presence matters even
+    // though its identity does not.
+    (prev.ctx === undefined) === (next.ctx === undefined)
+  );
+}
+
 const ItemBody = memo(
   function ItemBody({ item, language, ctx: pageCtx, selected, aiMade, aiDoor, onSelect, range }: ItemBodyProps) {
     const questionId = item.type === "question" ? item.question.questionId : undefined;
@@ -4919,27 +4913,138 @@ const ItemBody = memo(
       </div>
     );
   },
-  (prev, next) =>
-    // The nodes array is the content: `renderWorksheet` returns the same array for an
-    // unchanged question and a new one for any change, including renumbering.
-    itemBodyNodes(prev.item) === itemBodyNodes(next.item) &&
-    itemBodyId(prev.item) === itemBodyId(next.item) &&
-    prev.item.type === next.item.type &&
-    prev.language === next.language &&
-    prev.selected === next.selected &&
-    prev.aiMade === next.aiMade &&
-    prev.aiDoor === next.aiDoor &&
-    prev.ctxStamp === next.ctxStamp &&
-    // The rendered slice is content too: a repagination that moves the break inside a
-    // split item changes nothing else about it, so comparing by value here is what keeps
-    // the two halves showing the right nodes.
-    prev.range?.from === next.range?.from &&
-    prev.range?.to === next.range?.to &&
-    // Editable and read-only renders differ structurally, so ctx presence matters even
-    // though its identity does not.
-    (prev.ctx === undefined) === (next.ctx === undefined),
+  sameItemBody,
 );
 
+/** What can be done to a flow item from its own box, by id. */
+interface FlowItemActions {
+  select: (id: string, type: RenderedItem["type"], event: React.MouseEvent) => void;
+  anchor: (id: string) => void;
+  insert: (id: string) => void;
+  dragStart: (id: string) => void;
+  dragEnd: () => void;
+  drop: (id: string, position: "before" | "after") => void;
+  setGap: (id: string, lines: number) => void;
+}
+
+type FlowItemAct = (act: (actions: FlowItemActions) => void) => void;
+
+/** `FlowItem`'s own props: everything its frame reads at render time, by value. */
+interface FlowItemFrame {
+  dragId?: string;
+  multiSelected: boolean;
+  dragCount: number;
+  runRole?: "head" | "tail";
+  runLength?: number;
+  isInsertAnchor: boolean;
+  /** Print preview shows exactly what prints, so it offers no gap and no insert handle. */
+  printPreview: boolean;
+  scale: number;
+  /** The between-question gap's width in blank lines, where it can be dragged (§ `GapAdjuster`). */
+  gapLines?: number;
+}
+const FLOW_ITEM_FRAME: ReadonlyArray<keyof FlowItemFrame> = [
+  "dragId",
+  "multiSelected",
+  "dragCount",
+  "runRole",
+  "runLength",
+  "isInsertAnchor",
+  "printPreview",
+  "scale",
+  "gapLines",
+];
+
+/**
+ * One item on the page: its body inside the frame that drags, drops and inserts.
+ *
+ * The frame is memoised with the body, not only the body (k-1131). A frame is a grip, two
+ * chevrons, a gap pill and an insert button, drawn once on the sheet and once in the probe:
+ * on a 170-question paper that was 4,000 components on every key, for one question typed in.
+ * `sameItemBody`'s contract holds here too, and a value the frame reads at render time must
+ * be in `FlowItemFrame`. Handlers are not values: they go through `act`, one function for the
+ * life of the page, which hands over the latest render's (§ `useLatestCallback`).
+ */
+const FlowItem = memo(
+  function FlowItem({
+    id,
+    act,
+    dragId,
+    multiSelected,
+    dragCount,
+    runRole,
+    runLength,
+    isInsertAnchor,
+    printPreview,
+    scale,
+    gapLines,
+    ...body
+  }: Omit<ItemBodyProps, "onSelect"> & FlowItemFrame & { id: string; act: FlowItemAct }) {
+    return (
+      <DraggableItem
+        id={id}
+        dragId={dragId}
+        multiSelected={multiSelected}
+        dragCount={dragCount}
+        runRole={runRole}
+        runLength={runLength}
+        isInsertAnchor={isInsertAnchor}
+        onAnchorHere={() => act((on) => on.anchor(id))}
+        /*
+         * The gap is offered only where inserting is possible at all: a read-only
+         * preview has no reorder handler, and in print preview the sheet must show
+         * exactly what prints (§print preview is the print rules) — so the
+         * affordance disappears rather than merely being unclickable.
+         */
+        onInsertHere={printPreview ? undefined : () => act((on) => on.insert(id))}
+        onDragStart={() => act((on) => on.dragStart(id))}
+        onDragEnd={() => act((on) => on.dragEnd())}
+        onDrop={(position) => act((on) => on.drop(id, position))}
+      >
+        {/*
+         * The between-question gap drags where it is, on any paper shape (§ GapAdjuster).
+         * Offered only in edit mode, like the insert affordance — print preview
+         * must show exactly what prints.
+         */}
+        {!printPreview && body.item.type === "question" && gapLines !== undefined && (
+          <GapAdjuster
+            gapLines={gapLines}
+            renderedLines={Math.max(
+              0,
+              body.item.question.nodes.findIndex((node) => node.kind !== "spacer"),
+            )}
+            scale={scale}
+            onCommit={(lines) => act((on) => on.setGap(id, lines))}
+          />
+        )}
+        <ItemBody {...body} onSelect={(event) => act((on) => on.select(id, body.item.type, event))} />
+      </DraggableItem>
+    );
+  },
+  (prev, next) =>
+    prev.id === next.id &&
+    prev.act === next.act &&
+    sameItemBody(prev, next) &&
+    FLOW_ITEM_FRAME.every((key) => prev[key] === next[key]),
+);
+
+/**
+ * `callback` as one function that never changes and always runs the latest render's.
+ *
+ * What a memoised child is given when it must not re-render for a new closure. Set after
+ * each commit, before the browser can deliver an event to what was drawn. For events only:
+ * never called while rendering.
+ */
+function useLatestCallback<A extends unknown[]>(callback: (...args: A) => void): (...args: A) => void {
+  const latest = useRef(callback);
+  useLayoutEffect(() => {
+    latest.current = callback;
+  });
+  return useCallback((...args: A) => latest.current(...args), []);
+}
+
+/** A sheet's header or footer, skipped while nothing it draws or is laid out by changed (k-1131). */
+const SheetBand = memo(HeaderFooterBand);
 
 interface Props {
   worksheet: Worksheet;
@@ -5478,6 +5583,16 @@ export function Preview({
    * threaded as a prop, since this component already subscribes.
    */
   const printPreview = useWorksheetStore((s) => s.printPreview);
+  /*
+   * `printPreview` once its rules are on the page. `EditorApp` puts the class on `<body>` in an
+   * effect, after this has rendered, and the class swaps the page-number chip for the number: a
+   * header or footer row can only be laid out for it on a render after that (§ `bandLayoutKey`).
+   */
+  const [printPreviewDrawn, setPrintPreviewDrawn] = useState(printPreview);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setPrintPreviewDrawn(printPreview));
+    return () => cancelAnimationFrame(frame);
+  }, [printPreview]);
   // Only for the multi-select pill's Translate: a read-only document offers none.
   const readOnly = useWorksheetStore((s) => s.readOnly);
 
@@ -5517,7 +5632,9 @@ export function Preview({
 
   // Page geometry comes from the same model the exporter reads, converted from
   // twips, so changing paper or margins moves the preview and the .docx together.
-  const setup = pageSetupOf(worksheet);
+  // One object while nothing in it changes, here and below: every sheet draws from it, and a
+  // sheet's layers compare what they are given by identity (k-1131).
+  const setup = useMemo(() => pageSetupOf({ pageSetup: worksheet.pageSetup }), [worksheet.pageSetup]);
   const dimensions = pageDimensions(setup);
   const pageWidthMm = twipsToMm(dimensions.width);
   const pageHeightMm = twipsToMm(dimensions.height);
@@ -5531,8 +5648,11 @@ export function Preview({
     (pageWidthMm - twipsToMm(setup.margins.left) - twipsToMm(setup.margins.right)) *
       MM_TO_PX,
   );
-  const header = headerFooterOf(worksheet.header, defaultHeader);
-  const footer = headerFooterOf(worksheet.footer, defaultFooter);
+  // A paper without a footer of its own is given a new one, with new ids, each time it is
+  // asked: every key press took every footer off the page and put another there.
+  const header = useMemo(() => headerFooterOf(worksheet.header, defaultHeader), [worksheet.header]);
+  const footer = useMemo(() => headerFooterOf(worksheet.footer, defaultFooter), [worksheet.footer]);
+  const totalMarks = worksheetMarks(worksheet);
 
   /*
    * Where the bands sit in the margin, and how much text column they cost — normally
@@ -6010,18 +6130,6 @@ export function Preview({
     `paper-region relative${focusRegion === region ? "" : " paper-region-idle"}`;
 
   /**
-   * Move the edit focus to a region.
-   *
-   * Selections are dropped on the way, because they address the region being left: a
-   * question stays selected when the teacher steps into the header, and Delete would then
-   * remove that question while every visible affordance pointed at the header.
-   */
-  const enterRegion = (region: "body" | "header" | "footer") => {
-    clearPageSelection();
-    setFocusRegion(region);
-  };
-
-  /**
    * Drop every page-level selection at once, so none can be left silently armed.
    *
    * A plain function, as `beginSweep` is: each press uses the current render's copy.
@@ -6044,6 +6152,19 @@ export function Preview({
     // Word: a click on blank paper means "I am done with that region".
     setFocusRegion("body");
   };
+
+  /**
+   * Move the edit focus to a region.
+   *
+   * Selections are dropped on the way, because they address the region being left: a
+   * question stays selected when the teacher steps into the header, and Delete would then
+   * remove that question while every visible affordance pointed at the header.
+   */
+  const enterRegion = (region: "body" | "header" | "footer") => {
+    clearPageSelection();
+    setFocusRegion(region);
+  };
+  const wakeRegion = useLatestCallback(enterRegion);
 
   /**
    * Select a teacher's page break from its marker (k-0818). Everything else drops first, so
@@ -7206,6 +7327,91 @@ export function Preview({
     // Re-fit when the paper size or orientation changes, not just on resize.
   }, [pageWidthMm]);
 
+  const itemActions: FlowItemActions = {
+    select: (id, type, event) => {
+      // The tail click of a cell sweep (its press and release straddle two cells, so the
+      // click fires here, on their ancestor) — not a selection of this element. Read, not
+      // consumed: the paper's own click handler owns resetting the flag.
+      if (sweptRef.current) return;
+      if (type === "layout") {
+        event.stopPropagation();
+        // A click inside its open text (a source's words) is the editor's (k-0484).
+        if (editorClick(event)) return;
+        setSelectedLayoutId(id);
+        setSelectedElement(undefined);
+        setSelectedBlockId(undefined);
+        // The mirror of the question branch clearing `selectedLayoutId`: the
+        // sidebar prefers a question when both selections are somehow set, so
+        // a stale question kept its panel over the stimulus just clicked.
+        onSelectQuestion?.(undefined);
+        // Selecting a layout element points the rail at it, exactly as
+        // selecting a question does. Without this the rail could not see this
+        // selection at all — it is local to the preview — and silently
+        // appended instead.
+        setInsertAnchor(id);
+        return;
+      }
+      /*
+       * A click inside the open text box — the caret moved to a word, a word
+       * double-clicked, a drag-select released past the box — is the editor's,
+       * not a click on the question (k-0484): handled here, it dropped the text
+       * selection and the format bar with it while the caret was still in the box.
+       */
+      if (editorClick(event)) return;
+      selfSelected.current = true;
+      onSelectQuestion?.(id);
+      setSelectedLayoutId(undefined);
+      /*
+       * The question's own body is a coarser selection than anything inside
+       * it, so landing here drops the finer ones — the mirror of the layout
+       * branch above.
+       *
+       * This handler cannot be reached by a click on a child: every finer
+       * selection path (`InlineEditable`, `ResizableBlock`, the cell's own
+       * text) calls `stopPropagation` precisely because selecting the
+       * question is this wrapper's job. The open editor is the exception, and
+       * `editorClick` above turns it away. So a click that arrives here landed
+       * on the question and nothing else — the gap between two parts, the
+       * padding beside a stem — and leaving the old selection set meant a
+       * teacher could only deselect a component by clicking another one or
+       * leaving the question entirely. The component stayed ringed, the
+       * sidebar stayed on it, and Delete stayed armed for it.
+       *
+       * A table cell is the one exception: it activates in *capture*
+       * (§`onClickCapture`), on the way down, so a click on the cell's
+       * padding sets the cell and then arrives here. Clearing it would undo
+       * the selection this very click just made.
+       */
+      if ((event.target as HTMLElement).closest("[data-table-cell]")) return;
+      setSelectedElement(undefined);
+      setSelectedBlockId(undefined);
+      setActiveCell(undefined);
+    },
+    anchor: (id) => setInsertAnchor(id),
+    insert: (id) => requestInsertMenu(id),
+    dragStart: (id) => setDragId(id),
+    dragEnd: () => setDragId(undefined),
+    drop: (id, position) => {
+      if (dragId) {
+        // Ordered by the flow, not by the set: `moveRunInFlow` re-reads
+        // document order anyway, but passing the set directly would make the
+        // no-op guard below depend on iteration order.
+        const run = multiIds.has(dragId) ? [...multiIds] : undefined;
+        // Dropping a run onto one of its own members would be a move relative
+        // to itself; the store guards this too, but stopping here avoids an
+        // undo entry that changes nothing.
+        if (run && onReorderMany && !run.includes(id)) {
+          onReorderMany(run, id, position);
+        } else if (!run || !run.includes(id)) {
+          onReorder?.(dragId, id, position);
+        }
+      }
+      setDragId(undefined);
+    },
+    setGap: (id, lines) => updateQuestion(id, { gapBefore: lines }),
+  };
+  const actOnItem = useLatestCallback((act: (actions: FlowItemActions) => void) => act(itemActions));
+
   // The printed flow, flattened into the blocks the paginator packs onto sheets.
   // Everything that occupies vertical space on the page is one entry here — the
   // masthead, the instructions, each section heading, and each question or layout
@@ -7227,7 +7433,7 @@ export function Preview({
             bands={mastheadBands}
             kind="masthead"
             language={language}
-            totalMarks={worksheetMarks(worksheet)}
+            totalMarks={totalMarks}
             onMove={bandEditing.onMove}
             onEditField={bandEditing.onEditField}
             onRemoveField={bandEditing.onRemoveField}
@@ -7349,102 +7555,32 @@ export function Preview({
       // Built per rendered slice, so a block the paginator broke can draw its head on one
       // sheet and its tail on the next through the identical path. `undefined` — the
       // ordinary case — renders every node, exactly as before.
-      const bodyFor = (range?: { from: number; to: number }) => (
-        <ItemBody
-          item={item}
-          range={range}
-          language={language}
-          // The provisional question is a picture of the drop, not something to edit.
-          ctx={id === provisionalId || ghosts?.ids.has(id) ? undefined : ctx}
-          ctxStamp={ctxStamp}
-          selected={
-            item.type === "layout"
-              ? selectedLayoutId === id
-              : selectedQuestionId === id
-          }
-          aiMade={item.type === "question" && aiMadeIds?.has(id) === true}
-          aiDoor={typing && OWN_KEY_AI_ENABLED && item.type === "question"}
-          onSelect={
-            item.type === "layout"
-              ? (event) => {
-                  // The tail click of a cell sweep (its press and release straddle
-                  // two cells, so the click fires here, on their ancestor) — not a
-                  // selection of this element. Read, not consumed: the paper's own
-                  // click handler owns resetting the flag.
-                  if (sweptRef.current) return;
-                  event.stopPropagation();
-                  // A click inside its open text (a source's words) is the editor's (k-0484).
-                  if (editorClick(event)) return;
-                  setSelectedLayoutId(id);
-                  setSelectedElement(undefined);
-                  setSelectedBlockId(undefined);
-                  // The mirror of the question branch clearing `selectedLayoutId`: the
-                  // sidebar prefers a question when both selections are somehow set, so
-                  // a stale question kept its panel over the stimulus just clicked.
-                  onSelectQuestion?.(undefined);
-                  // Selecting a layout element points the rail at it, exactly as
-                  // selecting a question does. Without this the rail could not see this
-                  // selection at all — it is local to the preview — and silently
-                  // appended instead.
-                  setInsertAnchor(id);
-                }
-              : (event) => {
-                  // The tail click of a cell sweep, fired on the cells' common
-                  // ancestor — not a click on the question's body. Read, not
-                  // consumed: the paper's click handler owns resetting the flag.
-                  if (sweptRef.current) return;
-                  /*
-                   * A click inside the open text box — the caret moved to a word, a word
-                   * double-clicked, a drag-select released past the box — is the editor's,
-                   * not a click on the question (k-0484): handled here, it dropped the text
-                   * selection and the format bar with it while the caret was still in the box.
-                   */
-                  if (editorClick(event)) return;
-                  selfSelected.current = true;
-                  onSelectQuestion?.(id);
-                  setSelectedLayoutId(undefined);
-                  /*
-                   * The question's own body is a coarser selection than anything inside
-                   * it, so landing here drops the finer ones — the mirror of the layout
-                   * branch above.
-                   *
-                   * This handler cannot be reached by a click on a child: every finer
-                   * selection path (`InlineEditable`, `ResizableBlock`, the cell's own
-                   * text) calls `stopPropagation` precisely because selecting the
-                   * question is this wrapper's job. The open editor is the exception, and
-                   * `editorClick` above turns it away. So a click that arrives here landed
-                   * on the question and nothing else — the gap between two parts, the
-                   * padding beside a stem — and leaving the old selection set meant a
-                   * teacher could only deselect a component by clicking another one or
-                   * leaving the question entirely. The component stayed ringed, the
-                   * sidebar stayed on it, and Delete stayed armed for it.
-                   *
-                   * A table cell is the one exception: it activates in *capture*
-                   * (§`onClickCapture`), on the way down, so a click on the cell's
-                   * padding sets the cell and then arrives here. Clearing it would undo
-                   * the selection this very click just made.
-                   */
-                  if ((event.target as HTMLElement).closest("[data-table-cell]")) return;
-                  setSelectedElement(undefined);
-                  setSelectedBlockId(undefined);
-                  setActiveCell(undefined);
-                }
-          }
-        />
-      );
+      const bodyOf = (range?: { from: number; to: number }) => ({
+        item,
+        range,
+        language,
+        // The provisional question is a picture of the drop, not something to edit.
+        ctx: id === provisionalId || ghosts?.ids.has(id) ? undefined : ctx,
+        ctxStamp,
+        selected: item.type === "layout" ? selectedLayoutId === id : selectedQuestionId === id,
+        aiMade: item.type === "question" && aiMadeIds?.has(id) === true,
+        aiDoor: typing && OWN_KEY_AI_ENABLED && item.type === "question",
+      });
 
       // The chrome around the body is the same whichever slice is inside it, so it is
       // built from the body rather than around one fixed copy of it.
-      const wrap = (body: React.ReactNode) =>
-        id === dragProvisionalId ? (
-          <ProvisionalItem id={id}>{body}</ProvisionalItem>
-        ) : ghosts?.ids.has(id) ? (
-          ghosts.frame(id, body)
-        ) : !onReorder ? (
-          body
-        ) : (
-          <DraggableItem
+      const draw = (range?: { from: number; to: number }) => {
+        const bare = () => (
+          <ItemBody {...bodyOf(range)} onSelect={(event) => actOnItem((on) => on.select(id, item.type, event))} />
+        );
+        if (id === dragProvisionalId) return <ProvisionalItem id={id}>{bare()}</ProvisionalItem>;
+        if (ghosts?.ids.has(id)) return ghosts.frame(id, bare());
+        if (!onReorder) return bare();
+        return (
+          <FlowItem
+            {...bodyOf(range)}
             id={id}
+            act={actOnItem}
             dragId={dragId}
             multiSelected={multiIds.has(id)}
             /*
@@ -7458,62 +7594,15 @@ export function Preview({
              * how a user means "just this one", and it leaves the group intact.
              */
             dragCount={multiIds.has(id) ? multiIds.size : 1}
-            runRole={
-              runHeadOf.has(id) ? "head" : runTails.has(id) ? "tail" : undefined
-            }
+            runRole={runHeadOf.has(id) ? "head" : runTails.has(id) ? "tail" : undefined}
             runLength={runHeadOf.get(id)}
             isInsertAnchor={insertAnchorId === id}
-            onAnchorHere={() => setInsertAnchor(id)}
-            /*
-             * The gap is offered only where inserting is possible at all: a read-only
-             * preview has no reorder handler, and in print preview the sheet must show
-             * exactly what prints (§print preview is the print rules) — so the
-             * affordance disappears rather than merely being unclickable.
-             */
-            onInsertHere={
-              printPreview ? undefined : () => requestInsertMenu(id)
-            }
-            onDragStart={() => setDragId(id)}
-            onDragEnd={() => setDragId(undefined)}
-            onDrop={(position) => {
-              if (dragId) {
-                // Ordered by the flow, not by the set: `moveRunInFlow` re-reads
-                // document order anyway, but passing the set directly would make the
-                // no-op guard below depend on iteration order.
-                const run = multiIds.has(dragId) ? [...multiIds] : undefined;
-                // Dropping a run onto one of its own members would be a move relative
-                // to itself; the store guards this too, but stopping here avoids an
-                // undo entry that changes nothing.
-                if (run && onReorderMany && !run.includes(id)) {
-                  onReorderMany(run, id, position);
-                } else if (!run || !run.includes(id)) {
-                  onReorder(dragId, id, position);
-                }
-              }
-              setDragId(undefined);
-            }}
-          >
-            {/*
-             * The between-question gap drags where it is, on any paper shape (§ GapAdjuster).
-             * Offered only in edit mode, like the insert affordance — print preview
-             * must show exactly what prints.
-             */}
-            {!printPreview &&
-              item.type === "question" &&
-              item.question.adjustableGap !== undefined && (
-                <GapAdjuster
-                  gapLines={item.question.adjustableGap}
-                  renderedLines={Math.max(
-                    0,
-                    item.question.nodes.findIndex((node) => node.kind !== "spacer"),
-                  )}
-                  scale={scale}
-                  onCommit={(lines) => updateQuestion(id, { gapBefore: lines })}
-                />
-              )}
-            {body}
-          </DraggableItem>
+            printPreview={printPreview}
+            scale={scale}
+            gapLines={item.type === "question" ? item.question.adjustableGap : undefined}
+          />
         );
+      };
 
       // The teacher's "Start on a new page" (§ `sheetOpeners`): this item opens a sheet. It is
       // content, so unlike a manual break it is placed on the sheet it opens and owns no
@@ -7542,8 +7631,8 @@ export function Preview({
         keepsWithNext: !isManualBreak && !fillsPage && keepsWithNext(itemBodyNodes(item)),
         // A question's words keep with their writing room (k-0977, § `keepRooms`).
         ...(item.type === "question" ? roomsOf(itemBodyNodes(item)) : {}),
-        node: wrap(bodyFor()),
-        slice: (range) => wrap(bodyFor(range)),
+        node: draw(),
+        slice: (range) => draw(range),
       });
     }
   }
@@ -7904,6 +7993,16 @@ export function Preview({
    * sheet (preview "3" beside docx "4" on the same physical sheet).
    */
   const pageNumberOffset = rendered.cover ? 1 : 0;
+  // Kept while the count holds: a context's new value makes React search everything under it
+  // for readers, which on every sheet and the probe is the whole paper (k-1131).
+  const sheetNumbers = useMemo(
+    () =>
+      Array.from({ length: Math.max(1, pages.length) }, (_, index) => ({
+        number: index + 1 + pageNumberOffset,
+        count: pages.length + pageNumberOffset,
+      })),
+    [pages.length, pageNumberOffset],
+  );
 
   // The watermark's per-page switches and Move or resize: editing chrome, on a page being
   // edited only. While a drag is under way `watermarkDraft` is what every sheet draws, and
@@ -7964,6 +8063,16 @@ export function Preview({
       ...answerColourStyle(worksheet),
     };
   };
+
+  // Everything that moves a header or footer row's text from outside its markup (§ `SheetBand`).
+  const bandLayoutKey = [
+    JSON.stringify([setup, worksheet.fonts, worksheet.baseFontSize]),
+    scale,
+    printPreview,
+    printPreviewDrawn,
+    focusRegion,
+    typeof window === "undefined" ? 1 : window.devicePixelRatio,
+  ].join("|");
 
   /**
    * Where a band sits in the margin, matching the `w:header`/`w:footer` offset.
@@ -8233,14 +8342,15 @@ export function Preview({
                 className={regionClass("header")}
                 style={bandBoxStyle("header")}
               >
-                <HeaderFooterBand
+                <SheetBand
+                  layoutKey={bandLayoutKey}
                   value={header}
                   language={language}
                   edge="header"
                   pageNumber={pageIndex + 1 + pageNumberOffset}
                   firstOfSection={pageIndex === 0}
                   pageCount={pages.length + pageNumberOffset}
-                  totalMarks={worksheetMarks(worksheet)}
+                  totalMarks={totalMarks}
                   // Editing handlers are withheld while the region is idle, so the band
                   // renders exactly as it prints — no zone outlines, no ✕, no "+ Row".
                   // Hiding that chrome with CSS alone would leave it in the tab order and
@@ -8255,7 +8365,8 @@ export function Preview({
                 {focusRegion !== "header" && (
                   <RegionWake
                     label={m.editHeader}
-                    onWake={() => enterRegion("header")}
+                    region="header"
+                    onWake={wakeRegion}
                   />
                 )}
               </div>
@@ -8274,13 +8385,12 @@ export function Preview({
                   <RegionWake
                     single
                     label={m.backToBody}
-                    onWake={() => enterRegion("body")}
+                    region="body"
+                    onWake={wakeRegion}
                   />
                 )}
                 {/* The sheet's page, for a title-block page number (`SheetPageContext`). */}
-                <SheetPageContext.Provider
-                  value={{ number: pageIndex + 1 + pageNumberOffset, count: pages.length + pageNumberOffset }}
-                >
+                <SheetPageContext.Provider value={sheetNumbers[pageIndex]}>
                 {pageBlocks.length === 0 && openedBy[pageIndex] ? (
                   // A page the teacher added that nothing has landed on yet. Rendered
                   // as an affordance rather than as bare paper, because a truly blank
@@ -8355,14 +8465,15 @@ export function Preview({
                 className={regionClass("footer")}
                 style={bandBoxStyle("footer")}
               >
-                <HeaderFooterBand
+                <SheetBand
+                  layoutKey={bandLayoutKey}
                   value={footer}
                   language={language}
                   edge="footer"
                   pageNumber={pageIndex + 1 + pageNumberOffset}
                   firstOfSection={pageIndex === 0}
                   pageCount={pages.length + pageNumberOffset}
-                  totalMarks={worksheetMarks(worksheet)}
+                  totalMarks={totalMarks}
                   editing={
                     focusRegion === "footer" ? withSelection(footerEditing) : undefined
                   }
@@ -8371,7 +8482,8 @@ export function Preview({
                 {focusRegion !== "footer" && (
                   <RegionWake
                     label={m.editFooter}
-                    onWake={() => enterRegion("footer")}
+                    region="footer"
+                    onWake={wakeRegion}
                   />
                 )}
               </div>
@@ -8420,7 +8532,7 @@ export function Preview({
         }}
       >
         {/* Measured as the first body sheet, where the masthead prints. */}
-        <SheetPageContext.Provider value={{ number: 1 + pageNumberOffset, count: pages.length + pageNumberOffset }}>
+        <SheetPageContext.Provider value={sheetNumbers[0]}>
         <div ref={probeRef}>
           {blocks.map((block) => (
             <div key={block.key} data-block-key={block.key}>

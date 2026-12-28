@@ -67,6 +67,39 @@ describe('per-question render cache', () => {
     expect(rebuilt.map((question) => question.questionId)).toEqual([target.id]);
   });
 
+  it('keeps a heading’s nodes while a question is typed in, and rebuilds them when it changes', () => {
+    // The page redraws an item whose nodes are a new array: every heading and answer space
+    // was one, on every key (k-1131).
+    const worksheet = buildAcceptanceWorksheet();
+    const layouts = (of: Worksheet) =>
+      renderWorksheet(of, mode).items.flatMap((item) => (item.type === 'layout' ? [item.layout] : []));
+    const before = layouts(worksheet);
+    expect(before.length).toBeGreaterThan(1);
+    const rebuilt = (of: Worksheet) =>
+      layouts(of).filter((layout, index) => layout.nodes !== before[index].nodes).map((layout) => layout.elementId);
+    expect(rebuilt(editQuestion(worksheet, worksheet.questions[2].id))).toEqual([]);
+
+    const heading = worksheet.layout.find((element) => element.kind === 'section')!;
+    const retyped = applyEditTarget(worksheet, { kind: 'layoutText', elementId: heading.id }, bi('Typed', '已輸入'));
+    expect(rebuilt(retyped)).toEqual([heading.id]);
+  });
+
+  it('rebuilds a heading that prints its section’s marks when they change', () => {
+    const worksheet = buildAcceptanceWorksheet();
+    const marked: Worksheet = {
+      ...worksheet,
+      layout: worksheet.layout.map((element) => (element.kind === 'section' ? { ...element, showMarks: true } : element)),
+    };
+    const headings = (of: Worksheet) =>
+      JSON.stringify(renderWorksheet(of, mode).items.flatMap((item) => (item.type === 'layout' ? [item.layout.nodes] : [])));
+    const before = headings(marked);
+    // The heading objects are the same two; only the questions under them went.
+    const emptied: Worksheet = { ...marked, questions: [], flow: marked.flow.filter((item) => item.type === 'layout') };
+    expect(before).toMatch(/\([1-9]\d* marks?\)/);
+    expect(headings(emptied)).not.toBe(before);
+    expect(headings(emptied)).toContain('(0 marks)');
+  });
+
   it('produces identical output from a warm cache', () => {
     const worksheet = buildAcceptanceWorksheet();
     const cold = renderWorksheet(worksheet, mode);
