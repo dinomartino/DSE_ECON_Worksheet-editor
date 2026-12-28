@@ -25,7 +25,6 @@ import { drqShown, type DrqChatDraft, type DrqVersion } from '../chat/chatTypes'
 import { useCreditsAbout } from '../chat/ComposerFrame';
 import { drqAcceptable } from '../chat/drqChat';
 import { DRQ_CHAT_MESSAGES } from '../chat/drq.messages';
-import { Chip } from '../parts';
 import { DrqNotes, kindWords, mainButton, originWords, say, smallButton, type DrqWords, useReadingSide } from './drqParts';
 import { DrqPlanEditor, planWritable } from './DrqPlanEditor';
 import { changeable, drqPlace, putIn, waitsForPaper } from './drqPaper';
@@ -66,6 +65,11 @@ function useCost(job: Parameters<typeof useCreditsAbout>[0]): string | undefined
   return credits === null ? undefined : formatCredits(credits, lang);
 }
 
+/** The past-paper card's frame and its one line over the paper (`PastPaperTab`, k-1148); in the chat it stands off the reply above. */
+const frame = (desk: boolean) => `shrink-0 rounded-lg border border-line bg-surface p-2 ${desk ? 'sm:p-3' : 'mt-2'}`;
+const BAR = 'mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1 text-[11.5px] text-ink-subtle';
+const NAME = 'text-[12.5px] font-medium text-ink';
+
 /** A DRQ of the ✦ Write chat (k-1029): its plan while nothing is written, then the DRQ. */
 export function DrqCard(props: DrqCardProps) {
   const shown = drqShown(props.drq);
@@ -73,7 +77,7 @@ export function DrqCard(props: DrqCardProps) {
 }
 
 /** The plan alone: every line editable, what the writing costs, and nothing written until Write is pressed. */
-function DrqPlanCard({ drq, language, busy, desk }: DrqCardProps) {
+function DrqPlanCard({ drq, worksheet, language, busy, desk }: DrqCardProps) {
   const m = useMessages(DRQ_CHAT_MESSAGES);
   const store = (desk?.store ?? usePaperChat).getState();
   const chars = newsChars(drq);
@@ -83,19 +87,17 @@ function DrqPlanCard({ drq, language, busy, desk }: DrqCardProps) {
   const gone = drq.state === 'rejected';
   const side = useReadingSide(drq.sides);
   return (
-    <article className="mt-2 shrink-0 overflow-hidden rounded-xl border border-line bg-surface" data-drq-plan={drq.no} data-state={drq.state} data-print-hide>
-      <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2 text-[12px]">
-        <span className="font-semibold text-ink">{m.planHead(drq.no)}</span>
-        <span className="flex-1" />
-        {gone && <Chip tone="idle">{m.discarded}</Chip>}
-        <span className="w-full text-[13px] font-medium text-ink" data-drq-theme>
+    <article className={frame(desk !== undefined)} data-drq-plan={drq.no} data-state={drq.state} data-print-hide>
+      <header className={BAR}>
+        <span className={NAME}>{m.planHead(drq.no)}</span>
+        <span className="text-ink-muted" data-drq-theme>
           {say(drq.plan.theme, side)}
         </span>
-        {!gone && <span className="w-full text-ink-muted">{m.planNote}</span>}
+        {gone ? <span>· {m.discarded}</span> : <span className="w-full">{m.planNote}</span>}
       </header>
       {!gone && <NewsFacts drq={drq} m={m} />}
-      {!gone && <DrqPlanEditor plan={drq.plan} sides={drq.sides} language={language} marks={drq.marks} news={chars > 0} disabled={busy} onChange={(plan) => store.setDrqPlan(drq.id, plan)} />}
-      <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-3 py-2">
+      {!gone && <DrqPlanEditor plan={drq.plan} fonts={worksheet.fonts} sides={drq.sides} language={language} marks={drq.marks} news={chars > 0} disabled={busy} onChange={(plan) => store.setDrqPlan(drq.id, plan)} />}
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 px-1 pt-2">
         {gone ? (
           <button type="button" className={smallButton} onClick={() => store.setDraftState(drq.id, 'open')} data-drq-bring-back>
             {m.bringBack}
@@ -139,7 +141,7 @@ type Tab = (typeof TABS)[number];
 
 /**
  * The DRQ as written: every note above the tabs whichever is open, the question as it will print,
- * its marking scheme, and Sources & facts; Accept (one ⌘Z, AI-made), Reject, Try again, Change,
+ * its marking scheme, and Sources & facts; under the paper, Accept (one ⌘Z, AI-made), Reject, Try again, Change,
  * and its plan, edited and written again as a new version.
  */
 function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly, onJump, onChange, desk }: DrqCardProps & { shown: DrqVersion }) {
@@ -230,29 +232,25 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
     </button>
   );
   return (
-    <article className="mt-2 shrink-0 overflow-hidden rounded-xl border border-line bg-surface" data-drq-draft={drq.no} data-state={drq.state} data-print-hide>
-      <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2 text-[12px]">
-        <span className="font-semibold text-ink">{m.cardHead(drq.no)}</span>
-        {number && (
-          <span className="text-accent-ink" data-drq-number>
-            {drq.state === 'added' ? m.inPaper(number) : m.wouldBe(number)}
-          </span>
-        )}
-        <span className="tabular-nums text-ink-muted" data-drq-marks={item.marks}>
-          {m.marks(item.marks ?? 0)}
-        </span>
+    <article className={frame(desk !== undefined)} data-drq-draft={drq.no} data-state={drq.state} data-print-hide>
+      <header className={BAR}>
+        <span className={NAME}>{m.cardHead(drq.no)}</span>
+        {number && <span data-drq-number>{drq.state === 'added' ? m.inPaper(number) : m.wouldBe(number)}</span>}
+        {drq.state === 'rejected' && <span>{m.rejected}</span>}
         <span className="flex-1" />
         {versions > 1 && (
-          <span className="inline-flex items-center gap-0.5 text-ink-subtle" data-drq-version={drq.at + 1}>
+          <span className="inline-flex items-center gap-0.5" data-drq-version={drq.at + 1}>
             {canChange && step(-1, m.older, '‹')}
             {m.versionOf(drq.at + 1, versions)}
             {canChange && step(1, m.newer, '›')}
           </span>
         )}
-        {waits ? <Chip tone="look">{m.notInChip}</Chip> : drq.state === 'added' && place ? <Chip tone="ok">✓</Chip> : drq.state === 'rejected' ? <Chip tone="idle">{m.rejected}</Chip> : null}
+        <span className="tabular-nums" data-drq-marks={item.marks}>
+          {m.marks(item.marks ?? 0)}
+        </span>
       </header>
       {shown.notes.length > 0 && drq.state !== 'rejected' && (
-        <div className="border-b border-line">
+        <div className="mb-1.5 px-1">
           <DrqNotes notes={shown.notes} head={m.notesHead} />
           {canChange && shown.notes.some((n) => n.code === 'notCompared') && <CompareAgain onCompare={(text, glossary) => store.compareDrq(drq.id, text, glossary)} busy={busy} m={m} />}
         </div>
@@ -262,7 +260,7 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
           <div
             role="tablist"
             aria-label={m.tabs}
-            className="flex gap-1 border-b border-line px-2 py-1"
+            className="mb-1.5 flex flex-wrap gap-x-3.5 px-1"
             onKeyDown={(e) => {
               const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
               if (!by) return;
@@ -282,7 +280,7 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
                 aria-controls={`${id}-panel`}
                 tabIndex={tab === t ? 0 : -1}
                 onClick={() => setTab(t)}
-                className={`cursor-pointer rounded-md px-2 py-1 text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${tab === t ? 'bg-accent-soft font-semibold text-accent-ink' : 'text-ink-muted hover:bg-surface-hover hover:text-ink'}`}
+                className={`cursor-pointer rounded py-0.5 text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${tab === t ? 'font-medium text-ink underline underline-offset-4' : 'text-ink-muted hover:text-ink'}`}
                 data-drq-tab={t}
               >
                 {words[t]}
@@ -296,30 +294,23 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
                 <SourcesAndFacts draft={shown.draft} side={side} m={m} />
               </>
             ) : (
-              <div className="bg-white px-2 pt-1" data-drq-sheet={tab}>
-                <PastPaperSheet item={item} doc={worksheet} language={language} compact scheme={tab === 'scheme'} eager />
+              <div data-drq-sheet={tab}>
+                <PastPaperSheet item={item} doc={worksheet} language={language} compact={!desk} scheme={tab === 'scheme'} eager />
               </div>
             )}
           </div>
         </>
       )}
-      <div className="flex flex-col gap-1.5 border-t border-line px-3 py-2 text-[12px] leading-snug text-ink-muted">
-        <p data-drq-examples={labels.length}>{labels.length ? m.examples(labels.join(m.listSep)) : m.examplesNone}</p>
-        <p className="text-ink-subtle">{m.aiMade}</p>
+      <div className="flex flex-col gap-1.5 px-1 pt-2 text-[12px] leading-snug text-ink-muted">
         {drq.state === 'added' && !place && <p data-drq-left-paper>{m.leftPaper}</p>}
         {place && !onPaper && <p data-drq-by-hand>{m.byHand(number ?? '')}</p>}
-        {canChange && (
-          <p className="text-ink" data-drq-change-help>
-            {changeCost === undefined ? m.changeHelp(eg) : m.changeHelpCost(eg, changeCost)}
-          </p>
-        )}
         {waits && onPaper && (
           <p className="font-medium text-warn-ink" data-drq-not-in>
             {m.notInYet(number ?? '')}
             {lost && lost.length > 0 && <span data-drq-lost={lost.length}> {m.putInLost(lost.map((w) => placeName(w, m)).join(m.listSep))}</span>}
           </p>
         )}
-        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
           {drq.state === 'rejected' ? (
             <button type="button" className={smallButton} onClick={() => store.setDraftState(drq.id, 'open')} data-drq-bring-back>
               {m.bringBack}
@@ -329,13 +320,13 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
               <>
                 {waits && onPaper && (
                   <button type="button" className={mainButton} title={m.putInTitle} disabled={readOnly || busy || !lost} onClick={() => !putDrqIn(drq.id) && notify({ id: 'drq-not-in', tone: 'info', body: readOnly ? m.readOnly : m.putInFailed })} data-drq-put-in>
-                    ✓ {m.putIn(number ?? '')}
+                    {m.putIn(number ?? '')}
                   </button>
                 )}
                 {undo}
                 {onPaper && change}
                 <button type="button" className={smallButton} onClick={() => onJump(drq.id)} data-drq-jump>
-                  → {m.show}
+                  {m.show}
                 </button>
               </>
             ) : (
@@ -347,7 +338,7 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
             <>
               {!desk && (
                 <button type="button" className={mainButton} title={m.acceptTitle} disabled={readOnly || busy} onClick={accept} data-drq-accept>
-                  ✓ {parts.length > 0 ? w.acceptWhole : m.accept}
+                  {parts.length > 0 ? w.acceptWhole : m.accept}
                 </button>
               )}
               {worksheet.kind !== 'bank' && (
@@ -356,7 +347,7 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
                 </button>
               )}
               <button type="button" className={smallButton} disabled={busy} onClick={() => store.setDraftState(drq.id, 'rejected')} data-drq-reject>
-                ✕ {m.reject}
+                {m.reject}
               </button>
               <button type="button" className={smallButton} disabled={busy} title={m.tryAgainTitle} onClick={() => void store.tryAgainDrq(drq.id)} data-drq-again>
                 {cost === undefined ? m.tryAgain : m.tryAgainCost(cost)}
@@ -368,7 +359,7 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
               </button>
               {!desk && (
                 <button type="button" className={smallButton} onClick={() => onJump(drq.id)} data-drq-jump>
-                  → {m.show}
+                  {m.show}
                 </button>
               )}
             </>
@@ -377,16 +368,25 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
         {!desk && live && !readOnly && (
           <PartsToTake parts={parts} taken={taken} question={question} held={held} onTaken={setTicked} className="mt-1">
             <button type="button" className={`${mainButton} self-start`} title={w.acceptTitle} disabled={busy} onClick={acceptParts} data-drq-accept-parts>
-              ✓ {w.accept(list(lettersOfKeys(parts, taken)))}
+              {w.accept(list(lettersOfKeys(parts, taken)))}
             </button>
           </PartsToTake>
         )}
       </div>
       {desk && live && <DeskRow desk={desk} busy={busy} m={m} parts={parts} question={question} />}
+      <div className="flex flex-col gap-1 px-1 pt-2 text-[11.5px] leading-snug text-ink-subtle">
+        <p data-drq-examples={labels.length}>{labels.length ? m.examples(labels.join(m.listSep)) : m.examplesNone}</p>
+        <p>{m.aiMade}</p>
+        {canChange && (
+          <p data-drq-change-help>
+            {changeCost === undefined ? m.changeHelp(eg) : m.changeHelpCost(eg, changeCost)}
+          </p>
+        )}
+      </div>
       {live && planOpen && (
-        <div className="border-t border-line">
-          <DrqPlanEditor plan={drq.plan} sides={drq.sides} language={language} marks={drq.marks} news={chars > 0} disabled={busy} onChange={(plan) => store.setDrqPlan(drq.id, plan)} />
-          <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2">
+        <div className="pt-3">
+          <DrqPlanEditor plan={drq.plan} fonts={worksheet.fonts} sides={drq.sides} language={language} marks={drq.marks} news={chars > 0} disabled={busy} onChange={(plan) => store.setDrqPlan(drq.id, plan)} />
+          <div className="flex flex-wrap items-center gap-2 px-1 pt-2">
             <button type="button" className={mainButton} disabled={busy || !planWritable(drq.plan, drq.sides, chars > 0)} onClick={() => void store.writeDrq(drq.id)} data-drq-write>
               {cost === undefined ? m.writeAgain : m.writeAgainCost(cost)}
             </button>
@@ -405,10 +405,10 @@ function DeskRow({ desk, busy, m, parts, question }: { desk: DrqDesk; busy: bool
   const list = useLetters();
   const [taken, setTaken] = useState<readonly string[]>([]);
   return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2 text-[12.5px]" data-drq-desk>
+    <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-1 pt-1.5 text-[12.5px]" data-drq-desk>
       {desk.show ? (
         <>
-          <Chip tone="ok">✓ {m.inBank}</Chip>
+          <span className="text-[12px] text-ink-subtle">{m.inBank}</span>
           <button type="button" className={smallButton} onClick={desk.show} data-drq-show-bank>
             {m.showInBank}
           </button>
@@ -442,7 +442,7 @@ function DeskRow({ desk, busy, m, parts, question }: { desk: DrqDesk; busy: bool
 function NewsFacts({ drq, m }: { drq: DrqChatDraft; m: DrqWords }) {
   if (!drq.news?.length) return null;
   return (
-    <details className="border-b border-line px-3 py-2 text-[12px] leading-snug" data-drq-news={drq.news.length}>
+    <details className="mb-1.5 px-1 text-[12px] leading-snug" data-drq-news={drq.news.length}>
       <summary className="cursor-pointer rounded text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{m.newsFacts(drq.news.length)}</summary>
       <ul className="mt-1.5 flex flex-col gap-1">
         {drq.news.map((f, i) => (
@@ -460,7 +460,7 @@ function CompareAgain({ onCompare, busy, m }: { onCompare: (text: string, glossa
   const [text, setText] = useState('');
   const glossary = useGlossary();
   return (
-    <div className="flex flex-col gap-1.5 border-t border-line px-3 py-2.5 text-[12px] leading-snug" data-drq-compare>
+    <div className="flex flex-col gap-1.5 pt-2 text-[12px] leading-snug" data-drq-compare>
       <p className="text-ink">{m.compareBody}</p>
       <textarea rows={3} value={text} aria-label={m.compareLabel} placeholder={m.compareLabel} onChange={(e) => setText(e.target.value)} className="scroll-slim w-full resize-y rounded-md border border-line bg-surface px-2.5 py-1.5 text-ink outline-none placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25" />
       <button type="button" className={`${smallButton} self-start`} disabled={busy || !text.trim()} onClick={() => onCompare(text, glossary)} data-drq-compare-go>
@@ -484,29 +484,24 @@ function SourcesAndFacts({ draft, side, m }: { draft: DrqDraft; side: Side; m: D
   const fact = (id: string) => {
     const f = facts.get(id);
     return (
-      <li key={id} className="flex items-start gap-1.5" data-drq-fact={id}>
-        <span className="min-w-0 flex-1 break-words text-ink">
-          <span className="text-ink-subtle">{id}</span> {f ? say(f.text, side) : m.factGone}
-          {f?.from && <span className="text-ink-muted"> · {m.factFrom(f.from)}</span>}
-        </span>
-        {f && <Chip tone={f.origin === 'illustrative' || f.origin === 'official' ? 'look' : 'idle'}>{originWords(f.origin, m)}</Chip>}
+      <li key={id} className="break-words text-ink" data-drq-fact={id}>
+        <span className="text-ink-subtle">{id}</span> {f ? say(f.text, side) : m.factGone}
+        {f && <span className="text-ink-muted"> · {[f.from && m.factFrom(f.from), originWords(f.origin, m)].filter(Boolean).join(' · ')}</span>}
       </li>
     );
   };
   const loose = draft.facts.filter((f) => !used.has(f.id));
   return (
-    <div className="flex flex-col px-3 py-2 text-[12px] leading-snug" data-drq-facts>
-      <p className="pb-2 text-ink-muted">{m.factsNote}</p>
+    <div className="flex flex-col gap-3 px-1 py-1 text-[12px] leading-snug" data-drq-facts>
+      <p className="text-ink-muted">{m.factsNote}</p>
       {draft.sources.map((s) => {
         const wants = needs.flatMap((p) => p.needs.filter((n) => n.source === s.letter).map((n) => ({ label: p.label, words: say(n.words, side) })));
         return (
-          <section key={s.letter} className="flex flex-col gap-1 border-t border-line py-2" data-drq-source={s.letter}>
-            <p className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
-              <b className="font-semibold text-ink">{m.source(s.letter)}</b>
-              <span className="text-ink-muted">{kindWords(s.kind, m)}</span>
-              {s.illustrative && <Chip tone="look">{m.madeUp}</Chip>}
+          <section key={s.letter} className="flex flex-col gap-0.5" data-drq-source={s.letter}>
+            <p className="text-[12.5px] font-medium text-ink">
+              {m.sourceLine(m.source(s.letter), say(s.caption, side) || m.noCaption)}
+              <span className="font-normal text-ink-muted"> · {[kindWords(s.kind, m), s.illustrative && m.madeUp].filter(Boolean).join(' · ')}</span>
             </p>
-            <p className="text-ink">{say(s.caption, side) || m.noCaption}</p>
             {s.kind === 'picture' && <p className="text-warn-ink">{m.picture(s.picture)}</p>}
             {s.facts.length > 0 ? <ul className="flex flex-col gap-1">{s.facts.map(fact)}</ul> : <p className="text-ink-muted">{m.factsMissing}</p>}
             <p className="text-ink-muted">{say(s.credit, side) ? m.credit(say(s.credit, side)) : m.creditNone}</p>
@@ -529,9 +524,9 @@ function SourcesAndFacts({ draft, side, m }: { draft: DrqDraft; side: Side; m: D
           </section>
         );
       })}
-      {draft.facts.length === 0 && <p className="border-t border-line pt-2 text-warn-ink">{m.factsNone}</p>}
+      {draft.facts.length === 0 && <p className="text-warn-ink">{m.factsNone}</p>}
       {loose.length > 0 && (
-        <section className="flex flex-col gap-1 border-t border-line py-2" data-drq-facts-unused>
+        <section className="flex flex-col gap-0.5" data-drq-facts-unused>
           <p className="font-medium text-ink-muted">{m.factsUnused}</p>
           <ul className="flex flex-col gap-1">{loose.map((f) => fact(f.id))}</ul>
         </section>

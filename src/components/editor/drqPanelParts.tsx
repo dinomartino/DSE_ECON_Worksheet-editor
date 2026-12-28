@@ -90,7 +90,7 @@ export function DrqStarterCard({ onStart }: { onStart: (content: ReturnType<type
   const m = useMessages(DRQ_PANEL_MESSAGES);
   const columnTwips = useWorksheetStore((s) => contentWidth(pageSetupOf(s.worksheet)));
   return (
-    <section {...panelKindProps('source', 'p-2.5')} data-drq-starter>
+    <section data-drq-starter>
       <p className="text-[13px] font-semibold text-ink">{m.drqTitle}</p>
       <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">{m.drqHint}</p>
       <Button size="sm" variant="primary" className="mt-2" onClick={() => onStart(createDrqContent(columnTwips))}>
@@ -137,10 +137,9 @@ export function ReferToRow({
               else next.add(letter);
               onChange(withSourceReference(blocks, [...next]));
             }}
-            className={`${panelKindVars('source')} h-6 min-w-6 cursor-pointer rounded-full border px-1.5 text-[11px] font-semibold transition-colors duration-150 ease-out-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-              on
-                ? 'border-transparent bg-[color-mix(in_oklab,var(--kind)_14%,var(--surface))] text-[color-mix(in_oklab,var(--kind-ink)_80%,var(--ink))]'
-                : 'border-line text-ink-muted hover:bg-surface-hover'
+            // The past-paper cards' part ticks (`PartChips`), k-1148.
+            className={`h-6 min-w-6 cursor-pointer rounded-md border px-1.5 text-[11.5px] transition-colors duration-150 ease-out-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              on ? 'border-accent bg-accent/10 font-medium text-ink' : 'border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
             }`}
           >
             {letter}

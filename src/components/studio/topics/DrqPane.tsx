@@ -122,8 +122,8 @@ export function DrqPane({ store, ways }: { store: TopicChatStore; ways: DrqWaysO
           </div>
         </footer>
       </aside>
-      <main className="scroll-slim min-h-0 min-w-0 flex-1 overflow-y-auto bg-desk px-6 py-4">
-        <div ref={cards} className="mx-auto flex max-w-[860px] flex-col gap-2 *:scroll-mt-4">
+      <main className="scroll-slim min-h-0 min-w-0 flex-1 overflow-y-auto bg-desk px-6 py-5">
+        <div ref={cards} className="mx-auto flex max-w-[860px] flex-col gap-4 *:scroll-mt-5">
           {drqs.length === 0 && <p className="py-10 text-center text-[13px] text-ink-muted">{run ? m.planning : m.noPlan}</p>}
           {drqs.map((x) => {
             const row = kept.get(drqRoot(x));

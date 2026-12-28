@@ -753,6 +753,22 @@ u [data-tab] {
   /* Deeper than any header, the selected card's too, so the pill keeps its shape. */
   background-color: color-mix(in oklab, var(--kind) 23%, var(--surface));
 }
+/* A Source is a line of the question's text, not a card of its own colour (k-1148): no tint,
+   its name in plain words. The ring below still marks the one you are in. */
+.panel-kind[data-panel-kind="source"] {
+  border-color: transparent;
+}
+/* Open, its fields need an edge to say where they end. */
+.panel-kind[data-panel-kind="source"]:has(> .panel-kind-head > [aria-expanded="true"]) {
+  border-color: var(--line);
+}
+.panel-kind[data-panel-kind="source"] > .panel-kind-head,
+.panel-kind[data-panel-kind="source"] > .panel-kind-head .panel-kind-chip {
+  background-color: color-mix(in oklab, var(--kind) 5%, var(--surface));
+}
+.panel-kind[data-panel-kind="source"] > .panel-kind-head .panel-kind-chip {
+  padding-inline: 0;
+}
 /* A card the page selected keeps its own tint and border instead of the generic accent
    ones; the rule below marks it in its own colour. */
 .panel-kind[data-edit-current] {
