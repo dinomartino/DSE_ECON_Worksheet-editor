@@ -10,6 +10,7 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { buildLqPack, LQ_PACK_DIR, withoutLq } from '@/test/pastpaperLqFixture';
 import lqReleaseReads from '@/test/corpus/lq-pack-release-reads.json';
 import { copyIntoMyBank, emptyPaperFor, insertIntoOpen } from './actions';
+import { searchRows } from '../../scripts/pastpaper-index.mjs';
 import { createPastPaperBank, listedTopics, loadManifest, type Deps } from './bank';
 import { cacheKey, createMemoryCache } from './cache';
 import { planCopies } from './copy';
@@ -210,6 +211,10 @@ describe('part-aware identity', () => {
     // An id naming a part the question does not hold is no excerpt id: read as a whole question.
     expect(excerptParts({ ...q4a, id: 'pp-DSE2090_P2_Q4_b' })).toBeUndefined();
     expect(excerptParts({ ...q4a, id: 'teacher-own' })).toBeUndefined();
+    // The Sample Paper (2025) reads the same way, here and in the reference index (k-1149).
+    const sample = JSON.parse(JSON.stringify(q4a).replaceAll('DSE2090', 'DSESP2025')) as Question;
+    expect(excerptParts(sample)).toEqual(['a']);
+    expect(searchRows('x', { questions: [sample] })[0]).toMatchObject({ source: 'DSESP2025/P2/Q4', parts: ['a'] });
   });
 
   it('spells the source with its parts: full and short, both languages, as Show source prints it', () => {

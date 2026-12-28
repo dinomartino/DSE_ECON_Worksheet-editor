@@ -372,9 +372,10 @@ describe('the source format: full, short, short with a Roman paper (user u-z6ft)
   const AL = pastMcq('AL2002/P1/Q17', 'HKALE 2002 Paper 1 Q17', '香港高級程度會考 2002 卷一 第 17 題');
   const SP = pastMcq('DSESP/P1/Q3', 'HKDSE Sample Paper Paper 1 Q3', '香港中學文憑考試 樣本試卷 卷一 第 3 題');
   const PP = pastMcq('DSEPP/P1/Q40', 'HKDSE Practice Paper Paper 1 Q40', '香港中學文憑考試 練習卷 卷一 第 40 題');
-  const ALL = [Q1, Q2, AL, SP, PP];
-  const SHORT = ['DSE2019/P1/Q12', 'CE2006/P2/Q32', 'AL2002/P1/Q17', 'DSESP/P1/Q3', 'DSEPP/P1/Q40'];
-  const ROMAN = ['DSE2019/I/Q12', 'CE2006/II/Q32', 'AL2002/I/Q17', 'DSESP/I/Q3', 'DSEPP/I/Q40'];
+  const SP2025 = pastMcq('DSESP2025/P2/Q6', 'HKDSE Sample Paper (2025) Paper 2 Q6', '香港中學文憑考試 樣本試卷（2025） 卷二 第 6 題');
+  const ALL = [Q1, Q2, AL, SP, PP, SP2025];
+  const SHORT = ['DSE2019/P1/Q12', 'CE2006/P2/Q32', 'AL2002/P1/Q17', 'DSESP/P1/Q3', 'DSEPP/P1/Q40', 'DSESP2025/P2/Q6'];
+  const ROMAN = ['DSE2019/I/Q12', 'CE2006/II/Q32', 'AL2002/I/Q17', 'DSESP/I/Q3', 'DSEPP/I/Q40', 'DSESP2025/II/Q6'];
 
   it('reads every kind of source the bank writes, from either side', () => {
     ALL.forEach((question, index) => {

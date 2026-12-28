@@ -15,7 +15,7 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-const SOURCE_TAG = /^(CE|AL|DSE)(\d{4}|SP|PP)\/P(\d+)\/Q(\d+)$/;
+const SOURCE_TAG = /^(CE|AL|DSE)(\d{4}|SP2025|SP|PP)\/P(\d+)\/Q(\d+)$/;
 
 const plain = (runs) => (Array.isArray(runs) ? runs.map((run) => (typeof run?.text === 'string' ? run.text : '')).join('') : '');
 const side = (bi, lang) => (bi && typeof bi === 'object' ? plain(bi[lang]) : '');
@@ -74,7 +74,7 @@ function stimuliServing(doc) {
   return served;
 }
 
-const EXCERPT_ID = /^pp-(?:CE|AL|DSE)(?:\d{4}|SP|PP)_P\d+_Q\d+((?:_[a-z](?:[ivx]+)?)+)$/;
+const EXCERPT_ID = /^pp-(?:CE|AL|DSE)(?:\d{4}|SP2025|SP|PP)_P\d+_Q\d+((?:_[a-z](?:[ivx]+)?)+)$/;
 
 /**
  * A long-question excerpt's parts, off its id (`pp-DSE2014_P2_Q2_c` → ["c"], `…_Q5_cii` →

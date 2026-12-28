@@ -59,7 +59,7 @@ export function withQuestionSourceFormat(worksheet: Worksheet, format: QuestionS
   return next;
 }
 
-/** A source read off its printed words: exam code, `2019` / `SP` / `PP`, paper, question. */
+/** A source read off its printed words: exam code, `2019` / `SP` / `PP` / `SP2025`, paper, question. */
 export interface SourceParts {
   exam: 'CE' | 'AL' | 'DSE';
   when: string;
@@ -97,11 +97,18 @@ const EXAM_CODE: Record<string, SourceParts['exam']> = {
   香港高級程度會考: 'AL',
   香港中學文憑考試: 'DSE',
 };
-const WHEN_CODE: Record<string, string> = { 'Sample Paper': 'SP', 'Practice Paper': 'PP', 樣本試卷: 'SP', 練習卷: 'PP' };
+const WHEN_CODE: Record<string, string> = {
+  'Sample Paper': 'SP',
+  'Sample Paper (2025)': 'SP2025',
+  'Practice Paper': 'PP',
+  樣本試卷: 'SP',
+  '樣本試卷（2025）': 'SP2025',
+  練習卷: 'PP',
+};
 const ZH_DIGITS: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const PARTS = String.raw`((?:\([a-z]+\))+(?:\s*[,、]\s*(?:\([a-z]+\))+)*)?`;
-const EN_SOURCE = new RegExp(String.raw`^(HKCEE|HKALE|HKDSE)\s+(\d{4}|Sample Paper|Practice Paper)\s+Paper\s+(\d+)\s+Q(\d+)` + PARTS + '$');
-const ZH_SOURCE = new RegExp(String.raw`^(香港中學會考|香港高級程度會考|香港中學文憑考試)\s*(\d{4}|樣本試卷|練習卷)\s*卷([一二三四五六七八九]|\d+)\s*第\s*(\d+)` + PARTS + String.raw`\s*題$`);
+const EN_SOURCE = new RegExp(String.raw`^(HKCEE|HKALE|HKDSE)\s+(\d{4}|Sample Paper(?: \(2025\))?|Practice Paper)\s+Paper\s+(\d+)\s+Q(\d+)` + PARTS + '$');
+const ZH_SOURCE = new RegExp(String.raw`^(香港中學會考|香港高級程度會考|香港中學文憑考試)\s*(\d{4}|樣本試卷(?:（2025）)?|練習卷)\s*卷([一二三四五六七八九]|\d+)\s*第\s*(\d+)` + PARTS + String.raw`\s*題$`);
 
 /**
  * The parts of a source the bank wrote ("HKDSE 2019 Paper 1 Q12", "HKDSE Sample Paper Paper 1
@@ -141,7 +148,8 @@ const roman = (n: number) => {
 
 /**
  * The short form, the bank's own tag shape: "DSE2019/P1/Q12", or with the paper in Roman
- * numerals "DSE2019/I/Q12"; a sample or practice paper "DSESP/P1/Q3", "DSEPP/P1/Q3"; a
+ * numerals "DSE2019/I/Q12"; a sample or practice paper "DSESP/P1/Q3", "DSEPP/P1/Q3",
+ * "DSESP2025/P2/Q6"; a
  * long-question excerpt with its parts, "DSE2014/P2/Q2(c)", "DSE2014/P2/Q2(a),(c)".
  * The same on every language: codes and numbers, nothing to translate.
  */

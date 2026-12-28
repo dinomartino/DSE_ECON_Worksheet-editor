@@ -172,6 +172,8 @@ describe('pack: tolerant reading of the export', () => {
     expect(sourceOf({ tags: ['C.x', 'CE2011/P2/Q8'] })).toMatchObject({ exam: 'HKCEE', year: 2011, paper: 2, number: 8 });
     expect(sourceOf({ tags: ['AL2004/P1/Q20'] })).toMatchObject({ exam: 'HKALE', year: 2004 });
     expect(sourceOf({ tags: ['DSESP/P1/Q4'] })).toMatchObject({ exam: 'HKDSE', special: 'SP', number: 4 });
+    // HKEAA's Sample Paper (2025), for the exam from 2028: a sample paper of its own, never the year 2025.
+    expect(sourceOf({ tags: ['DSESP2025/P2/Q10'] })).toEqual({ exam: 'HKDSE', special: 'SP2025', paper: 2, number: 10, tag: 'DSESP2025/P2/Q10' });
     expect(sourceOf({ tags: ['C.x'] })).toEqual({ exam: 'other', tag: '' });
   });
 
@@ -395,12 +397,13 @@ describe('shortSourceLabel', () => {
     ['AL2005/P1/Q12', 'AL2005/P1/Q12'],
     ['DSESP/P1/Q13', 'DSESP/P1/Q13'],
     ['DSEPP/P1/Q5', 'DSEPP/P1/Q5'],
+    ['DSESP2025/P2/Q10', 'DSESP2025/P2/Q10'],
   ])('%s reads %s', (tag, label) => {
     expect(shortSourceLabel(sourceOf({ tags: [tag] }))).toBe(label);
   });
 
   it('is what a paper prints in Short, on both language sides', () => {
-    for (const tag of ['DSE2024/P1/Q38', 'CE1990/P2/Q47', 'AL2005/P1/Q12', 'DSESP/P1/Q13', 'DSEPP/P1/Q5']) {
+    for (const tag of ['DSE2024/P1/Q38', 'CE1990/P2/Q47', 'AL2005/P1/Q12', 'DSESP/P1/Q13', 'DSEPP/P1/Q5', 'DSESP2025/P2/Q10']) {
       const source = sourceOf({ tags: [tag] });
       const words = sourceLabel(source);
       const printed = sourceTrail({ en: [{ text: words.en }], zh: [{ text: words.zh }] }, 'short');

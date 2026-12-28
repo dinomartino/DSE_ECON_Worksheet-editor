@@ -227,7 +227,7 @@ in `econgen.settings.pastPapers` (`showSources`), off by default. One optional p
 **Source format** (user u-z6ft, 2026-11-19): beside the box, a picker (`SourceFormatSelect`):
 Full "(HKDSE 2019 Paper 1 Q12)" (default), Short "(DSE2019/P1/Q12)", Short Roman
 "(DSE2019/I/Q12)". Short labels are the bank's own tag shape, one string on both language
-sides (so a bilingual paper prints it once): CE / AL / DSE, a year or SP / PP, `P<n>` or a
+sides (so a bilingual paper prints it once): CE / AL / DSE, a year or SP / PP / SP2025, `P<n>` or a
 Roman numeral, `Q<n>`. They are read off the printed `provenance` (`questionSource.ts:sourceParts`,
 English side first, then Chinese), never off `tags`, so a source the teacher rewrote in their own
 words prints in full. Stored per paper as `Worksheet.questionSourceFormat` only when not full
@@ -287,7 +287,7 @@ What it reads:
    names one is listed flat, as before (`src/pastpapers/groups.ts`). **Requested change:**
    the exporter writes it from the same table it tags questions with.
 2. Each topic file opens in the editor's loader (`migrate`) as a document.
-3. Per question: a tag `CE2011/P2/Q8` (`(CE|AL|DSE)(year|SP|PP)/P<n>/Q<n>`) for the filters and
+3. Per question: a tag `CE2011/P2/Q8` (`(CE|AL|DSE)(year|SP|PP|SP2025)/P<n>/Q<n>`; `SP2025` = HKEAA's Sample Paper (2025), for the exam from 2028, k-1149) for the filters and
    the printed number; `provenance {en, zh}` for the source line; a stable `lineage.rootId`.
 4. A shared stimulus: a `stimulus` layout element directly before its questions in `flow`.
    **Requested change:** export its lead sentence as the stimulus's `prefix`/`suffix` without

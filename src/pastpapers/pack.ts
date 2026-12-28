@@ -345,6 +345,7 @@ const ZH_NUMERALS = ['', '一', '二', '三', '四', '五'];
 /** When a paper was set, as its source line spells it: "2016", "Sample Paper" / "樣本試卷". */
 export function whenLabel(source: Pick<SourceInfo, 'year' | 'special'>): { en: string; zh: string } {
   if (source.special === 'SP') return { en: 'Sample Paper', zh: '樣本試卷' };
+  if (source.special === 'SP2025') return { en: 'Sample Paper (2025)', zh: '樣本試卷（2025）' };
   if (source.special === 'PP') return { en: 'Practice Paper', zh: '練習卷' };
   const year = String(source.year ?? '');
   return { en: year, zh: year };
@@ -417,8 +418,11 @@ export interface SourceInfo {
   exam: 'HKCEE' | 'HKALE' | 'HKDSE' | 'other';
   /** 1991…; absent for a sample or practice paper. */
   year?: number;
-  /** `SP` sample paper, `PP` practice paper (HKDSE). */
-  special?: 'SP' | 'PP';
+  /**
+   * `SP` sample paper, `PP` practice paper (HKDSE, both for the exam from 2012); `SP2025` the
+   * Sample Paper (2025), for the exam from 2028: no exam year, so it has no `year` either.
+   */
+  special?: 'SP' | 'PP' | 'SP2025';
   paper?: number;
   number?: number;
   /** The tag itself, `CE2011/P2/Q8`; '' when there is none. */
@@ -437,7 +441,7 @@ export interface SourceInfo {
  */
 export const sourceKey = (source: Pick<SourceInfo, 'tag' | 'parts'>) => source.tag + partsSuffix(source.parts, ',');
 
-const EXCERPT_ID = /^pp-(?:CE|AL|DSE)(?:\d{4}|SP|PP)_P\d+_Q\d+((?:_[a-z](?:[ivx]+)?)+)$/;
+const EXCERPT_ID = /^pp-(?:CE|AL|DSE)(?:\d{4}|SP2025|SP|PP)_P\d+_Q\d+((?:_[a-z](?:[ivx]+)?)+)$/;
 
 /**
  * The parts a long-question excerpt takes (docs/design/pastpaper-bank.md § Long questions):
@@ -461,7 +465,7 @@ export function excerptParts(question: Question): string[] | undefined {
 }
 
 const EXAMS = { CE: 'HKCEE', AL: 'HKALE', DSE: 'HKDSE' } as const;
-const SOURCE_TAG = /^(CE|AL|DSE)(\d{4}|SP|PP)\/P(\d+)\/Q(\d+)$/;
+const SOURCE_TAG = /^(CE|AL|DSE)(\d{4}|SP2025|SP|PP)\/P(\d+)\/Q(\d+)$/;
 
 export function sourceOf(question: Pick<Question, 'tags'>): SourceInfo {
   const tags = Array.isArray(question.tags) ? question.tags : [];
@@ -469,7 +473,7 @@ export function sourceOf(question: Pick<Question, 'tags'>): SourceInfo {
     const match = typeof tag === 'string' ? SOURCE_TAG.exec(tag) : null;
     if (!match) continue;
     const [, exam, when, paper, number] = match;
-    const special = when === 'SP' || when === 'PP' ? when : undefined;
+    const special = when === 'SP' || when === 'PP' || when === 'SP2025' ? when : undefined;
     return {
       exam: EXAMS[exam as keyof typeof EXAMS],
       ...(special ? { special } : { year: Number(when) }),
@@ -802,7 +806,7 @@ export interface PastPaperQuery {
   maxMarks?: number;
 }
 
-const yearOf = (source: SourceInfo) => source.year ?? (source.exam === 'HKDSE' ? 2012 : undefined);
+const yearOf = (source: SourceInfo) => source.year ?? (source.special === 'SP2025' ? 2025 : source.exam === 'HKDSE' ? 2012 : undefined);
 
 /**
  * Every word must appear (in either language, the source line or the tag). Works on a
@@ -846,7 +850,7 @@ export function papersOf(items: readonly Pick<PastPaperItem, 'source'>[]): Paper
     if (known) known.questions += 1;
     else byKey.set(key, { key, source, questions: 1 });
   }
-  const when = (s: SourceInfo) => (s.special === 'SP' ? 0 : s.special === 'PP' ? 1 : s.year ?? 0);
+  const when = (s: SourceInfo) => (s.special ? ['SP', 'PP', 'SP2025'].indexOf(s.special) : s.year ?? 0);
   return [...byKey.values()].sort(
     (a, b) =>
       EXAM_ORDER[a.source.exam] - EXAM_ORDER[b.source.exam] ||
