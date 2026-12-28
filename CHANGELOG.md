@@ -88,6 +88,11 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **No false mark warning when a mark is printed before a part's last sub-part.** Where one mark after (ii) is for
+  (i) and (ii) together and (iii) has its own (DSE 2013 Paper 2 Q14(a)), the two marking schemes are now added up
+  before they are compared with it. A total that is really wrong still warns, and the warning names both sub-parts.
+  <!-- zh: **分數印在分題最後一個小分題之前時，不再誤報分數不符。** 若 (ii) 後印出的分數是 (i) 及 (ii) 合共的分數，而 (iii) 另有分數（DSE 2013 Paper 2 第 14(a) 題），現會先把兩個評分方案相加，才與該分數比較。總分確實有誤時仍會提示，並列明兩個小分題。 -->
+
 - **A whole DRQ picked as the reference, with nothing typed, plans a DRQ, in preview.** In ✦ Write it used to plan an
   ordinary long question. The plan still waits for Go, and MC, LQ or DRQ can be changed on it. In preview builds only
   for now.
