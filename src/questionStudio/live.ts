@@ -1,4 +1,4 @@
-import { aiErrorInfo } from '@/ai/errors';
+import { aiErrorInfo, unresolvedErrorInfo } from '@/ai/errors';
 import { usePastPaperBank } from '@/pastpapers/bank';
 import { bankRowsNow } from '@/library/useBank';
 import { readAiStatus } from '@/settings/aiSettings';
@@ -50,7 +50,7 @@ export const liveEnv: StudioEnv = {
     try {
       const { createRunDeps } = await import('@/translate/deps');
       const resolved = await createRunDeps();
-      if (!resolved.ok) return { ok: false, error: aiErrorInfo('notConfigured', resolved.provider) };
+      if (!resolved.ok) return { ok: false, error: unresolvedErrorInfo(resolved) };
       const corpus = studioCorpus(await pastRows(), await bankRowsNow());
       const { client, preset, glossary } = resolved.deps;
       return { ok: true, deps: { client, preset, glossary, corpus: corpus.index, diagrams: true }, compared: { past: corpus.past, mine: corpus.mine } };

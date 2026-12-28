@@ -1,6 +1,6 @@
 import { peekSecret } from '@/platform/secrets';
 import type { ProviderId } from '@/ai/types';
-import { aiChoiceState, choicePatch, type AiChoice } from './aiChoice';
+import { aiChoiceState, choicePatch, ownKeyToOffer, type AiChoice } from './aiChoice';
 import { AI_SETTINGS, useAiStatus } from './aiSettings';
 import { useMentorAccount } from './mentorAccount';
 import { appSettings } from './store';
@@ -26,4 +26,11 @@ export function useAiChoice(): { using: AiChoice; own: ProviderId } | null {
   useAiStatus();
   const mentor = useMentorAccount();
   return aiChoiceState(appSettings.read(AI_SETTINGS), mentor.kind === 'signedIn', ownKeySaved);
+}
+
+/** The own key to offer while AI is set to Mentor and signed out (`ownKeyToOffer`), or null; re-renders like `useAiChoice`. */
+export function useOwnKeyToOffer(): ProviderId | null {
+  useAiStatus();
+  const mentor = useMentorAccount();
+  return ownKeyToOffer(appSettings.read(AI_SETTINGS), mentor.kind === 'signedIn', ownKeySaved);
 }

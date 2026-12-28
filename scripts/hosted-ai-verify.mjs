@@ -25,6 +25,8 @@ import { chromium, webkit } from 'playwright-core';
  * Settings' "Use for AI" choice and the chip's menu switch in one click, "Not enough credits →
  * Use my own key (Gemini)" switches and re-runs on Google with Mentor charged nothing, Mentor
  * chosen sends nothing to Google, forgetting the key falls back to Mentor; `k0527-*.png` EN + 中.
+ * k-1109: a sign-in Mentor refuses never moves AI to the own key by itself (the error, the setup card and
+ * Settings ask), and a Custom key is never sent to a changed address; `k1109-*.png` EN + 中.
  *
  *   npm run build && node scripts/hosted-ai-verify.mjs [--out=/tmp/hosted-ai-verify] [--engines=chromium,webkit] [--app-port=3419] [--no-models]
  *   (--no-models: an older Mentor, before CONTRACT v1.6, with one model and no `models` in /ai/credits)
@@ -703,6 +705,64 @@ async function run(engine, browserType) {
     mentor.state.credits = 9003.6;
   });
 
+  await check(engine, 'Mentor refuses the sign-in: nothing goes to Google; the error, the setup card and Settings ask first (k-1109)', async () => {
+    await openSettingsAi();
+    await choiceField.locator('[data-ai-choice="mentor"]').click();
+    await settings.locator('[data-ai-choice-field="mentor"]').waitFor();
+    mentor.state.signedIn = false;
+    google.open = true;
+    const before = google.calls.length;
+    await runVerb();
+    const error = page.getByRole('alert', { name: 'AI' });
+    await error.getByText(/signed out of DSEcon Mentor/).waitFor({ timeout: 15_000 });
+    expect(await error.getByRole('button', { name: 'Use my own key (Gemini)', exact: true }).isVisible(), 'the error does not offer the own key');
+    await shot('k1109-error');
+    // The next click, and a reload: still asking.
+    await page.reload({ waitUntil: 'networkidle' });
+    await openDoc();
+    await page.locator('[data-ai-door]').click();
+    await aiMenu.waitFor();
+    await aiMenu.locator('[data-verb^="translate."]').first().click();
+    await card.locator('[data-use-own-key]').waitFor();
+    for (const ui of ['en', 'zh-HK']) {
+      await setLang(ui);
+      await page.waitForTimeout(300);
+      await shot(`k1109-setup-card-${ui === 'en' ? 'en' : 'zh'}`);
+    }
+    await setLang('en');
+    await page.keyboard.press('Escape');
+    await openSettingsAi();
+    const offer = page.locator('[data-mentor-own-key-offer]');
+    await offer.waitFor();
+    for (const ui of ['en', 'zh-HK']) {
+      await setLang(ui);
+      await page.waitForTimeout(300);
+      await shot(`k1109-settings-${ui === 'en' ? 'en' : 'zh'}`);
+    }
+    await setLang('en');
+    expect((await providerNow()) === 'mentor', `provider: ${await providerNow()}`);
+    expect(google.calls.length === before, 'a request went to Google without being asked');
+    // Pressed: the clicked job runs on the own key.
+    await page.keyboard.press('Escape');
+    await page.locator('[data-ai-door]').click();
+    await aiMenu.locator('[data-verb^="translate."]').first().click();
+    await card.locator('[data-use-own-key]').click();
+    await page.waitForTimeout(2500);
+    google.open = false;
+    expect((await providerNow()) === 'gemini', `provider after the press: ${await providerNow()}`);
+    expect(google.calls.length > before, 'the pressed own key never ran');
+    // Signed in again for the checks below, on the own key.
+    mentor.state.polls = 0;
+    mentor.state.signedIn = true;
+    await openSettingsAi();
+    const popup = context.waitForEvent('page', { timeout: 5000 }).catch(() => null);
+    await account.getByRole('button', { name: 'Sign in with DSEcon Mentor' }).click();
+    await (await popup)?.close();
+    await choiceField.waitFor({ timeout: 20_000 });
+    await choiceField.locator('[data-ai-choice="own"]').click();
+    await page.keyboard.press('Escape');
+  });
+
   await check(engine, 'forgetting the own key in use falls back to Mentor, and the choice goes away', async () => {
     await openSettingsAi();
     await settings.locator('[data-ai-choice-field="own"]').waitFor();
@@ -712,6 +772,46 @@ async function run(engine, browserType) {
     await row.getByRole('button', { name: 'Forget', exact: true }).click();
     await choiceField.waitFor({ state: 'detached', timeout: 5000 });
     expect((await providerNow()) === 'mentor', `provider: ${await providerNow()}`);
+    await page.keyboard.press('Escape');
+  });
+
+  await check(engine, 'Custom: a changed address asks for its key and never gets the old one (k-1109)', async () => {
+    const sent = [];
+    await context.route((url) => /^[ab]\.example$/.test(url.hostname), (route) => {
+      sent.push([new URL(route.request().url()).hostname, route.request().headers().authorization ?? '']);
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '{"data":[{"id":"stand-in"}]}' });
+    });
+    await openSettingsAi();
+    const custom = page.locator('div[data-provider="custom"]');
+    for (const title of [/Your own API key \(advanced\)/, /More providers/]) {
+      if (!(await custom.isVisible().catch(() => false))) await settings.getByRole('button', { name: title }).first().click();
+    }
+    await custom.getByRole('radio').first().click();
+    const address = custom.getByLabel('Server address');
+    await address.fill('https://a.example/v1');
+    await address.blur();
+    await custom.locator('input[type="password"]').fill('fake-key-of-a-1234');
+    await custom.getByRole('button', { name: /without testing/i }).click();
+    await custom.getByRole('button', { name: 'List my models' }).click();
+    await page.waitForTimeout(600);
+    expect(sent.some(([host, auth]) => host === 'a.example' && auth.includes('fake-key-of-a')), "the key did not reach its own address");
+    sent.length = 0;
+    await address.fill('https://b.example/v1');
+    await address.blur();
+    await page.locator('[data-key-held]').waitFor();
+    await custom.getByRole('button', { name: 'List my models' }).click();
+    await page.waitForTimeout(600);
+    expect(sent.length === 0, `sent to ${JSON.stringify(sent)}`);
+    for (const ui of ['en', 'zh-HK']) {
+      await setLang(ui);
+      await page.waitForTimeout(300);
+      await page.locator('[data-key-held]').scrollIntoViewIfNeeded();
+      await shot(`k1109-custom-${ui === 'en' ? 'en' : 'zh'}`);
+    }
+    await setLang('en');
+    await address.fill('https://a.example/v1');
+    await address.blur();
+    await page.locator('[data-key-held]').waitFor({ state: 'detached' });
     await page.keyboard.press('Escape');
   });
 

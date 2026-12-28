@@ -7,14 +7,16 @@ import type { AiErrorInfo, ProviderId } from '@/ai/types';
 import { isDesktop, openExternal } from '@/platform';
 import { deleteSecret, peekSecret, readSecret, subscribeSecrets, writeSecret } from '@/platform/secrets';
 import pkg from '../../package.json';
-import { ownKeyProvider } from './aiChoice';
+import { ownKeyProvider, ownKeyToOffer } from './aiChoice';
 import { AI_SETTINGS, type AiSettings } from './aiSettings';
 import { appSettings } from './store';
 
 /**
  * The DSEcon Mentor account in the editor (k-0519): sign in by link code, the token in the
  * keychain (desktop) or this browser (web) as secret `ai:mentor`, the credits left, sign out.
- * Signing in makes the account the AI in use; signing out goes back to a saved own key.
+ * Signing in makes the account the AI in use; signing out goes back to a saved own key. A
+ * sign-in Mentor refuses doesn't: AI stays on the account, signed out, until the teacher signs in
+ * again or chooses the own key, which they pay for (k-1109, `aiChoice.ts:ownKeyToOffer`).
  * Nothing here runs until the teacher presses Sign in, or opens Settings → AI while signed in.
  *
  * Web (k-0521 F15): browser storage is readable by any script on the page, so the sign-in
@@ -97,14 +99,15 @@ export function createMentorSession(deps: MentorDeps): MentorSession {
     for (const l of [...listeners]) l();
   };
 
-  /** A sign-in token Mentor refused: forget it here too. */
-  const forget = async (error?: AiErrorInfo) => {
+  /** Forgets the sign-in here. `refused`: Mentor ended it, so a saved own key is offered, never switched to. */
+  const forget = async (refused?: AiErrorInfo) => {
     await deps.deleteToken();
     const settings = deps.readSettings();
     const { mentor: _gone, ...rest } = settings.keychainSaved;
     void _gone;
-    deps.writeSettings({ keychainSaved: rest, provider: ownProviderAfterSignOut(settings, deps.hasOwnKey) });
-    set({ kind: 'signedOut', ...(error ? { error } : {}) });
+    const ask = refused && ownKeyToOffer(settings, false, deps.hasOwnKey) !== null;
+    deps.writeSettings({ keychainSaved: rest, provider: ask ? settings.provider : ownProviderAfterSignOut(settings, deps.hasOwnKey) });
+    set({ kind: 'signedOut', ...(refused ? { error: refused } : {}) });
   };
 
   function refresh(): Promise<void> {

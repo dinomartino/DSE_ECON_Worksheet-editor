@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { localizedErrorMessage } from '@/components/ai/errorCopy';
+import { COPY_MESSAGES } from '@/components/translate/messages';
 import { Button, Pill } from '@/components/ui';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { MentorState } from '@/settings/mentorAccount';
@@ -41,6 +42,7 @@ export function MentorAccountCard({
   focus,
   web,
   server,
+  ownKey,
   actions,
 }: {
   state: MentorState;
@@ -53,9 +55,12 @@ export function MentorAccountCard({
   web?: { kept: 'browser' | 'tab' | null };
   /** A develop build pointed at another Mentor: its host, shown so it is never taken for the real one. */
   server?: string;
+  /** AI is set to the account, signed out, and an own key is saved: offered, never switched to by itself (k-1109). */
+  ownKey?: { name: string; use(): void };
   actions: MentorCardActions;
 }) {
   const m = useMessages(AI_SECTION_MESSAGES);
+  const copy = useMessages(COPY_MESSAGES);
   const lang = useUiLanguage();
   const ref = useRef<HTMLElement>(null);
   const tabOnlyId = useId();
@@ -83,13 +88,24 @@ export function MentorAccountCard({
 
       {state.kind === 'signedOut' && (
         <>
-          <p className="text-xs text-ink-muted">{m.mentorBlurb}</p>
+          {ownKey ? (
+            <div role="status" data-mentor-own-key-offer className="space-y-1.5 rounded-lg bg-warn-soft px-2.5 py-2">
+              <p className="text-xs text-warn-ink">
+                {m.mentorSignInEnded(copy.ownKeyPaidNote(ownKey.name))}
+              </p>
+              <Button size="sm" data-use-own-key onClick={ownKey.use}>
+                {copy.useOwnKeyNamed(ownKey.name)}
+              </Button>
+            </div>
+          ) : (
+            <p className="text-xs text-ink-muted">{m.mentorBlurb}</p>
+          )}
           {state.reason && (
             <p role="status" className="text-xs text-warn-ink">
               {state.reason === 'denied' ? m.mentorDenied : state.reason === 'expired' ? m.mentorExpired : m.mentorKeychain}
             </p>
           )}
-          {state.error && (
+          {state.error && !(ownKey && state.error.kind === 'signedOut') && (
             <p role="alert" className="text-xs text-danger-ink">
               {localizedErrorMessage(state.error, lang)}
             </p>

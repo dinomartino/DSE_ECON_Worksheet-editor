@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { aiErrorInfo } from '@/ai/errors';
+import { aiErrorInfo, unresolvedErrorInfo } from '@/ai/errors';
 import { groundingTally } from '@/ai/grounding';
 import { isAiError, type AiErrorInfo } from '@/ai/types';
 import { PAPER_NAME } from '@/generate/prompt';
@@ -214,7 +214,7 @@ export const liveQuestionChatEnv: QuestionChatEnv = {
     try {
       const { createRunDeps } = await import('@/translate/deps');
       const resolved = await createRunDeps();
-      if (!resolved.ok) return { ok: false, error: aiErrorInfo('notConfigured', resolved.provider) };
+      if (!resolved.ok) return { ok: false, error: unresolvedErrorInfo(resolved) };
       const { client, preset, glossary } = resolved.deps;
       return { ok: true, deps: { client, preset, glossary } };
     } catch {

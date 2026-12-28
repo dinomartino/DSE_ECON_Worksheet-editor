@@ -48,6 +48,16 @@ describe('MentorAccountCard', () => {
     expect(html).toContain('never your text');
   });
 
+  it('signed out by Mentor with an own key saved: offers it and says who may charge, in both languages (k-1109)', () => {
+    const el = createElement(MentorAccountCard, { state: { kind: 'signedOut', error: aiErrorInfo('signedOut', 'mentor') }, inUse: true, ownKey: { name: 'DeepSeek', use: () => {} }, actions });
+    const html = renderToStaticMarkup(el);
+    expect(html).toContain('data-mentor-own-key-offer');
+    expect(html).toContain('DeepSeek may charge you');
+    expect(html).toContain('Sign in with DSEcon Mentor');
+    expect(html).not.toContain('role="alert"');
+    expect(zh(el)).toContain('改用自己的 API key（DeepSeek）');
+  });
+
   it('signing in: the code to check, Open the page again and Cancel', () => {
     const html = renderToStaticMarkup(card({ kind: 'linking', code: 'ABCD-1234', verifyUrl: 'https://www.dseconmentor.com/link?code=ABCD-1234' }));
     expect(html).toContain('the code is ABCD-1234');
