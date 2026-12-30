@@ -497,22 +497,28 @@ async function run(engine, browserType) {
     return `${text} after ${secs}s, ${after - reads} read(s)`;
   });
 
-  await check(engine, 'the Question studio: chip in its header and beside the cost line in the composer', async () => {
+  await check(engine, 'the Question studio: chip in its header and beside the plan line, with its price, in the composer', async () => {
     const header = page.locator('header [data-ai-chip="credits"]');
     await header.waitFor({ timeout: 10_000 });
     const composer = page.locator('[data-chat-ai-status]');
     await composer.waitFor();
     expect((await composer.locator('[data-ai-chip="credits"]').count()) === 1, 'no chip in the composer');
-    const estimate = await composer.locator('[data-credit-estimate]').innerText().catch(() => '');
-    expect(/^Uses about [\d,]+ credits$/.test(estimate.trim()), `cost line: ${estimate}`);
+    // Read first (k-0876, k-0905): an empty box says nothing is spent; the price is on the plan line once something is typed.
+    const emptyLine = (await composer.locator('[data-plan-line="empty"]').innerText()).trim();
+    expect(emptyLine === 'Nothing is spent until you send.', `empty box: ${emptyLine}`);
+    const box = page.locator('[data-studio-screen] [data-chat-input]');
+    await box.fill('Write a new MC question on price elasticity of demand');
+    const estimate = (await composer.locator('[data-plan-line="sure"]').innerText()).replace(/\s+/g, ' ').trim();
+    expect(/^→ Write 1 new MC · ~[\d,]+$/.test(estimate), `plan line: ${estimate}`);
     await page.waitForTimeout(300);
     await shot('07b-studio');
     await setLang('zh-HK');
     await page.waitForTimeout(400);
     await shot('07c-studio-zh');
     await setLang('en');
+    await box.fill('');
     await toEditor();
-    return estimate.trim();
+    return estimate;
   });
 
   await check(engine, 'Sign out: Mentor is told, the card is signed out, own keys are back', async () => {
