@@ -1913,6 +1913,139 @@
           "zh": "分題 (a)：HKDSE 要求「解釋…是否／會否…」的分題佔 2–5 分（一般 3 分）；此分題佔 9 分。"
         }
       ]
+    },
+    {
+      "model": {
+        "sides": [
+          "en"
+        ],
+        "marks": null,
+        "blocks": [
+          {
+            "text": {
+              "en": "Suppose a farm in Country A sells eggs.",
+              "zh": ""
+            }
+          }
+        ],
+        "parts": [
+          {
+            "label": "a",
+            "marks": 2,
+            "text": {
+              "en": "Study the table below. Explain ONE reason for the change in output.",
+              "zh": ""
+            },
+            "blocks": [
+              {
+                "text": {
+                  "en": "Study the table below.",
+                  "zh": ""
+                }
+              },
+              {
+                "lines": {
+                  "en": [
+                    "Year | 2023 | 2024",
+                    "Output (tonnes) | 1,500 | 1 800"
+                  ],
+                  "zh": [
+                    " |  | ",
+                    " |  | "
+                  ]
+                }
+              },
+              {
+                "text": {
+                  "en": "Explain ONE reason for the change in output.",
+                  "zh": ""
+                }
+              }
+            ]
+          },
+          {
+            "label": "b",
+            "marks": 2,
+            "text": {
+              "en": "Explain ONE effect of the change on consumers.",
+              "zh": ""
+            }
+          }
+        ]
+      },
+      "want": [
+        {
+          "id": "style.thousandsComma",
+          "params": {
+            "side": "en",
+            "example": "1,500"
+          }
+        }
+      ],
+      "text": [
+        {
+          "en": "HKDSE papers separate thousands with a space (10 000), not a comma (1,500).",
+          "zh": "HKDSE 試卷以空格分隔千位（10 000），而非逗號（1,500）。"
+        }
+      ]
+    },
+    {
+      "model": {
+        "sides": [
+          "en"
+        ],
+        "marks": null,
+        "blocks": [
+          {
+            "text": {
+              "en": "Suppose the price of eggs rises.",
+              "zh": ""
+            }
+          }
+        ],
+        "parts": [
+          {
+            "label": "a",
+            "marks": 2,
+            "text": {
+              "en": "the cost of feed rises.",
+              "zh": ""
+            },
+            "blocks": [
+              {
+                "text": {
+                  "en": "the cost of feed rises.",
+                  "zh": ""
+                }
+              },
+              {
+                "lines": {
+                  "en": [
+                    "Calculate the THREE costs."
+                  ],
+                  "zh": [
+                    ""
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "want": [
+        {
+          "id": "lq.noCommand",
+          "params": {
+            "label": "(a)"
+          }
+        }
+      ],
+      "text": [
+        {
+          "en": "Part (a) has no instruction (Explain …, Calculate …, a question): every HKDSE part has one.",
+          "zh": "分題 (a) 沒有指示（解釋…、計算…、問句）：HKDSE 每個分題都有。"
+        }
+      ]
     }
   ]
 }
