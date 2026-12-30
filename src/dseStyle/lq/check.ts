@@ -5,12 +5,13 @@ import { LQ_BAND_MIN_PARTS, LQ_STYLE } from './data';
 /**
  * The deterministic half of the HKDSE Paper 2 long-question house style (k-0837): the rules of
  * `profile.ts:LQ_STYLE_PROFILE` a program can check. A port of the dse-econ-wording skill's
- * `check_lq` (0.2.1), pinned to it by `lqCases.json` (`lqCheck.test.ts`). Findings are notes to
+ * `check_lq` (0.2.2), pinned to it by `lqCases.json` (`lqCheck.test.ts`). Findings are notes to
  * read, never a block (k-0531: the teacher decides).
  *
  * Input is the skill's model of a long question, plain text per side with `**bold**`: stem blocks
  * (texts, and table rows as "a | b"), then the parts in paper order with labels "a", "b(i)", "(i)";
- * a part with sub-parts only leads in. `adapt.ts` turns an editor question into it.
+ * a part with sub-parts only leads in. A table inside a part is read like a stem's for the words of
+ * the paper, never for the part's command or points (k-1198). `adapt.ts` turns an editor question into it.
  */
 
 export interface LqStylePart {
@@ -18,7 +19,10 @@ export interface LqStylePart {
   label: string;
   /** The part's marks; null when it has none (a part that only leads into (i), (ii) has none). */
   marks: number | null;
+  /** The part's own words, its paragraphs joined: what its command and points are read from (never a table's). */
   text: StyleText;
+  /** Its paragraphs and tables in paper order, when it has a table; absent = `text` is all of it. */
+  blocks?: readonly LqStyleBlock[];
 }
 
 export type LqStyleBlock = { text: StyleText } | { lines: Readonly<Partial<Record<StyleSide, readonly string[]>>> };
@@ -66,13 +70,8 @@ const sideText = (t: StyleText | undefined, side: StyleSide): string => t?.[side
 
 /** Every text in one language, in paper order (table rows as "a | b"). */
 export function allTexts(q: LqStyleQuestion, side: StyleSide): string[] {
-  const out: string[] = [];
-  for (const b of q.blocks) {
-    if ('text' in b) out.push(sideText(b.text, side));
-    else out.push(...(b.lines[side] ?? []));
-  }
-  for (const p of q.parts) out.push(sideText(p.text, side));
-  return out.filter(Boolean);
+  const blockTexts = (b: LqStyleBlock): readonly string[] => ('text' in b ? [sideText(b.text, side)] : (b.lines[side] ?? []));
+  return [...q.blocks, ...q.parts.flatMap((p) => p.blocks ?? [{ text: p.text }])].flatMap(blockTexts).filter(Boolean);
 }
 
 const stemTexts = (q: LqStyleQuestion, side: StyleSide): string[] => q.blocks.flatMap((b) => ('text' in b ? [sideText(b.text, side)] : []));
