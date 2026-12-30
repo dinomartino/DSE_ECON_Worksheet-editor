@@ -5,12 +5,12 @@
  */
 export const LQ_STYLE_SOURCE = {
   skill: 'dse-econ-wording',
-  version: '0.2.1',
-  commit: 'c95c529572727f59a3b4b4ac94d9b7061ad56c69',
+  version: '0.2.2',
+  commit: '9473db59335e8cd29217782417d5a12800d417e3',
   /** The `LQ_STYLE_PROFILE_VERSION` this data was synced under: new data needs a new version. */
   profileVersion: 1,
   sha256: {
     style: 'c0f8f1384910e697487ca2a3f19e004cd39fbcaab33dcd9856151e02ac7a700e',
-    cases: 'd552865c7162c3df791709e11f855b515ed7f04b810a8b2f224d8dead6495155',
+    cases: '20c40954547f36c5b5b5bf55649beeba1c4fc8aa1c97202e9d8f129d44954901',
   },
 } as const;
