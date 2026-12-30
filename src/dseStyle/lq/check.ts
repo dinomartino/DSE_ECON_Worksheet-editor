@@ -5,7 +5,7 @@ import { LQ_BAND_MIN_PARTS, LQ_STYLE } from './data';
 /**
  * The deterministic half of the HKDSE Paper 2 long-question house style (k-0837): the rules of
  * `profile.ts:LQ_STYLE_PROFILE` a program can check. A port of the dse-econ-wording skill's
- * `check_lq` (0.2.1), pinned to it by `lqCases.json` (`lqCheck.test.ts`). Findings are notes to
+ * `check_lq` (0.2.2), pinned to it by `lqCases.json` (`lqCheck.test.ts`). Findings are notes to
  * read, never a block (k-0531: the teacher decides).
  *
  * Input is the skill's model of a long question, plain text per side with `**bold**`: stem blocks
