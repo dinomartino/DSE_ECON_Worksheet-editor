@@ -4,9 +4,10 @@ import type { LqStyleBlock, LqStylePart, LqStyleQuestion } from './check';
 
 /**
  * An editor long question (`StructuredQuestion`) as the long-question style check reads it (k-0837):
- * the stem's paragraphs and tables, then the parts as "a", "b", "b(i)" … with their marks. Only the
- * question's printed words go in: answers and marking schemes never do (u-8gcg 3: Improve wording
- * changes the question's words only, for now). Bold is `**…**`, a table row "a | b".
+ * the stem's paragraphs and tables, then the parts as "a", "b", "b(i)" … with their marks, their words
+ * and any tables of their own (k-1198). Only the question's printed words go in: answers and marking
+ * schemes never do (u-8gcg 3: Improve wording changes the question's words only, for now). Bold is
+ * `**…**`, a table row "a | b".
  *
  * Labels are the paper's order (the editor numbers parts itself). Sub-parts that carry no marks of
  * their own share their part's (a group marked once, as real papers do): the part is then one leaf
@@ -23,17 +24,13 @@ const runsText = (runs: RichText | undefined): string =>
 const bi = (t: BiText | undefined) => ({ en: runsText(t?.en), zh: runsText(t?.zh) });
 
 /** The paragraphs of some blocks, one text a side ("\n" between paragraphs). */
-function paragraphs(blocks: readonly ContentBlock[] | undefined) {
-  const texts = (blocks ?? []).flatMap((b) => (b.kind === 'paragraph' ? [bi(b.text)] : []));
+function paragraphs(blocks: readonly ContentBlock[]) {
+  const texts = blocks.flatMap((b) => (b.kind === 'paragraph' ? [bi(b.text)] : []));
   return { en: texts.map((t) => t.en).filter(Boolean).join('\n'), zh: texts.map((t) => t.zh).filter(Boolean).join('\n') };
 }
 
-const joinTexts = (...texts: Array<{ en: string; zh: string }>) => ({
-  en: texts.map((t) => t.en).filter(Boolean).join('\n'),
-  zh: texts.map((t) => t.zh).filter(Boolean).join('\n'),
-});
-
-function stemBlocks(blocks: readonly ContentBlock[]): LqStyleBlock[] {
+/** The paragraphs and tables of a stem or a part, in paper order. */
+function styleBlocks(blocks: readonly ContentBlock[]): LqStyleBlock[] {
   return blocks.flatMap((b): LqStyleBlock[] => {
     if (b.kind === 'paragraph') return [{ text: bi(b.text) }];
     if (b.kind === 'table') {
@@ -44,20 +41,25 @@ function stemBlocks(blocks: readonly ContentBlock[]): LqStyleBlock[] {
   });
 }
 
+/** A part's (or sub-part's) words, and its blocks in paper order when a table is among them. */
+function partWords(blocks: readonly ContentBlock[]): Pick<LqStylePart, 'text' | 'blocks'> {
+  return { text: paragraphs(blocks), ...(blocks.some((b) => b.kind === 'table') ? { blocks: styleBlocks(blocks) } : {}) };
+}
+
 export function lqStyleQuestionOf(question: StructuredQuestion): LqStyleQuestion {
   const parts: LqStylePart[] = [];
   question.parts.forEach((part, i) => {
     const letter = LETTERS[i] ?? String(i + 1);
-    const own = paragraphs([...(part.blocksBefore ?? []), ...part.blocks]);
+    const own = [...(part.blocksBefore ?? []), ...part.blocks];
     const subs = part.subParts ?? [];
     if (subs.length && subs.some((s) => s.marks !== undefined)) {
-      parts.push({ label: letter, marks: null, text: own });
-      subs.forEach((sub, j) => parts.push({ label: `${letter}(${ROMAN[j] ?? j + 1})`, marks: sub.marks ?? null, text: paragraphs(sub.blocks) }));
+      parts.push({ label: letter, marks: null, ...partWords(own) });
+      subs.forEach((sub, j) => parts.push({ label: `${letter}(${ROMAN[j] ?? j + 1})`, marks: sub.marks ?? null, ...partWords(sub.blocks) }));
       return;
     }
-    parts.push({ label: letter, marks: part.marks ?? null, text: joinTexts(own, ...subs.map((s) => paragraphs(s.blocks))) });
+    parts.push({ label: letter, marks: part.marks ?? null, ...partWords([...own, ...subs.flatMap((s) => s.blocks)]) });
   });
-  const blocks = stemBlocks(question.blocks);
+  const blocks = styleBlocks(question.blocks);
   const has = (side: StyleSide) =>
     // As the skill: the languages of the stem's paragraphs and the parts (a table alone does not count).
     blocks.some((b) => 'text' in b && !!b.text[side]?.trim()) ||
