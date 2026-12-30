@@ -3,7 +3,7 @@ import { resolveMessages } from '@/i18n/catalogue';
 import type { InlineRun, StructuredQuestion } from '@/model/types';
 import type { StyleSide } from '../check';
 import { lqStyleQuestionOf } from './adapt';
-import { checkLqStyle, type LqStyleFinding, type LqStyleQuestion } from './check';
+import { allTexts, checkLqStyle, type LqStyleFinding, type LqStyleQuestion } from './check';
 import { commandsOf, countWords, pointsAsked } from './commands';
 import CASES from './lqCases.json';
 import { lqFindingText } from './findingText';
@@ -147,5 +147,38 @@ describe('an editor long question as the check reads it', () => {
     expect(model.marks).toBe(3);
     expect(model.sides).toEqual(['en']);
     expect(checkLqStyle(model).map((f) => f.id)).toEqual([]);
+  });
+
+  describe('a table inside a part (k-1198)', () => {
+    const table = (...rows: Array<Array<readonly [string, string]>>) =>
+      ({ kind: 'table', id: 't', rows: rows.map((cells) => ({ cells: cells.map(([en, zh]) => ({ text: { en: runs(en), zh: runs(zh) } })) })) });
+    const found = (parts: unknown[]) => checkLqStyle(lqStyleQuestionOf(structured({ parts } as Partial<StructuredQuestion>)));
+    const output = table([['Year', '年份'], ['2023', '2023']], [['Output (tonnes)', '產量（公噸）'], ['1,500', '1 500']]);
+    const comma = [{ id: 'style.thousandsComma', params: { side: 'en', example: '1,500' } }];
+
+    it('is read for house style, in the part, its lead-in, a sub-part and a group marked once', () => {
+      const ask = para('Explain ONE reason for the change in output.', '解釋產量改變的一個原因。');
+      expect(found([{ id: 'a', marks: 2, blocks: [ask, output] }])).toEqual(comma);
+      expect(found([{ id: 'a', marks: 2, blocksBefore: [output], blocks: [ask] }])).toEqual(comma);
+      expect(found([{ id: 'a', blocks: [para('Refer to the table.')], subParts: [{ id: 'a1', marks: 2, blocks: [output, ask] }] }])).toEqual(comma);
+      expect(found([{ id: 'a', marks: 2, blocks: [ask], subParts: [{ id: 'a1', blocks: [output] }] }])).toEqual(comma);
+      const zh = table([['Output', '产量'], ['20', '20']]);
+      expect(found([{ id: 'a', marks: 2, blocks: [ask, zh] }]).map((f) => f.id)).toEqual(['style.zhSimplified']);
+    });
+
+    it('is read in paper order, between the texts around it', () => {
+      const model = lqStyleQuestionOf(
+        structured({ parts: [{ id: 'a', marks: 2, blocks: [para('Study the table.'), output, para('Explain the change.')] }] } as Partial<StructuredQuestion>),
+      );
+      expect(allTexts(model, 'en')).toEqual(['Study the table.', 'Year | 2023', 'Output (tonnes) | 1,500', 'Explain the change.']);
+      expect(model.parts[0].text.en).toBe('Study the table.\nExplain the change.');
+    });
+
+    it('never gives the part its command word or the points it asks for', () => {
+      // The cells alone would read as "Calculate" and as THREE points; the part itself asks nothing.
+      const cells = table([['Calculate the THREE costs.', '計算成本。']]);
+      expect(found([{ id: 'a', marks: 2, blocks: [para('the cost of feed rises.'), cells] }])).toEqual([{ id: 'lq.noCommand', params: { label: '(a)' } }]);
+      expect(found([{ id: 'a', marks: 2, blocks: [cells, para('Explain ONE reason for the change in output.')] }])).toEqual([]);
+    });
   });
 });
