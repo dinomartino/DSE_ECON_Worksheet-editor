@@ -1,6 +1,6 @@
 import type { Diagram } from '@/model/diagram';
 import { tickKey } from './compile';
-import { plainOf } from './text';
+import { plainOf, symbolRuns } from './text';
 import type { DiagramIssue } from './types';
 
 /**
@@ -15,8 +15,9 @@ const SYMBOL =
 /** Area letters: "area A + B", "areas B and C", "面積 A + B", and an option that is only letters joined by + ("A + B + C"). */
 const AREA_EN = /\b(?:[Aa]reas?|[Rr]egions?)\s+([A-H](?:\s*(?:\+|,|and|or|&)\s*[A-H])*)(?![A-Za-z])/g;
 const AREA_ZH = /(?:面積|區域)\s*([A-H](?:\s*(?:\+|＋|、|及|和|與)\s*[A-H])*)(?![A-Za-z])/g;
-const POINT_EN = /\b[Pp]oints?\s+([A-H](?:\s*(?:,|and|or|&)\s*[A-H])*)(?![A-Za-z])/g;
-const POINT_ZH = /點\s*([A-H](?:\s*(?:、|及|和|與)\s*[A-H])*)(?![A-Za-z])|(?<![A-Za-z])([A-H])\s*點/g;
+/** "point E_c" is E_c, never a point E (k-1213). */
+const POINT_EN = /\b[Pp]oints?\s+([A-H](?:\s*(?:,|and|or|&)\s*[A-H])*)(?![A-Za-z0-9_₀-₉ₐₑₒₓₜₙₘₛₚₖ])/g;
+const POINT_ZH = /點\s*([A-H](?:\s*(?:、|及|和|與)\s*[A-H])*)(?![A-Za-z0-9_₀-₉ₐₑₒₓₜₙₘₛₚₖ])|(?<![A-Za-z])([A-H])\s*點/g;
 const LETTERS_ONLY = /^\s*[A-H](?:\s*\+\s*[A-H])+\s*$/;
 
 const SUB: Record<string, string> = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9' };
@@ -83,9 +84,25 @@ export function diagramLabels(diagram: Diagram): Set<string> {
 /** An option that is only area or point letters: "A", "B + C", "Area a", "areas E and F". */
 const LETTER_OPTION = /^\s*(?:(?:the\s+)?(?:areas?|regions?|points?)\s+|面積\s*|區域\s*|點\s*)?[A-Ha-h](?:\s*(?:\+|＋|and|及|和|與|、)\s*[A-Ha-h])*\s*$/i;
 
+/** One label as an option writes it: E₀, Ea, E_a, E_{a}, Eₐ, E', E*, X_1. "No" and "It" are words, so a bare small letter counts only after E. */
+const ONE_LABEL = /^(?:E[a-z]|[A-Z](?:_\{[A-Za-z0-9]{1,3}\}|_[A-Za-z0-9]{1,3}|[₀-₉ₐₑₒₓₜₙₘₛₚₖ]+|[0-9]{1,2})|E['’′*]+)$/;
+/** What an option may say round its labels: "the new equilibrium point is at Ea", "由 E₀ 移至 Ea 點". */
+const ROUND_LABELS = /\b(?:the|new|original|equilibrium|points?|is|at|from|to|and|or|moves?|will|be)\b|新的?|原來|均衡|點|由|從|移動?|至|到|在|於|位於|是|為|及|和|與|或|[\s,.;:、，。；：()（）「」]+/gi;
+
+/**
+ * The point labels an option is made of (k-1213: "Ea" to "Ed" were read as nothing, so the figure
+ * printed none of them and still passed). Only an option that is nothing but labels counts:
+ * "Ed sells more" names a person.
+ */
+function pointOption(option: string): string[] {
+  const parts = option.replace(ROUND_LABELS, ' ').trim().split(/\s+/).filter(Boolean);
+  return parts.length && parts.every((t) => ONE_LABEL.test(t)) ? parts.map((t) => tickKey(t.replace(/[’′]/g, "'"))) : [];
+}
+
 /** The labels a question names: each piece read on its own, and letters-only options read as letters when every option is one. */
 export function questionLabels(question: QuestionWords): string[] {
   const out: string[] = [];
+  for (const o of question.options) for (const key of pointOption(o)) if (!out.includes(key)) out.push(key);
   for (const piece of [question.stem, ...question.statements, ...question.options]) for (const key of labelsIn(piece)) if (!out.includes(key)) out.push(key);
   if (question.options.length && question.options.every((o) => LETTER_OPTION.test(o))) {
     for (const o of question.options) for (const l of o.replace(/areas?|regions?|points?|the|and|面積|區域|點/gi, ' ').match(/[A-Ha-h]/g) ?? []) if (!out.includes(tickKey(l))) out.push(tickKey(l));
@@ -93,11 +110,37 @@ export function questionLabels(question: QuestionWords): string[] {
   return out;
 }
 
+/** A letter where a text can only mean a point: "at E", "from A to B", "在 E". */
+const LETTER_PLACE = /(?:\b(?:at|from|to)\s+|(?:在|於|由|從|至|到|為|是)\s*)([A-Z])(?![A-Za-z0-9_'’])/g;
+
+/**
+ * Whether a text names a point the drawing has, however it writes it: "E_a" on the drawing is
+ * Ea, E_a, E_{a} or Eₐ in the words. Reads for a known name, so prose is no risk; a one-letter
+ * name counts only where a point can stand.
+ */
+export function namesPoint(text: string, name: string): boolean {
+  const key = tickKey(name);
+  if (!key) return false;
+  if (labelsIn(text).includes(key)) return true;
+  const runs = symbolRuns(name);
+  const base = runs[0]?.text ?? '';
+  const index = runs.slice(1).map((r) => r.text).join('') || (/^[A-Z][a-z0-9'’′*]+$/.test(base) ? base.slice(1) : '');
+  if (!index) return /^[A-Z]$/.test(base) && [...text.matchAll(LETTER_PLACE)].some((m) => m[1] === base);
+  const letter = runs.length > 1 ? base : base.slice(0, 1);
+  // Every way of writing a subscript, flattened to "_a" and "a": then one search finds them all.
+  const flat = text.replace(/_\{([^}]*)\}/g, '_$1').replace(/[₀-₉ₐₑₒₓₜₙₘₛₚₖ]/g, (ch) => symbolRuns(ch)[0].text).replace(/[’′]/g, "'");
+  const escape = (t: string) => t.replace(/[’′]/g, "'").replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![A-Za-z0-9_])${escape(letter)}_?${escape(index)}(?![A-Za-z0-9'*])`).test(flat);
+}
+
 export interface QuestionWords {
   stem: string;
   statements: readonly string[];
   options: readonly string[];
 }
+
+/** A key as the model writes the label: "EA" is E_a, which "EA" would not tell it. */
+const asWritten = (key: string) => key.replace(/^E([A-Z])$/, (_, l: string) => `E_${l.toLowerCase()}`);
 
 /**
  * Every label the question prints must be on the diagram; numbered ticks (three or more
@@ -113,7 +156,7 @@ export function checkLabels(question: QuestionWords, diagram: Diagram, opts: { o
     issues.push({
       level: 'error',
       code: 'label.missing',
-      text: `The question names ${missing.join(', ')}, but the diagram does not label ${missing.length === 1 ? 'it' : 'them'}. Every label the stem or an option names must be drawn: add the points (with their ticks) or rename them.`,
+      text: `The question names ${missing.map(asWritten).join(', ')}, but the diagram does not label ${missing.length === 1 ? 'it' : 'them'}. Every label the stem or an option names must be drawn: add the points (with their ticks) or rename them.`,
     });
   }
   // A scene's labels are tied to its parts (k-0577): P₁ above P₀ under a tax is the usual HKDSE naming, not a slip.
