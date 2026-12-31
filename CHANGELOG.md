@@ -100,7 +100,7 @@ a version heading is edited afterwards.
   names is now printed, and a diagram that misses one is drawn again. The curves are evenly spaced and clear of the axes,
   each point's name stands clear of the lines, and there are no shift arrows when a curve is shown on both sides of the
   original.
-  <!-- zh: **「新的均衡點在哪裡？」的 AI 圖表現會標示所有點。** 以往選項為 Ea、Eb、Ec、Ed（或只有 A 至 D）時，圖上可能漏去這些點，令題目無法作答。現在選項提及的每一點都會印出，漏了會重新繪畫。曲線間距平均，不會碰到座標軸，各點名稱不會壓在線上；若原來的曲線左右兩邊都有移動後的曲線，便不會畫上移動箭嘴。 -->
+  <!-- zh: **「新的均衡點在哪裡？」的 AI 圖表現會標示所有點。** 以往選項為 Ea、Eb、Ec、Ed（或只有 A 至 D）時，圖上可能漏去這些點，令題目無法作答。現在選項提及的每一點都會印出，漏了會重新繪畫。曲線間距平均，不會碰到座標軸，各點名稱不會與曲線重疊；若原來的曲線左右兩邊都有移動後的曲線，便不會畫上移動箭嘴。 -->
 
 - **A whole DRQ picked as the reference, with nothing typed, plans a DRQ, in preview.** In ✦ Write it used to plan an
   ordinary long question. The plan still waits for Go, and MC, LQ or DRQ can be changed on it. In preview builds only
