@@ -86,6 +86,17 @@ describe('every point an option names is printed (the draft printed E0 alone)', 
     }
   });
 
+  it('W to Z, each alone or as "point W"', () => {
+    const spec = renamed({ E_0: 'E', E_a: 'W', E_b: 'X', E_c: 'Y', E_d: 'Z' });
+    for (const options of [['W', 'X', 'Y', 'Z'], ['Point W', 'Point X', 'Point Y', 'Point Z'], ['W 點', 'X 點', 'Y 點', 'Z 點']]) {
+      const input = { ...inputOf([], ''), mcq: { ...MCQ, stem: 'Point E is the original equilibrium.', options } };
+      const out = evaluateSpec(spec, input);
+      expect(out.issues).toEqual([]);
+      expect(namesOn(out.compiled.diagram!)).toEqual(['E', 'W', 'X', 'Y', 'Z']);
+      expect(evaluateSpec({ ...spec, points: spec.points.slice(0, 4) }, input).issues).toMatchObject([{ code: 'label.missing' }]);
+    }
+  });
+
   it('a name the question never uses stays hidden (k-0596)', () => {
     const extra = { ...SPEC, points: [...SPEC.points, pt('D0', 'S1', 'E_f')] };
     expect(namesOn(evaluateSpec(extra, inputOf()).compiled.diagram!)).not.toContain('Ef');

@@ -104,6 +104,9 @@ export function questionLabels(question: QuestionWords): string[] {
   const out: string[] = [];
   for (const o of question.options) for (const key of pointOption(o)) if (!out.includes(key)) out.push(key);
   for (const piece of [question.stem, ...question.statements, ...question.options]) for (const key of labelsIn(piece)) if (!out.includes(key)) out.push(key);
+  // Points lettered W to Z (HKCEE 2006 P2 Q5's look): only when every option is one letter.
+  const single = question.options.map((o) => o.replace(ROUND_LABELS, ' ').trim());
+  if (single.length && single.every((o) => /^[A-Z]$/.test(o))) for (const o of single) if (!out.includes(o)) out.push(o);
   if (question.options.length && question.options.every((o) => LETTER_OPTION.test(o))) {
     for (const o of question.options) for (const l of o.replace(/areas?|regions?|points?|the|and|面積|區域|點/gi, ' ').match(/[A-Ha-h]/g) ?? []) if (!out.includes(tickKey(l))) out.push(tickKey(l));
   }
