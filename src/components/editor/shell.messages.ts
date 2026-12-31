@@ -142,6 +142,17 @@ export const PAPER_CHECK_MESSAGES = defineMessages({
   overTarget: { en: (list: string) => `Over target: ${list}`, zh: (list: string) => `超出目標：${list}` },
   underTarget: { en: (list: string) => `Under target: ${list}`, zh: (list: string) => `低於目標：${list}` },
   setTarget: { en: 'Set a target in Setup', zh: '在頁面設定中設定目標' },
+  changeTarget: { en: 'Change the target in Setup', zh: '在頁面設定中更改目標' },
+  progress: { en: 'Progress to the target', zh: '目標進度' },
+  wholePaper: { en: 'Whole paper', zh: '全卷' },
+  estimatedTime: { en: 'Estimated time', zh: '預計時間' },
+  marksUnit: { en: 'marks', zh: '分' },
+  questionsUnit: { en: 'questions', zh: '題' },
+  minutesUnit: { en: 'min', zh: '分鐘' },
+  sectionTargetWhere: {
+    en: "To change a section's target, click its heading on the page.",
+    zh: '如要更改某部分的目標，請點選頁面上該部分的標題。',
+  },
   beforeFirstSection: { en: 'Before the first section', zh: '第一個部分之前' },
   sectionAnyOf: {
     en: (n: number, of: number) => `(any ${n} of ${of})`,

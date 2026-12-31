@@ -14,6 +14,13 @@ a version heading is edited afterwards.
 
 ### Added
 
+- **A new mock paper starts with HKEAA's targets.** Paper 1 aims at 45 MCQ, 45 marks and 60 minutes. Paper 2 aims at
+  44 marks for Section A, 60 for Section B and 16 for Section C: 120 marks and 150 minutes. Section C counts one question,
+  so two electives of 16 marks still read as 16. Setup → Paper plan shows how far each section and the whole paper have
+  got, such as 12 / 44. Change or clear the paper's targets there, and a section's by clicking its heading. Targets are
+  never printed. Worksheets, imported papers and the papers you already have are not changed.
+  <!-- zh: **新的 Mock 試卷預設採用考評局的目標分數。** Paper 1 的目標為 45 題 MCQ、45 分、60 分鐘；Paper 2 的目標為Section A（甲部）44 分、Section B（乙部）60 分、Section C（丙部）16 分，全卷 120 分、150 分鐘。Section C 只計一題，因此放入兩條 16 分的選修題目，仍計作 16 分。「頁面設定」→「試卷規劃」會顯示各部分及全卷的進度，例如 12 / 44。全卷目標可在該處更改或清除；各部分的目標可點選其標題更改。目標不會印在試卷上。工作紙、匯入的試卷及現有試卷不受影響。 -->
+
 - **Take a whole DRQ, or only some of its parts, from 題庫 and from a new DRQ's card, in preview.** As in the past
   paper bank: one button takes the whole question, and the letters beside it take only the parts you want, with the
   Sources those parts need. In preview builds only for now.

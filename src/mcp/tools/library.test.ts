@@ -252,6 +252,8 @@ describe('create_worksheet', () => {
       await createWorksheet.run({ kind, name: kind }, h.ctx);
       expect(documentShape(h.created.at(-1)!.paper), kind).toBe(shape);
       expect(h.created.at(-1)!.paper.questions, kind).toEqual([]);
+      // The two mocks start with HKEAA's targets (k-1214); a worksheet has none.
+      expect(h.created.at(-1)!.paper.target?.marks, kind).toBe({ paper1: 45, paper2: 120 }[kind]);
     }
   });
 

@@ -40,6 +40,7 @@ export const INSPECTOR_MESSAGES = defineMessages({
     en: (n: number, of: number) => `Any ${n} of ${of}`,
     zh: (n: number, of: number) => `${of} 題中任選 ${n} 題`,
   },
+  answerAnyPlain: { en: (n: number) => `Any ${n}`, zh: (n: number) => `任選 ${n} 題` },
   answerCountHint: {
     en: 'Totals count the best questions a candidate can choose. Write the instruction on the page.',
     zh: '總分只計算考生可選的最高分題目。作答指示請在頁面上輸入。',

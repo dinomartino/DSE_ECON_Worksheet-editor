@@ -16,6 +16,9 @@ describe('a new mock set (k-0311)', () => {
     expect(chosen.name).toBe('S6 Mock Paper 1 2026-27');
     expect(blank.name).toBe('S6 Mock Paper 2 2026-27');
     expect(blank.id).not.toBe(chosen.id);
+    // Each paper starts with its own HKEAA target (k-1214).
+    expect(chosen.target).toEqual({ marks: 45, minutes: 60, counts: { mcq: 45 } });
+    expect(blank.target).toEqual({ marks: 120, minutes: 150 });
     // The chosen paper keeps its sample question; the placeholder has none.
     expect(chosen.questions.length).toBeGreaterThan(0);
     expect(blank.questions).toHaveLength(0);

@@ -166,6 +166,9 @@ describe('Save as a new paper', () => {
       expect(opened[0].worksheet.questions).toEqual([]);
       expect(made.id).toBe(opened[0].worksheet.id);
       expect(made.name).toBe('S.5 Elasticity quiz');
+      // An imported paper was written already, perhaps to another year's split: no HKEAA target (k-1214).
+      expect(made.target).toBeUndefined();
+      expect(made.layout.some((element) => element.kind === 'section' && (element.targetMarks ?? element.answerCount) !== undefined)).toBe(false);
       expect(Boolean(made.cover)).toBe(Boolean(shape.cover));
       expect(Boolean(made.footer?.enabled)).toBe(Boolean(shape.footer?.enabled));
       expect(made.baseFontSize).toBe(shape.baseFontSize);

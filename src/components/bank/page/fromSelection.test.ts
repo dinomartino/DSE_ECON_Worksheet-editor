@@ -79,6 +79,10 @@ describe('worksheetFromPicks', () => {
     expect(worksheetFromPicks(picks, 'bilingual').name).toBe('Market and Price');
     expect(paperForPicks(picks, 'paper1', 'zh').name).toBe('市場與價格');
     expect(paperForPicks(picks, 'lqMock', 'en').name).toBe('Market and Price');
+    // Papers made here start with HKEAA's targets (k-1214); a worksheet does not.
+    expect(paperForPicks(picks, 'paper1').target).toMatchObject({ marks: 45, counts: { mcq: 45 } });
+    expect(paperForPicks(picks, 'lqMock').target).toEqual({ marks: 120, minutes: 150 });
+    expect(worksheetFromPicks(picks).target).toBeUndefined();
   });
 
   it('is named "Questions from bank" when the picks share no topic, and stays untitled', () => {

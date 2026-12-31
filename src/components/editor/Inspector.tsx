@@ -23,6 +23,7 @@ import { AiMadeNote } from './AiMadeNote';
 import { markPanelTarget } from './panelTarget';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { Messages, TextKey } from '@/i18n/catalogue';
+import { SectionProgress } from './TargetProgress';
 import { INSPECTOR_MESSAGES } from './Inspector.messages';
 import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import { OutsideScopeNote } from '@/components/topicScope/OutsideScopeNote';
@@ -104,6 +105,7 @@ function SectionChoiceFields({ element }: { element: Extract<LayoutElement, { ki
   const questions = useWorksheetStore(
     (s) => sectionRuns(s.worksheet).find((run) => run.sectionId === element.id)?.questions.length ?? 0,
   );
+  const worksheet = useWorksheetStore((s) => s.worksheet);
   const stored = element.answerCount;
   const choices = Array.from({ length: Math.max(0, questions - 1) }, (_, index) => index + 1);
   // A stored count the section no longer exceeds stays listed, so it can be cleared.
@@ -116,7 +118,7 @@ function SectionChoiceFields({ element }: { element: Extract<LayoutElement, { ki
           value={stored ?? 0}
           options={[
             { value: 0, label: m.answerAll },
-            ...choices.map((n) => ({ value: n, label: m.answerAny(n, questions) })),
+            ...choices.map((n) => ({ value: n, label: n < questions ? m.answerAny(n, questions) : m.answerAnyPlain(n) })),
           ]}
           onChange={(n) => updateLayoutElement(element.id, { answerCount: n === 0 ? undefined : n })}
         />
@@ -131,6 +133,7 @@ function SectionChoiceFields({ element }: { element: Extract<LayoutElement, { ki
           updateLayoutElement(element.id, { targetMarks: targetMarks ? targetMarks : undefined })
         }
       />
+      <SectionProgress worksheet={worksheet} sectionId={element.id} />
     </div>
   );
 }

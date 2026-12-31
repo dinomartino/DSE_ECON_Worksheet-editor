@@ -56,12 +56,13 @@ export function PaperSummaryBar({
   const chipLanguage: LanguageMode = uiZh ? 'zh' : language;
   const summary = useMemo(() => summarizePaper(worksheet), [worksheet]);
   const parts = summaryParts(summary, chipLanguage, pages, uiZh);
+  const hasTarget = parts.some((part) => part.status) || summary.sections.length > 0;
   const misses = targetMisses(summary, chipLanguage, uiZh);
   const title = [
     parts.map((part) => part.text).join(' · '),
     misses.over.length > 0 ? m.overTarget(misses.over.join(', ')) : '',
     misses.under.length > 0 ? m.underTarget(misses.under.join(', ')) : '',
-    onOpen ? m.setTarget : '',
+    onOpen ? (hasTarget ? m.changeTarget : m.setTarget) : '',
   ]
     .filter(Boolean)
     .join('\n');

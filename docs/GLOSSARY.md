@@ -67,6 +67,8 @@ Words this repository uses in its own way. One line each, with where the thing l
 - **Optional section** — a section whose candidates answer only some questions ("answer any
   ONE"): `section.answerCount`; every total counts its best n. A section may also carry its
   own `targetMarks`. `src/model/marks.ts:answerCountOf`
+- **HKEAA targets** — what a new mock starts with: Paper 1 45 MCQ, 45 marks, 60 min; Paper 2 A 44, B 60,
+  C 16 (one elective), 120 marks, 150 min. The teacher's to change. `src/model/examTargets.ts:PAPER2_SECTIONS`
 - **Paper 2** — the long-question paper; in this app, the QAB with 58% dotted answer lines.
 - **Document shape** — which of `classroom` · `paper1` · `lqWorksheet` · `lqMock` a document
   is, derived not stored; it decides what the editor offers. `src/model/documentShape.ts`

@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { createWorksheetFrom } from './newWorksheet';
-import { createWorksheet } from './factories';
+import { createParagraphBlock, createStructuredQuestion, createWorksheet } from './factories';
+import { sectionMarks, worksheetMarks } from './marks';
+import { migrate, serializeWorksheet } from './migrations';
+import { summarizePaper } from './paperSummary';
+import { renderWorksheet } from '@/render/worksheet';
+import type { LayoutElement, StructuredQuestion, Worksheet } from './types';
 import { coverHasPanel } from './cover';
 import { resolveFlow } from './flow';
 import { countUntranslated } from './textWalk';
-import { documentName, plain } from './text';
+import { bi, documentName, plain } from './text';
 import { worksheetTitle } from '@/storage/document';
 
 /**
@@ -258,6 +263,111 @@ describe('sections', () => {
             expect(countUntranslated(worksheet, { language, version }), `${documentType} ${code} ${language}`).toBe(0);
           }
         }
+      }
+    }
+  });
+});
+
+describe('HKEAA targets on a new mock (k-1214)', () => {
+  type Section = Extract<LayoutElement, { kind: 'section' }>;
+  const sectionsOf = (worksheet: Worksheet) => worksheet.layout.filter((element): element is Section => element.kind === 'section');
+  const targetsOf = (worksheet: Worksheet) => sectionsOf(worksheet).map((section) => [section.targetMarks, section.answerCount]);
+  const saved = (worksheet: Worksheet) => JSON.parse(JSON.stringify(serializeWorksheet(worksheet)));
+  const elective = (marks: number): StructuredQuestion => {
+    const question = createStructuredQuestion();
+    question.blocks = [createParagraphBlock(bi('A market.', '市場。'))]; // An empty question takes no time.
+    question.parts = [{ ...question.parts[0], marks }];
+    return question;
+  };
+  /** A blank Paper 2 with these electives in Section C, after "Answer any ONE question.". */
+  const withElectives = (worksheet: Worksheet, electives: StructuredQuestion[]): Worksheet => ({
+    ...worksheet,
+    questions: electives,
+    flow: [...worksheet.flow.slice(0, -1), ...electives.map((q) => ({ type: 'question' as const, id: q.id })), ...worksheet.flow.slice(-1)],
+  });
+
+  it('aims Paper 1 at 45 MCQs, 45 marks, 60 minutes', () => {
+    expect(createWorksheetFrom({ documentType: 'paper1' }).target).toEqual({ marks: 45, minutes: 60, counts: { mcq: 45 } });
+  });
+
+  it('aims Paper 2 at 44, 60 and one 16-mark elective: 120 marks, 150 minutes', () => {
+    const worksheet = createWorksheetFrom({ documentType: 'lqMock' });
+    expect(worksheet.target).toEqual({ marks: 120, minutes: 150 });
+    expect(targetsOf(worksheet)).toEqual([[44, undefined], [60, undefined], [16, 1]]);
+  });
+
+  it('gives the two worksheets, and a paper that opts out, none', () => {
+    for (const documentType of ['classroom', 'lqWorksheet'] as const) {
+      const worksheet = createWorksheetFrom({ documentType });
+      expect(worksheet).not.toHaveProperty('target');
+      for (const pair of targetsOf(worksheet)) expect(pair).toEqual([undefined, undefined]);
+    }
+    const plainMock = createWorksheetFrom({ documentType: 'lqMock', examTargets: false });
+    expect(plainMock).not.toHaveProperty('target');
+    expect(targetsOf(plainMock)).toEqual([[undefined, undefined], [undefined, undefined], [undefined, undefined]]);
+    // And opening a paper saved without them puts none on it.
+    const reopened = migrate(saved(plainMock));
+    expect(reopened.target).toBeUndefined();
+    expect(targetsOf(reopened)).toEqual(targetsOf(plainMock));
+  });
+
+  it('counts two 16-mark electives as 16 of 16, and a full paper as 120 of 120', () => {
+    const blank = createWorksheetFrom({ documentType: 'lqMock', seedSample: false });
+    const worksheet = withElectives(blank, [elective(16), elective(16)]);
+    const [a, b, c] = sectionsOf(worksheet);
+    expect(sectionMarks(worksheet, c.id)).toBe(16);
+    const full = elective(44);
+    const rest = elective(60);
+    const complete: Worksheet = {
+      ...worksheet,
+      questions: [full, rest, ...worksheet.questions],
+      flow: worksheet.flow.flatMap((entry) =>
+        entry.id === a.id ? [entry, { type: 'question' as const, id: full.id }] : entry.id === b.id ? [entry, { type: 'question' as const, id: rest.id }] : [entry],
+      ),
+    };
+    expect(worksheetMarks(complete)).toBe(120);
+    const summary = summarizePaper(complete);
+    expect(summary.marks).toEqual({ actual: 120, target: 120, status: 'met' });
+    expect(summary.minutes).toEqual({ actual: 150, target: 150, status: 'met' });
+    expect(summary.sections.map(({ marks }) => [marks.actual, marks.target])).toEqual([[44, 44], [60, 60], [16, 16]]);
+  });
+
+  it('keeps a new Paper 2 at version 1, so older apps open and edit it, until a second elective', () => {
+    // 0.4 and 0.5 total every question of a section, so only a paper with a choice misprints there.
+    const blank = createWorksheetFrom({ documentType: 'lqMock', seedSample: false });
+    expect(saved(createWorksheetFrom({ documentType: 'paper1' })).schemaVersion).toBe(1);
+    expect(saved(createWorksheetFrom({ documentType: 'lqMock' })).schemaVersion).toBe(1);
+    expect(saved(withElectives(blank, [elective(16)])).schemaVersion).toBe(1);
+    expect(saved(withElectives(blank, [elective(16), elective(16)])).schemaVersion).toBe(2);
+  });
+
+  it('keeps a target the teacher changed or cleared, after save and reopen', () => {
+    const worksheet = createWorksheetFrom({ documentType: 'lqMock' });
+    const [a, b, c] = sectionsOf(worksheet).map((section) => section.id);
+    const edited: Worksheet = {
+      ...worksheet,
+      target: { marks: 100 },
+      layout: worksheet.layout.map((element) =>
+        element.id === a ? { ...element, targetMarks: 50 } : element.id === b || element.id === c ? { ...element, targetMarks: undefined, answerCount: undefined } : element,
+      ) as LayoutElement[],
+    };
+    const reopened = migrate(saved(edited));
+    expect(reopened.target).toEqual({ marks: 100 });
+    expect(targetsOf(reopened)).toEqual([[50, undefined], [undefined, undefined], [undefined, undefined]]);
+    expect(migrate(saved({ ...worksheet, target: undefined })).target).toBeUndefined();
+  });
+
+  it('prints nothing of the targets: the page is the same with and without them', () => {
+    for (const documentType of ['paper1', 'lqMock'] as const) {
+      const worksheet = createWorksheetFrom({ documentType });
+      const without: Worksheet = {
+        ...worksheet,
+        target: undefined,
+        layout: worksheet.layout.map((element) => (element.kind === 'section' ? { ...element, targetMarks: undefined, answerCount: undefined } : element)),
+      };
+      for (const version of ['student', 'teacher'] as const) {
+        const mode = { language: 'bilingual', version } as const;
+        expect(renderWorksheet(worksheet, mode)).toEqual(renderWorksheet(without, mode));
       }
     }
   });
