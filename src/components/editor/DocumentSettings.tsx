@@ -54,6 +54,7 @@ import { BandPreview, BandPresetCard } from './BandPreview';
 import { BiTextField } from './BiTextField';
 import { CloseIcon } from '@/components/ui/icons';
 import { useMessages, useUiLanguage } from '@/i18n/language';
+import { TargetProgress } from './TargetProgress';
 import { DOCUMENT_SETTINGS_MESSAGES, MARGIN_PRESET_KEYS } from './DocumentSettings.messages';
 import { BetweenQuestionsField } from './BetweenQuestionsField';
 import { StartEveryQuestionField } from './StartEveryQuestionField';
@@ -621,6 +622,9 @@ function TargetField() {
           placeholder="–"
           onChange={(minutes) => set({ minutes })}
         />
+      </div>
+      <div className="mt-2">
+        <TargetProgress worksheet={worksheet} />
       </div>
     </Field>
   );

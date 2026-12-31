@@ -6,13 +6,14 @@ import {
   type HealthFinding,
   type PaperHealthReport,
   type QuestionRef,
+  type SectionTotal,
 } from '@/model/paperHealth';
 import type { LanguageMode, VersionMode, Worksheet } from '@/model/types';
 import { useGlossary } from '@/glossary/useGlossary';
 import { termSummary } from '@/translate/termCheck';
 import { copyMessages } from '@/components/translate/text';
 import { resolveMessages, type Messages } from '@/i18n/catalogue';
-import { targetMisses } from '@/model/paperSummary';
+import { sectionLabel, targetMisses } from '@/model/paperSummary';
 import { uiLanguage, useMessages, useUiLanguage } from '@/i18n/language';
 import type { UiLanguage } from '@/settings/language';
 import { PAPER_CHECK_MESSAGES } from './shell.messages';
@@ -78,6 +79,11 @@ export function PaperHealthPanel({
     () => checkPaper(worksheet, { language, version, terms }),
     [worksheet, language, version, terms],
   );
+  // A Chinese interface names a section as its Chinese heading does.
+  const sectionName = (section: SectionTotal) => {
+    const element = lang === 'zh-HK' ? worksheet.layout.find((entry) => entry.id === section.sectionId) : undefined;
+    return element?.kind === 'section' ? sectionLabel(element.text).zh : section.label;
+  };
   const actionFor = ({ id }: HealthFinding): FindingAction | undefined =>
     onOpenAi && (id === 'untranslated' || id === 'terminology')
       ? { label: copyMessages().paperCheckOpenAi, run: () => onOpenAi(id) }
@@ -121,7 +127,7 @@ export function PaperHealthPanel({
         <p>{sections
             .map((section) =>
               [
-                section.sectionId === undefined ? m.beforeFirstSection : section.label,
+                section.sectionId === undefined ? m.beforeFirstSection : sectionName(section),
                 section.targetMarks !== undefined ? `${section.marks}/${section.targetMarks}` : `${section.marks}`,
                 section.answerCount !== undefined ? m.sectionAnyOf(section.answerCount, section.questions) : '',
               ]

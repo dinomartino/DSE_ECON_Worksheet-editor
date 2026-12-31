@@ -1,5 +1,6 @@
 import { listQuestionTypes, requireQuestionType } from '@/registry';
 import { documentShape, type DocumentShape } from './documentShape';
+import { PAPER2_TARGET } from './examTargets';
 import { countedTotal, hasOptionalSection, questionMarks, sectionRuns, worksheetMarks } from './marks';
 import { plain } from './text';
 import type { BiText, LanguageMode, PaperTarget, Question, Worksheet } from './types';
@@ -45,15 +46,15 @@ export interface SectionMeasure {
 }
 
 /**
- * Written marks by paper shape. HKDSE Paper 2 is 2 h 30 min for 120 marks (Section A 50
- * + B 70, HKEAA 2024 framework), so a Paper 2 mock runs at 1.25 min a mark; anything
- * else at the classroom rule of thumb of 1.2.
+ * Written marks by paper shape. HKDSE Paper 2 is 2 h 30 min for 120 marks
+ * (`model/examTargets.ts`), so a Paper 2 mock runs at 1.25 min a mark; anything else at the
+ * classroom rule of thumb of 1.2.
  */
 export const MINUTES_PER_MARK: Record<DocumentShape, number> = {
   classroom: 1.2,
   paper1: 1.2,
   lqWorksheet: 1.2,
-  lqMock: 150 / 120,
+  lqMock: PAPER2_TARGET.minutes / PAPER2_TARGET.marks,
 };
 
 /** One question's working time: its type's per-item pace, else its marks at the shape's rate. */

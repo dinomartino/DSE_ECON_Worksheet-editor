@@ -4157,7 +4157,8 @@ intact but unreachable.
   document is at `CURRENT_SCHEMA_VERSION`. A field an older build would silently mis-print
   raises the mark only in documents that use it, so they open read-only there and nothing
   else does. v2 = v1 + any of: the diagram answer layer (`answer: true`, any diagram
-  anywhere); `answerKeyLayout`; a section's `answerCount`; a part-less question's own
+  anywhere); `answerKeyLayout`; a section whose `answerCount` leaves a question out (so a new Paper 2, whose Section C
+  starts at "answer one", stays at 1 until a second elective, k-1214); a part-less question's own
   non-blank `answer` or `scheme` (the essay); an `importQuota` derived curve (v0.5 throws
   editing around an unknown derive kind). The 1→2 step is identity. Graphs follow the
   same rule. v3 = v2 + a stakeholder diagram or a data chart anywhere (`Diagram.stakeholder`, k-0469;

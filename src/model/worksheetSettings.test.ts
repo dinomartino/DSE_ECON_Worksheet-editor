@@ -125,6 +125,14 @@ describe('a new worksheet from saved settings', () => {
     expect(paper.flow.map((item) => item.id)).toEqual(paper.layout.map((element) => element.id));
   });
 
+  it('a mock starts with HKEAA’s targets, not the targets of the paper the set came from (k-1214)', () => {
+    const source = { ...createWorksheetFrom({ documentType: 'lqMock' }), target: { marks: 80 } };
+    const paper = worksheetFromSettings(settingsOf(source));
+    expect(paper.target).toEqual({ marks: 120, minutes: 150 });
+    expect(paper.layout.flatMap((element) => (element.kind === 'section' ? [element.targetMarks] : []))).toEqual([44, 60, 16]);
+    expect(worksheetFromSettings(settingsOf(quiz())).target).toBeUndefined();
+  });
+
   it('two papers from one set share no id and shuffle their versions apart', () => {
     const settings = settingsOf(quiz());
     const [a, b] = [worksheetFromSettings(settings), worksheetFromSettings(settings)];

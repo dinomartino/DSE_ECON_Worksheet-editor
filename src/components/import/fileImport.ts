@@ -239,6 +239,8 @@ export function createImportedDocument(
     seedSample: false,
     // A classroom worksheet keeps the file's order: no sections to route questions into.
     sections: false,
+    // Already written, perhaps to another year's split: no target is put on it.
+    examTargets: false,
     ...(plan.cover ? { coverDetails: plan.cover } : {}),
   });
   const furnished: Worksheet = {

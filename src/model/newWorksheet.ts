@@ -1,5 +1,6 @@
 import { normalizeTopicScope } from './topicScope';
 import { createCoverPage, defaultCoverCode, type CoverPaperStyle, type CoverText } from './cover';
+import { PAPER1_TARGET, PAPER2_SECTIONS, PAPER2_TARGET } from './examTargets';
 import { createQuestionCountElement, createSectionElement } from './flow';
 import { DEFAULT_FONTS, createWorksheet, newId } from './factories';
 import { DEFAULT_MARGINS } from './page';
@@ -11,6 +12,7 @@ import type {
   McqQuestion,
   PageMargins,
   PaperSize,
+  PaperTarget,
   StructuredQuestion,
   Worksheet,
 } from './types';
@@ -88,6 +90,13 @@ export interface NewWorksheetOptions {
    * Absent = all topics, the default for every kind and for a mock set.
    */
   topicScope?: readonly string[];
+  /**
+   * Start a mock with HKEAA's targets (`model/examTargets.ts`): 45 MCQs for Paper 1; marks per
+   * section, and Section C as one chosen question, for Paper 2. On by default, and ignored by
+   * the two worksheets, which have no official target. An import turns it off: that paper was
+   * already written, often to another year's split.
+   */
+  examTargets?: boolean;
 }
 
 /**
@@ -145,11 +154,15 @@ function paper1Layout(): LayoutElement[] {
  * and the closing lines ("END OF SECTION A/B", "END OF PAPER"; Section C has none;
  * Chinese 甲部完／乙部完／試卷完) are ordinary text elements — landmarks a teacher may
  * move or reword, not derived furniture.
+ *
+ * With `examTargets`, each section also carries the marks it should reach, and Section C
+ * counts one question however many electives it offers, as its printed line says.
  */
-function qabSections(): LayoutElement[] {
-  const heading = (en: string, zh: string): LayoutElement => ({
+function qabSections(examTargets: boolean): LayoutElement[] {
+  const heading = (en: string, zh: string, index: number): LayoutElement => ({
     ...createSectionElement(bi(en, zh), false),
     showMarks: true,
+    ...(examTargets ? sectionTarget(index) : {}),
     // The booklet's body size (§ `QAB_BASE_FONT_SIZE`), overriding the heading style's
     // 14pt — the reference prints "Section A (22 marks)" at the same 10pt as the
     // questions under it, bold being the only emphasis.
@@ -168,14 +181,29 @@ function qabSections(): LayoutElement[] {
     format: { bold: true },
   };
   return [
-    heading('Section A', '甲部'),
+    heading('Section A', '甲部', 0),
     endLine('END OF SECTION A', '甲部完'),
-    heading('Section B', '乙部'),
+    heading('Section B', '乙部', 1),
     endLine('END OF SECTION B', '乙部完'),
-    heading('Section C', '丙部'),
+    heading('Section C', '丙部', 2),
     chooseOne,
     endLine('END OF PAPER', '試卷完'),
   ];
+}
+
+/** Paper 2's target for its `index`th section, as the section element stores it. */
+function sectionTarget(index: number): { targetMarks: number; answerCount?: number } {
+  const { marks, answerCount } = PAPER2_SECTIONS[index];
+  return { targetMarks: marks, ...(answerCount !== undefined ? { answerCount } : {}) };
+}
+
+/** The whole-paper target a new document of this kind starts with; none for a worksheet. */
+function paperTargetFor(documentType: DocumentType): PaperTarget | undefined {
+  if (documentType === 'paper1') {
+    const { questions, marks, minutes } = PAPER1_TARGET;
+    return { marks, minutes, counts: { mcq: questions } };
+  }
+  return documentType === 'lqMock' ? { ...PAPER2_TARGET } : undefined;
 }
 
 /**
@@ -359,6 +387,8 @@ function coverValue(value: CoverText | undefined): CoverText | undefined {
 export function createWorksheetFrom(options: NewWorksheetOptions = {}): Worksheet {
   const base = createWorksheet();
   const documentType = resolveDocumentType(options);
+  const examTargets = options.examTargets ?? true;
+  const target = examTargets ? paperTargetFor(documentType) : undefined;
 
   const name = options.name?.trim();
   const title = options.title?.trim();
@@ -378,7 +408,7 @@ export function createWorksheetFrom(options: NewWorksheetOptions = {}): Workshee
   const sections = options.sections ?? true;
   const layout =
     documentType === 'lqMock'
-      ? qabSections()
+      ? qabSections(examTargets)
       : documentType === 'lqWorksheet'
         ? []
         : documentType === 'paper1'
@@ -433,6 +463,7 @@ export function createWorksheetFrom(options: NewWorksheetOptions = {}): Workshee
     id: newId(),
     ...(name ? { name } : {}),
     ...(normalizeTopicScope(options.topicScope) ? { topicScope: normalizeTopicScope(options.topicScope) } : {}),
+    ...(target ? { target } : {}),
     // Only a typed title is stored. An empty box stays empty — a new document carries
     // no default heading (§ `createWorksheet`); it lists as "Untitled" until named.
     ...(title || titleZh ? { title: bi(title || '', titleZh || '') } : {}),

@@ -4,6 +4,8 @@ import { normalizeCoverageReports } from './coverageReports';
 import { normalizeExamResults } from './examResults';
 import { foldLegacyCellJustify } from './legacyCellJustify';
 import { withGridFallbacks } from './figureGridFallback';
+import type { FlowDoc } from './flow';
+import { hasOptionalSection } from './marks';
 import { withSafeValues } from './safeValues';
 import type { Worksheet } from './types';
 
@@ -29,7 +31,7 @@ export const CURRENT_SCHEMA_VERSION = 4;
 /**
  * v2 = v1 plus what v0.5.0 reads as v1 but mis-prints or cannot edit: the diagram answer
  * layer (`answer: true`; teacher answers on the student copy), `answerKeyLayout` (every key
- * as Classic), a section's `answerCount` (it totals every question), an essay's own
+ * as Classic), a section whose `answerCount` leaves a question out (it totals every question), an essay's own
  * `answer` or `scheme` (its teacher copy and key leave them out), the `importQuota`
  * derived curve (editing around an unknown derive kind fails), and an anchor's `last`
  * (read as the first crossing, a quota's Q_A collapses). A document using any of them
@@ -352,7 +354,7 @@ export function writtenSchemaVersion(version: number, doc: unknown): number {
   if (hasPointBlocks(doc)) return V4_POINT_BLOCKS_VERSION;
   if (hasV4Flow(doc)) return V4_FLOW_VERSION;
   if (hasV3Diagram(doc)) return V3_DIAGRAM_VERSION;
-  if (isRecord(doc) && (doc.answerKeyLayout !== undefined || hasAnswerAnySection(doc.layout) || hasEssayAnswer(doc.questions))) {
+  if (isRecord(doc) && (doc.answerKeyLayout !== undefined || hasAnswerAnySection(doc) || hasEssayAnswer(doc.questions))) {
     return ANSWER_LAYER_VERSION;
   }
   return hasV2Diagram(doc) ? ANSWER_LAYER_VERSION : 1;
@@ -362,17 +364,19 @@ function isRecord(value: unknown): value is RawDoc {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** A section with "answer any n" (`model/marks.ts:answerCountOf`). */
-function hasAnswerAnySection(layout: unknown): boolean {
-  return (
-    Array.isArray(layout) &&
-    layout.some(
-      (element) =>
-        isRecord(element) &&
-        element.kind === 'section' &&
-        element.answerCount !== undefined,
-    )
-  );
+/**
+ * A section with "answer any n" that leaves a question out (`model/marks.ts:hasOptionalSection`).
+ * A count the section does not exceed changes no total, so an older build prints it right: a new
+ * Paper 2, whose Section C starts at "answer one", stays at 1 until it holds a second elective
+ * (k-1214). A document that cannot be counted is marked by the field alone.
+ */
+function hasAnswerAnySection(doc: RawDoc): boolean {
+  const { layout, questions, flow } = doc;
+  const records = (value: unknown): value is RawDoc[] => Array.isArray(value) && value.every(isRecord);
+  if (!Array.isArray(layout)) return false;
+  if (!layout.some((element) => isRecord(element) && element.kind === 'section' && element.answerCount !== undefined)) return false;
+  if (!records(layout) || !records(questions) || !records(flow)) return true;
+  return hasOptionalSection({ layout, questions, flow } as unknown as FlowDoc);
 }
 
 /** A question with no parts carrying its own answer or scheme (as the essay prints them). */

@@ -153,6 +153,12 @@ describe('into a paper', () => {
   const added = () => 'added';
   const questions = () => useWorksheetStore.getState().worksheet.questions;
 
+  it('a new mock starts with HKEAA’s targets, a worksheet with none (k-1214)', () => {
+    expect(emptyPaperFor('paper1', 'P1').target).toEqual({ marks: 45, minutes: 60, counts: { mcq: 45 } });
+    expect(emptyPaperFor('paper2', 'P2').target).toEqual({ marks: 120, minutes: 150 });
+    expect(emptyPaperFor('classroom', 'W', { lq: true }).target).toBeUndefined();
+  });
+
   it('goes in as one unchanged copy whose parts the bank then knows are there', () => {
     const item = drq();
     insertIntoOpen([item], added);
