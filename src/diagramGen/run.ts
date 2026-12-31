@@ -11,7 +11,7 @@ import { compileSpec, tickKey, type Compiled } from './compile';
 import { buildDiagramRequest, buildRepairRequest } from './prompt';
 import { parseSpec } from './schema';
 import { phrase, plainOf } from './text';
-import { checkLabels, labelsIn } from './labels';
+import { checkLabels, namesPoint, questionLabels, type QuestionWords } from './labels';
 import { solveKey } from './solve';
 import type { DiagramGenDeps, DiagramGenInput, DiagramGenOutcome, DiagramIssue, DiagramSpec, SolvedKey } from './types';
 import { checkDiagram, checkStem } from './validate';
@@ -86,10 +86,12 @@ export function evaluateSpec(spec: DiagramSpec, input: Pick<DiagramGenInput, 'si
  * not printed (k-0596 live run: e_f, e_1, e_0 on a figure whose question names Q_1 and Q_0);
  * the points stay, so their bands and ticks still hold.
  */
-function hideUnnamedPoints(spec: DiagramSpec, compiled: Compiled, words: string): Compiled {
+function hideUnnamedPoints(spec: DiagramSpec, compiled: Compiled, mcq: QuestionWords, key: string): Compiled {
   const diagram = compiled.diagram;
+  const words = [mcq.stem, ...mcq.statements, ...mcq.options, key].join('\n');
   if (!diagram || !words.trim()) return compiled;
-  const named = new Set(labelsIn(words));
+  // What an option names is printed whatever else (k-1213: options Ea to Ed, and bare A to D, lost their points here).
+  const named = new Set(questionLabels(mcq));
   const corners = new Set(cornerLettersIn(words));
   // Only the plan's own point names; a PPC's marks (A, B, C) are left alone.
   const planNames = new Set(spec.points.map((p) => tickKey(p.name)).filter(Boolean));
@@ -98,7 +100,7 @@ function hideUnnamedPoints(spec: DiagramSpec, compiled: Compiled, words: string)
     if (!raw || !planNames.has(tickKey(raw))) return false;
     // A lowercase letter is a corner ("area abc", "point a"); the keys are upper case, so area A is not point a.
     if (/^[a-z]$/.test(raw)) return !corners.has(raw);
-    return !named.has(tickKey(raw));
+    return !named.has(tickKey(raw)) && !namesPoint(words, raw);
   };
   if (!diagram.points.some(extra)) return compiled;
   return { ...compiled, diagram: { ...diagram, points: diagram.points.map((p) => (extra(p) ? { ...p, label: undefined, labelOffset: undefined } : p)) } };
@@ -107,7 +109,7 @@ function hideUnnamedPoints(spec: DiagramSpec, compiled: Compiled, words: string)
 function evaluateDrawing(spec: DiagramSpec, input: Pick<DiagramGenInput, 'sides' | 'key' | 'mcq'> & { question?: string }, parseIssues: DiagramIssue[]): Evaluated {
   let compiled = compileSpec(spec);
   if (spec.kind === 'curves' && spec.placement === 'question' && input.mcq) {
-    compiled = hideUnnamedPoints(spec, compiled, [input.mcq.stem, ...input.mcq.statements, ...input.mcq.options, input.key].join('\n'));
+    compiled = hideUnnamedPoints(spec, compiled, input.mcq, input.key);
   }
   if (spec.kind === 'scene') return evaluateScene(spec, compiled as SceneBuilt, input, parseIssues);
   if (spec.kind === 'lorenz') {

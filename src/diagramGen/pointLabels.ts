@@ -55,6 +55,10 @@ function inside(p: { x: number; y: number }, poly: ReadonlyArray<{ x: number; y:
   }
   return inner;
 }
+/** A name placed on a wanted side (k-1213) may stand further off: between two flat or two steep lines the open space starts late. */
+const FAR_RADII = [...RADII, 29, 33, 37];
+/** What a name costs for standing at right angles to its wanted side, px; twice this on the opposite side. */
+const ASIDE = 40;
 const ANGLES = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
 
 function segBoxDistance([a, b]: Seg, box: Box): number {
@@ -153,14 +157,19 @@ function labelBox(p: DiagramPointMark, proj: Projection, text: string): Box {
   return { x0: x + 7, y0: y - LETTER.h / 2, x1: x + 7 + w, y1: y + LETTER.h / 2 };
 }
 
+/** The box a name needs: one letter's, or a letter and its subscript (E₀, Eₐ), which hangs a little lower. */
+const nameSize = (text: string) => (text.length > 1 ? { w: text.length * FONT * 0.6, h: FONT * 1.12 } : LETTER);
+
 /**
- * Sets `labelOffset` on each point in `ids` (each a one-letter label): the nearest spot round
+ * Sets `labelOffset` on each point in `ids` (each a one-letter label, or E₀, Eₐ: k-1213): the nearest spot round
  * its dot with `AIR` clear of everything (a spot below the dot counted `BELOW` further, one
  * inside the shape the lettered points enclose `INSIDE` further), nearer its own dot than any other lettered dot; when
  * nothing is that clear, the spot with the most room. Points are placed most-crowded first, and
- * each placed letter is an obstacle for the next.
+ * each placed letter is an obstacle for the next. `sides` gives a point's wanted side in radians
+ * from the x-axis (an outer crossing's name outside the lattice); it then replaces the
+ * preference for above and for outside the enclosed shape.
  */
-export function placePointLabels(diagram: Diagram, ids: ReadonlySet<string>): Diagram {
+export function placePointLabels(diagram: Diagram, ids: ReadonlySet<string>, sides?: ReadonlyMap<string, number>): Diagram {
   const size = diagramSize(diagram, DEFAULT_DIAGRAM_SIZE.widthPx, 'en');
   const proj = diagramPlot(diagram, { ...size, language: 'en' });
   const { segs, boxes } = obstacles(diagram, proj, ids);
@@ -180,16 +189,23 @@ export function placePointLabels(diagram: Diagram, ids: ReadonlySet<string>): Di
     const cx = proj.px(p.at.x);
     const cy = proj.py(p.at.y);
     const out: Array<{ x: number; y: number; r: number; cost: number; room: number; box: Box }> = [];
-    for (const r of RADII) {
+    const wanted = sides?.get(p.id);
+    // The scenes' placement (no `sides`) keeps its one-letter box.
+    const { w, h } = sides ? nameSize((plain(p.label?.en ?? []) || plain(p.label?.zh ?? [])).trim()) : LETTER;
+    const cost = (a: number, x: number, y: number) =>
+      wanted === undefined
+        ? (Math.sin(a) < -0.01 ? BELOW : 0) + (enclosed.length && inside({ x, y }, enclosed) ? INSIDE : 0)
+        : ASIDE * (1 - Math.cos(a - wanted));
+    for (const r of wanted === undefined ? RADII : FAR_RADII) {
       for (const a of ANGLES) {
         const x = cx + r * Math.cos(a);
         const y = cy - r * Math.sin(a);
-        const box = around(x, y, LETTER.w, LETTER.h);
+        const box = around(x, y, w, h);
         if (box.x0 < proj.plot.left + 2 || box.y1 > proj.plot.bottom - 2 || box.y0 < proj.plot.top - 10 || box.x1 > proj.plot.right + 10) continue;
         // Read as this dot's letter: nearer it than any other lettered dot.
         const own = Math.hypot(x - cx, y - cy);
         if (dots.some((d) => d.id !== p.id && Math.hypot(x - d.x, y - d.y) < own + 2)) continue;
-        out.push({ x, y, r, cost: r + (Math.sin(a) < -0.01 ? BELOW : 0) + (enclosed.length && inside({ x, y }, enclosed) ? INSIDE : 0), room: room(box), box });
+        out.push({ x, y, r, cost: r + cost(a, x, y), room: room(box), box });
       }
     }
     return out;

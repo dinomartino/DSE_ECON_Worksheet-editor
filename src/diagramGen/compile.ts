@@ -47,6 +47,7 @@ import {
   type SpecBand,
 } from './types';
 import { placePointLabels } from './pointLabels';
+import { latticeOf, movesBothWays } from './lattice';
 import { areaPolygon, polygonCentroid } from '@/model/diagramAreas';
 
 /**
@@ -524,9 +525,14 @@ export function compileSpec(given: DiagramSpec): Compiled {
     parts.push(c);
   };
 
+  // "Which is the new equilibrium point?" (k-1213): the lines spaced as a lattice round E₀.
+  const lattice = latticeOf(spec);
+  const bothWays = movesBothWays(spec);
   for (const spec_ of spec.curves) {
     try {
       const built = baseCurve(spec_);
+      const line = lattice?.lines.get(spec_.id);
+      if (line) built.curve = curve(line, symbol(spec_.label));
       const shape = straightShape(spec_);
       if (shape && spec.curves.some((o) => o !== spec_ && straightShape(o) === shape)) {
         built.curve = curve(TILTED[shape]![spec_.slope] ?? TILTED[shape]!.normal, symbol(spec_.label));
@@ -586,7 +592,7 @@ export function compileSpec(given: DiagramSpec): Compiled {
       arrows.push(arrow([fx + (tx - fx) * k, fy + (ty - fy) * k], [tx - (tx - fx) * k, ty - (ty - fy) * k]));
       return;
     }
-    const by = s.through?.length === 2 ? throughVector(s, source) : shiftVector(s.direction, s.size);
+    const by = s.through?.length === 2 ? throughVector(s, source) : (lattice?.by.get(s.id) ?? shiftVector(s.direction, s.size));
     if (!by) return;
     if (role === 'horizontal' && by.x !== 0) look('shift.flatSideways', `"${s.id}" moves a horizontal line sideways, which changes nothing.`);
     if ((role === 'lras' || role === 'vertical') && by.y !== 0) look('shift.uprightUp', `"${s.id}" moves a vertical line up or down, which changes nothing.`);
@@ -598,8 +604,10 @@ export function compileSpec(given: DiagramSpec): Compiled {
       return;
     }
     add(s.id, copy, role);
-    staggerNames(source, copy, by);
-    pendingArrows.push({ id: s.id, source, copy, by });
+    // A lattice's names already stand apart, each at its own line's end.
+    if (!lattice) staggerNames(source, copy, by);
+    // Copies on both sides show what could happen: an arrow would say that it did (k-1213).
+    if (!bothWays.has(s.of)) pendingArrows.push({ id: s.id, source, copy, by });
   }
 
   /**
@@ -853,6 +861,8 @@ export function compileSpec(given: DiagramSpec): Compiled {
   const guideIds = new Set<string>();
 
   const equilibriumMarks: DiagramPointMark[] = [];
+  /** A lattice's crossings → the side of each its name goes on. */
+  const nameSides = new Map<string, number>();
   const onGuide = new Map<string, DiagramPointMark[]>();
   for (const e of spec.points) {
     const placed = placePoint(e, parts);
@@ -883,6 +893,7 @@ export function compileSpec(given: DiagramSpec): Compiled {
     if (e.name.trim()) marksByName.set(e.name.trim(), mark);
     // The dashed line from a point to the one it stands above (b–a), unless a drop to the x-axis already runs through both.
     const under = placed.under;
+    if (lattice && bySpecId.has(e.b)) nameSides.set(mark.id, lattice.nameAt(e.a, e.b));
     if (under) {
       const upper = under.at.y > placed.at.y ? under : mark;
       if (!upper.dropTo?.includes('x')) {
@@ -1161,8 +1172,12 @@ export function compileSpec(given: DiagramSpec): Compiled {
     return { diagram: null, issues, curveIds, roles, levels: levelAt };
   }
   // Each one-letter point name beside its own dot, clear of every line (k-0596: the scenes' placer, on every figure).
-  const lettered = new Set(diagram.points.filter((p) => /^[A-Za-z]$/.test(plainOf(p.label ?? { en: [], zh: [] }).trim())).map((p) => p.id));
+  const nameOf = (p: DiagramPointMark) => plainOf(p.label ?? { en: [], zh: [] }).trim();
+  const lettered = new Set(diagram.points.filter((p) => /^[A-Za-z]$/.test(nameOf(p)) && !nameSides.has(p.id)).map((p) => p.id));
   if (lettered.size) diagram = placePointLabels(diagram, lettered);
+  // So are E₀, Ea on a figure of curves that shift (k-1213): up and to the right of a crossing is where supply runs.
+  const longNames = new Set(diagram.points.filter((p) => nameOf(p) && (nameSides.has(p.id) || (nameOf(p).length > 1 && shiftsOnly(spec)))).map((p) => p.id));
+  if (longNames.size) diagram = placePointLabels(diagram, longNames, nameSides);
   diagram = clearBandLetters(diagram, new Set(bandPlans.filter((b) => b.area && b.band.label).map((b) => b.area!.id)));
   const bandOutlines = bandPlans.map((b) => ({ band: b.band, polygon: b.area ? areaPolygon(diagram, { ...b.area, id: 'probe' }) : null }));
   for (const b of bandOutlines) {
@@ -1171,6 +1186,15 @@ export function compileSpec(given: DiagramSpec): Compiled {
     }
   }
   return { diagram, issues, curveIds, roles, levels: levelAt, ...(bandOutlines.length ? { bands: bandOutlines } : {}), ...(guideIds.size ? { guideIds } : {}) };
+}
+
+/** Demand and supply curves and their shifts, and nothing else: the figure of an old and a new equilibrium. */
+function shiftsOnly(spec: DiagramSpec): boolean {
+  return (
+    spec.shifts.length > 0 &&
+    spec.curves.every((c) => DEMAND_LIKE.has(c.role) || SUPPLY_LIKE.has(c.role)) &&
+    ![spec.levels, spec.gaps, spec.brackets ?? [], spec.bands ?? [], spec.shades, spec.marks].some((list) => list.length)
+  );
 }
 
 type UPt = { x: number; y: number };
